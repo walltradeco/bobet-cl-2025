@@ -218,7 +218,6 @@ table.t{width:100%;border-collapse:collapse}
 .npbanner .npl{margin-top:5px}
 .npbanner .npl.dim{opacity:.8}
 .clen-info .cw-sub.npnote{font-size:13.5px;line-height:1.45;margin-top:7px}
-.npbdg{display:inline-block;font-size:10.5px;font-weight:700;line-height:1.35;color:var(--gold);border:1px solid var(--gold);border-radius:6px;padding:0 5px;margin-left:4px;white-space:nowrap;vertical-align:middle}
 .mtile.dgblock{opacity:.55}
 .mdgb{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold);margin:-2px 0 4px}
 .mtile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 12px 12px;
@@ -2967,7 +2966,7 @@ function renderLineup(mine, round){
       <div>
         <div class="ptap" data-p="${p.id}" title="Детальна картка гравця">
           <div class="nm">${ordBadge}${esc(p.name)}${capBadge}${posBadge}${roleChipHTML(p,zone)}</div>
-          <div class="meta"><span class="pos ${p.position}">${posCat(p.position)}</span><span>${esc(cl)}</span>${injuryBadge(p)}${npBadge(p)}${ci.rl!=null?`<span class="ctr ${ci.low?'low':''}" title="контракт: лишилось вікендів (продовження — у детальній картці)">📄 ${ci.rl}${ci.low?' · добігає':''}</span>`:''}</div>
+          <div class="meta"><span class="pos ${p.position}">${posCat(p.position)}</span><span>${esc(cl)}</span>${injuryBadge(p)}${ci.rl!=null?`<span class="ctr ${ci.low?'low':''}" title="контракт: лишилось вікендів (продовження — у детальній картці)">📄 ${ci.rl}${ci.low?' · добігає':''}</span>`:''}</div>
         </div>
         <div class="lctrl">${ctrl}<button class="mini ghost sell" ${lnBlocked(p.id)?'disabled title="🔒 У підтвердженому складі — продаж неможливий"':(inPlayRound()?'disabled title="⏳ Вікенд почався — продаж закрито до закриття вікенду"':(preMarket()?'disabled title="⏳ Ринок ще не відкрито"':''))} data-sell="${p.id}" data-price="${eur(proceeds)}">Продати ${eur(proceeds)}</button></div>
       </div>
@@ -2979,7 +2978,7 @@ function renderLineup(mine, round){
   const zoneBlock=(title,arr,z,sub)=>`<div class="slot-h" style="margin-top:14px"><span>${title}</span><span>${sub||''}</span></div>
     <div class="plist">${arr.length?arr.map((p,i)=>row(p,z,i)).join(''):'<div class="dim" style="padding:6px 2px">—</div>'}</div>`;
 
-  if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + stateBlock(mine,'squad') + defgkBanner(mine) + noPlayBanner('squad', round, s, mine) + npAheadBanner(round, mine) + budgetPanel() +
+  if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + stateBlock(mine,'squad') + defgkBanner(mine) + noPlayBanner('squad', round, s, mine) + npAheadBanner(round) + budgetPanel() +
     `<div class="head2x"><h2>Мій склад</h2><div class="subx"><div>основа ${s.min5} + лавка ${s.benchMax} · виставлення кліком (Капітан / Віце / На лаву / В основу) · ${dgNote()}</div>${rolesNoteInner(mine)?`<div>${rolesNoteInner(mine)}</div>`:''}</div></div>
      ${mine.length?'':'<div class="soon" style="margin-bottom:12px">Склад порожній. Купуй гравців у вкладці <b>💱 Ринок</b> (аукціон / викуп).</div>'}
      <div class="squad-wrap">
@@ -3259,10 +3258,6 @@ function npClubMap(){   // club_id → [незакриті вікенди без
   S.npMap={ fx, r:S.rounds, p:S.players, m }; return m;
 }
 const npWeekends=rs=>(rs.length>1?'Вікендах ':'Вікенді ')+rs.map(r=>r.number).join(', ');
-function npBadge(p){
-  const rs=p && npClubMap()[p.club_id]; if(!rs) return '';
-  return `<span class="npbdg" title="${esc(clubName(p.club_id))} не грає у ${npWeekends(rs)}: очок не буде, а зарплата й вікенд контракту спишуться">${rs.map(r=>'В'+r.number).join(', ')} без матчу</span>`;
-}
 // вікенди, які покриє новий контракт (len) або додасть продовження (після left), де клуб гравця без матчу
 function npContractNote(pid, len, isExt, left){
   const pl=(S.players||[]).find(x=>x.id===pid), bad=pl && npClubMap()[pl.club_id]; if(!bad) return '';
@@ -3281,12 +3276,12 @@ function npRoundBlock(r){
   return `<div class="npbanner"><div class="nph">⚠️ Вікенд ${r.number}: ${np.n>1?'не грають клуби':'не грає клуб'} — ${parts}. Їхні гравці (${np.pl}) цього вікенду <b>очок не дадуть</b>, а ціна не зміниться. Зарплата й вікенд контракту спишуться.</div>`
     + (my.length?`<div class="npl">У твоєму складі з них: ${npMyList(my, r)}.</div>`:`<div class="npl dim">У твоєму складі таких гравців зараз немає.</div>`) + `</div>`;
 }
-// «Мій склад»: про ПІЗНІШІ вікенди, якщо в мене є гравці клубів без матчу
-function npAheadBanner(round, mine){
+// «Мій склад» і «Ринок»: про ПІЗНІШІ вікенди без матчу — бачать усі; текст як на борді (Богдан 29.11). Позначок біля гравців нема — прибрані за його ж словом.
+function npAheadBanner(round){
   if(!round) return '';
   return npOpenRounds().filter(r=>r.number>round.number).map(r=>{
-    const np=noPlayOf(r), my=np?(mine||[]).filter(p=>np.ids.has(p.club_id)):[];
-    return my.length?`<div class="npbanner"><div class="nph">🔭 Наперед: у Вікенді ${r.number} без матчу з твого складу — ${npMyList(my, r)}.</div></div>`:'';
+    const np=noPlayOf(r);
+    return np?`<div class="npbanner"><div class="nph">⚠️ Вікенд ${r.number}: без матчу — <b>${[...np.ids].map(id=>esc(clubName(id))).sort().join(', ')}</b>. Їхні гравці очок не дадуть, а ціна не зміниться.</div></div>`:'';
   }).join('');
 }
 // А: банер угорі «Мій склад» (kind 'squad', s = lnState) і «Ринок» (kind 'market'); показується лише коли в пулі є клуби без матчу у відкритому вікенді
@@ -3414,7 +3409,7 @@ function mtile(p){
     if(mine.length && mine.length<((S.cfg&&S.cfg.squad_max)||8) && dgRule(mine.length+1, mine.filter(isDG).length)) dgb='<div class="mdgb" title="Решта слотів — лише DEF/GK">лише DEF/GK</div>'; }
   return `<div class="mtile ${o.cls==='mine'?'mine':''}${dgb?' dgblock':''}" data-p="${p.id}">
     ${starBtn(p.id)}
-    <div class="mtop"><span class="pbadge ${p.position}">${posCat(p.position)}</span>${injuryBadge(p)}${npBadge(p)}</div>
+    <div class="mtop"><span class="pbadge ${p.position}">${posCat(p.position)}</span>${injuryBadge(p)}</div>
     ${S.listingsReady && S.listings[p.id] ? `<div class="mlistb" title="Виставлений на вітрину: ${S.listings[p.id].seller_participant===S.me.id?'твій лот':'викупити можна миттєво'}">🏷 вітрина ${eur(S.listings[p.id].ask_price)}</div>` : ''}
     ${avatar(p,76)}
     <div class="mnm">${esc(p.name)}</div>
@@ -3569,7 +3564,7 @@ async function viewMarket(){
             const mv=p.market_value_current||0, mine=l.seller_participant===S.me.id, pct=mv? Math.round((l.ask_price/mv-1)*100) : 0;
             const stale=(+l.ask_price<Math.ceil(mv*winMinPct()))||(winMaxPct()!=null&&+l.ask_price>winMaxEur(mv));
             const d=vDelta(p);
-            return `<tr class="shoprow wlrow ${mine?'mine':''}" data-open="${p.id}" style="cursor:pointer"><td class="c-pl"><b>${esc(p.name)}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
+            return `<tr class="shoprow wlrow ${mine?'mine':''}" data-open="${p.id}" style="cursor:pointer"><td class="c-pl"><b>${esc(p.name)}</b> <span class="dim">${esc(clubPos(p))}</span></td>
               <td class="n c-pr">${eur(mv)}</td><td class="n c-vd"><span class="vdelta ${d.dir}">${fmtDelta(d)}</span></td>
               <td class="n c-ask"><b>${eur(l.ask_price)}</b> <span class="dim">${pct>0?'+':''}${pct}%</span>${stale?' <span class="warnc" title="Вартість змінилась — ціна поза вікном, лот застарів">🕓 застарів</span>':''}</td>
               <td class="n c-rt">${plRating(p)}</td><td class="n c-fm">${plForm(p)}</td><td class="c-inj">${plInj(p)}</td>
@@ -3588,7 +3583,7 @@ async function viewMarket(){
       const act=!ok?'': mine?'Моя картка' : tradeLocked()?'Відкрити' : !p.owner_participant_id ? (o.txt.startsWith('аукціон')?'Поставити':'Купити') : (l?'Викупити':'Запропонувати');
       const st=!ok? '<span class="wlst">поза пулом</span>' : `<span class="wlst ${o.cls}">${o.dot}${o.txt}</span>${l?`<span class="wlshop">🏷 вітрина ${eur(l.ask_price)}</span>`:''}`;
       return `<tr class="shoprow wlrow${mine?' mine':''}${ok?'':' out'}" data-wp="${p.id}"${ok?` data-open="${p.id}" style="cursor:pointer"`:''}>
-        <td class="c-pl"><b>${esc(p.name)}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
+        <td class="c-pl"><b>${esc(p.name)}</b> <span class="dim">${esc(clubPos(p))}</span></td>
         <td class="c-st">${st}</td><td class="n c-pr"><b>${eur(p.market_value_current)}</b></td>
         <td class="n c-vd"><span class="vdelta ${d.dir}">${fmtDelta(d)}</span></td>
         <td class="n c-rt">${plRating(p)}</td><td class="n c-fm">${plForm(p)}</td><td class="c-inj">${plInj(p)}</td>
@@ -3613,7 +3608,7 @@ async function viewMarket(){
     const bidsHtml = myBids.length
       ? `<table class="t"><thead><tr><th>Гравець</th><th class="n">Твоя ставка</th><th class="n">Контракт · надбавка · роль</th><th class="n">До</th><th></th></tr></thead><tbody>${
         myBids.map(a=>{ const p=S.players.find(x=>x.id===a.player_id)||{}, my=(S.myAuc||[]).find(x=>x.auction_id===a.id);
-          return `<tr><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
+          return `<tr><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span></td>
             <td class="n">${eur(a.current_bid)}</td><td class="n">${aucTerms(a,my&&my.leader_role)}</td><td class="n">${aucDt(a)}</td>
             <td class="n">${canCancelBid(a)?`<button class="mini ghost" data-bid-cancel="${a.id}" data-nm="${esc(p.name||'гравця')}">Скасувати</button>`:'<span class="dim" title="На лот ставили й інші учасники (або лот уже завершується) — скасувати не можна">—</span>'}</td></tr>`;
         }).join('')}</tbody></table>` : none;
@@ -3621,13 +3616,13 @@ async function viewMarket(){
     const outHtml = outbid.length
       ? `<table class="t"><thead><tr><th>Гравець</th><th class="n">Поточна</th><th class="n">Умови лідера</th><th class="n">До</th><th></th></tr></thead><tbody>${
         outbid.map(a=>{ const p=S.players.find(x=>x.id===a.player_id)||{};
-          return `<tr class="shoprow" data-open="${a.player_id}" style="cursor:pointer"><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
+          return `<tr class="shoprow" data-open="${a.player_id}" style="cursor:pointer"><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span></td>
             <td class="n">${eur(a.current_bid)}</td><td class="n">${aucTerms(a,a.leader_role)}</td><td class="n">${aucDt(a)}</td><td class="n"><button class="mini" data-open="${a.player_id}">${tradeLocked()?'Відкрити':'Перебити'}</button></td></tr>`;
         }).join('')}</tbody></table>` : none;
     const shopHtml = !S.listingsReady ? '<div class="dim" style="padding:6px 2px">Вітрина зʼявиться після заливки 421.</div>'
       : myShop.length ? `<table class="t"><thead><tr><th>Гравець</th><th class="n">Вартість зараз</th><th class="n">Ціна (ask)</th><th></th></tr></thead><tbody>${
         myShop.map(l=>{ const p=S.players.find(x=>x.id===l.player_id)||{};
-          return `<tr class="shoprow mine" data-open="${p.id}" style="cursor:pointer"><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
+          return `<tr class="shoprow mine" data-open="${p.id}" style="cursor:pointer"><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span></td>
             <td class="n">${eur(p.market_value_current)}</td><td class="n"><b>${eur(l.ask_price)}</b></td><td class="n"><button class="mini ghost" data-unlistp="${p.id}">Зняти</button></td></tr>`;
         }).join('')}</tbody></table>` : none;
     const tradeIntro = (S.transfersReady||S.exchangesReady)
@@ -3643,7 +3638,7 @@ async function viewMarket(){
          <div class="msec" style="margin-top:16px">Моя вітрина${myShop.length?` · ${myShop.length}`:''}</div>${shopHtml}`;
   }
   const mineM = S.players.filter(p=>p.owner_participant_id===S.me.id);
-  if(S.tab!=='market') return; $('view').innerHTML = stateBlock(mineM,'market')+defgkBanner(mineM)+(S.mktSub==='deals'?'':noPlayBanner('market', lnRound(), null, mineM))+budgetPanel()+bar+((S.mktSub==='free'||S.mktSub==='all')?'':(rolesNoteInner(mineM)?`<div class="subx1">${rolesNoteInner(mineM)}</div>`:''))+body;   // одна інформація на «Мій склад» і «Ринок»; 19.10: текст про ролі — в заголовку списку гравців (2 рядки), на «Вітрина»/«Мої угоди» — один рядок під вкладками
+  if(S.tab!=='market') return; $('view').innerHTML = stateBlock(mineM,'market')+defgkBanner(mineM)+(S.mktSub==='deals'?'':noPlayBanner('market', lnRound(), null, mineM)+npAheadBanner(lnRound()))+budgetPanel()+bar+((S.mktSub==='free'||S.mktSub==='all')?'':(rolesNoteInner(mineM)?`<div class="subx1">${rolesNoteInner(mineM)}</div>`:''))+body;   // одна інформація на «Мій склад» і «Ринок»; 19.10: текст про ролі — в заголовку списку гравців (2 рядки), на «Вітрина»/«Мої угоди» — один рядок під вкладками
   const pbM=$('view').querySelector('[data-do="pour"]'); if(pbM) pbM.onclick=pourModal;
   [...document.querySelectorAll('.subtabs button')].forEach(b=>b.onclick=()=>{ S.mktSub=b.dataset.s; viewMarket(); });
   const ctb=$('view').querySelector('.chtipbtn'); if(ctb) ctb.onclick=(e)=>{ e.stopPropagation(); ctb.parentElement.classList.toggle('open'); };   // дотик: підказка по кліку
@@ -4856,8 +4851,7 @@ async function openPlayerModal(pid){
     card.age!=null?`<span>Вік ${card.age}</span>`:'',
     card.shirt_number!=null?`<span>№${card.shirt_number}</span>`:'',
     `<span class="club">${crestImg(p.club_id)}${esc(cl.name||'')}${cl.league?` · ${esc(leagueEn(cl.league))}`:''}</span>`,
-    `<span class="pbadge ${p.position}">${posCat(p.position)}</span>`,
-    npBadge(p)
+    `<span class="pbadge ${p.position}">${posCat(p.position)}</span>`
   ].filter(Boolean).join('');
   // форма: recent_ratings (idx0=найсвіжіший → розвертаємо) або S.form
   const form = (dedupForm(card).rr.length)
