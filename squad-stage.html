@@ -308,6 +308,7 @@ table.f1 tbody tr:last-child td{border-bottom:none}
 .tbn.done .bar i{background:var(--up)}
 .tbn .ln{color:var(--muted);font-size:12.5px;margin-top:6px}
 .tbn .ln.w{color:var(--gold)}
+.tbn.np{border-left-color:var(--gold)}
 /* 533: склад приховано, доки не підтвердили всі (або дедлайн) */
 .sq-lock{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border:1px dashed var(--line);border-radius:10px;color:var(--dim);font-size:13px;background:var(--panel2)}
 .sq-lock .lk-ic{font-size:18px}
@@ -1785,7 +1786,7 @@ function renderRules(){
   const secs=[];
   // 1. Формат
   secs.push(['format','📋 Формат',`<ul>
-      <li>Турнір — <b>${total} вікендів</b>. Рахуються лише матчі національних чемпіонатів (без кубків і єврокубків), щонайбільше один матч на клуб за вікенд. Якщо чемпіонат клубу у вікенді не грає, його гравці за цей вікенд очок не принесуть.</li>
+      <li>Турнір — <b>${total} вікендів</b>. Рахуються лише матчі національних чемпіонатів (без кубків і єврокубків), щонайбільше один матч на клуб за вікенд. Якщо чемпіонат клубу у вікенді не грає, його гравці за цей вікенд очок не принесуть; зарплата й вікенд контракту все одно спишуться, а штрафу за роль «Основний» за такого гравця немає.</li>
       <li>Склад — до 8 гравців: <b>основа 5 + лавка 3</b>. Щоб підтвердити склад на вікенд, в основі має бути <b>рівно 5 гравців</b> (лавка може бути неповною чи порожньою), а капітан і віце — обрані (з Автопілотом вони не потрібні). Гравців менше 5 — склад не підтвердити, і очок за матчі того вікенду не буде. Не більше 3 гравців з одного клубу й 1 воротаря з одного клубу. В основі завжди щонайменше 1 DEF/GK; у складі з 8 гравців — щонайменше 2 DEF/GK.</li>
       <li>Перед дедлайном вікенду ти виставляєш склад: основу, порядок лавки, капітана, віце й буст. Підтвердження — кнопкою й остаточне. Склади й бусти всіх відкриваються, коли підтвердили всі учасники або минув дедлайн.</li>
       <li><b>Загальний залік (General)</b> = очки матчів${mg2?' + 💎 Менеджер вікенду + 💼 Менеджер турніру':''}${S.chReady?' + 🎯 Челенджі':''}${S.rvReady?' + ⚔️ Rivals':''}${S.lgReady?' + 🐐 Club Legend':''}.</li></ul>`]);
@@ -2401,6 +2402,13 @@ function closeNoteHtml(left,c){
     : `Після матчу SofaScore ще кілька годин уточнює оцінки, тому рейтинги збираємо знову приблизно кожні ${rc} год. Вікенд закривається, коли оцінки усталились (останній збір без змін), але не пізніше ніж через ≈${cap} год після завершення останнього матчу.`;
   return `<div class="ln">${l1}</div><div class="ln">${l2}</div>`;
 }
+// 29.11: клуби пулу без жодного матчу у вікенді (пауза ліги). Порожній календар чи незавантажений пул — нічого не стверджуємо
+function noPlayLine(rnd){
+  const fx=rnd? (S.fix||[]).filter(f=>f.round_id===rnd.id) : []; if(!fx.length || !S.pool || rnd.results_entered_at) return '';
+  const play=new Set(); fx.forEach(f=>{ if(f.status!=='cancelled' && f.status!=='postponed'){ play.add(f.home_club_id); play.add(f.away_club_id); } });
+  const idle=[...new Set(S.pool.filter(p=>p.in_pool!==false).map(p=>p.club_id))].filter(id=>!play.has(id)); if(!idle.length) return '';
+  return `<div class="tbn np"><div>⚠️ Вікенд ${rnd.number}: без матчу — <b>${idle.map(id=>esc(clubName(id))).sort().join(', ')}</b>. Їхні гравці очок не дадуть, а ціна не зміниться.</div></div>`;
+}
 function renderBanner(){
   const host=document.getElementById('tourBanner'); if(!host) return;
   const rnd=S.rounds.find(r=>r.number===S.tour);
@@ -2408,7 +2416,7 @@ function renderBanner(){
   if(!rnd || !fx.length){ host.innerHTML=''; return; }
   if(new Date(rnd.deadline_at).getTime()>Date.now()){      // до дедлайну: розклад відомий → показуємо лише прогрес матчів «зіграно 0 з N» (підтвердження складів — тільки в кабінеті)
     const n0=fx.length, pl0=fx.filter(f=>f.status==='played').length;
-    host.innerHTML=`<div class="tbn"><div>⏳ Вікенд ${rnd.number} · зіграно <b>${pl0}</b> з <b>${n0}</b></div>
+    host.innerHTML=noPlayLine(rnd)+`<div class="tbn"><div>⏳ Вікенд ${rnd.number} · зіграно <b>${pl0}</b> з <b>${n0}</b></div>
       <div class="bar"><i style="width:${Math.round(pl0/n0*100)}%"></i></div></div>`;
     return;
   }
@@ -2420,7 +2428,7 @@ function renderBanner(){
   const lines=off.map(f=>`<div class="ln w">⚠️ ${esc(clubName(f.home_club_id))} — ${esc(clubName(f.away_club_id))}: ${f.status==='postponed'?'перенесено':'скасовано/перервано'}</div>`);
   if(!closed && off.length) lines.push('<div class="ln">Поки є такий матч, вікенд сам не закривається — чекаємо рішення адміна: закрити без нього чи дочекатись переграшу. Ринок до того заморожений.</div>');
   else if(!closed) lines.push(closeNoteHtml(left, S.acCfg));
-  host.innerHTML=`<div class="tbn ${closed?'done':(off.length?'warn':'')}"><div>${head}</div>
+  host.innerHTML=noPlayLine(rnd)+`<div class="tbn ${closed?'done':(off.length?'warn':'')}"><div>${head}</div>
     <div class="bar"><i style="width:${Math.round(played/n*100)}%"></i></div>${lines.join('')}</div>`;
 }
 function renderTours(){

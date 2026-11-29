@@ -219,6 +219,8 @@ table.t{width:100%;border-collapse:collapse}
 .npbanner .nph{color:var(--gold)}
 .npbanner .npl{margin-top:5px}
 .npbanner .npl.dim{opacity:.8}
+.clen-info .cw-sub.npnote{font-size:13.5px;line-height:1.45;margin-top:7px}
+.npbdg{display:inline-block;font-size:10.5px;font-weight:700;line-height:1.35;color:var(--gold);border:1px solid var(--gold);border-radius:6px;padding:0 5px;margin-left:4px;white-space:nowrap;vertical-align:middle}
 .mtile.dgblock{opacity:.55}
 .mdgb{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold);margin:-2px 0 4px}
 .mtile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 12px 12px;
@@ -1376,6 +1378,7 @@ async function loadRefs(){
   await Promise.all([
     sbSel('market_clubs?select=id,name,league,sofascore_tid').then(cs=>{ S.clubs={}; cs.forEach(c=>S.clubs[c.id]=c); }),
     cfgP, roundsP, playersP,
+    loadNoPlay(),   // 29.11: календар усіх вікендів — позначки «без матчу» й рядок у виборі контракту
     // 513: стан вікенду «у грі» для банера (збираємо / закриваємо / чекає рішення адміна); без 513 — порожньо, банер як раніше
     (async()=>{ S.attn={}; try{ (await sbSel(`market_rounds_attention?tournament_id=eq.${T}&select=round_number,state,reason,fixtures,played`)).forEach(a=>S.attn[a.round_number]=a); }catch(e){} })(),
     // 533: «хто підтвердив склад» (публічна вьюха) + мій підтверджений лайнап найближчого вікенду (замок і попередження при продажу/обміні).
@@ -2107,7 +2110,7 @@ async function viewRoundView(r, editRound){
   const started=new Date(r.deadline_at)<=new Date();
   if(!started){   // майбутній вікенд, що не найближчий: виставлення ще не відкрито
     const e=editRound;
-    if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + `<div class="head2"><h2>Вікенд ${r.number}</h2><span class="sub">виставлення складу ще не відкрито</span></div>
+    if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + `<div class="head2"><h2>Вікенд ${r.number}</h2><span class="sub">виставлення складу ще не відкрито</span></div>${npRoundBlock(r)}
       <div class="soon">Склад на Вікенд ${r.number} можна буде виставити, коли мине дедлайн ${e?'Вікенду '+e.number+' ('+dlFmt(e.deadline_at)+')':'попереднього вікенду'}. Дедлайн цього вікенду — ${dlFmt(r.deadline_at)}.</div>`;
     bindTourChips(); return;
   }
@@ -2241,7 +2244,7 @@ async function viewSquad(){
   await lgP;
   if(S.ctour==='legend'){ if(lgOn()) return viewLegend(); S.ctour=null; }   // 🐐 Legend: окрема псевдо-вкладка рядка вікендів; вимкнено → звичайний вигляд
   await (restP || Promise.all([ loadRR(), loadChallenges(), loadRivals() ]));
-  await loadNoPlay(round);   // 24.11: «клуб не грає цього вікенду» (банер А + рядок у модалці В); після loadRR — бере матчі з S.rr.fix без запиту
+  await loadNoPlay();   // 24.11: «клуб не грає» (банер, модалка; з 29.11 — і наперед); після loadRR — бере матчі з S.rr.fix без запиту
   // вибраний чіп вікенду (15.10): за замовчуванням — відкритий вікенд для виставлення; вікенди без виставлення — результат; коли відкритого нема — останній створений
   let cur = S.rounds.find(r=>r.id===S.ctour) || null;
   if(!cur && !round && S.rounds.length) cur = S.rounds.slice().sort((a,b)=>b.number-a.number)[0];
@@ -2908,7 +2911,7 @@ function moveBench(mine, pid, dir){
 // 539 ролі: чип «Роль» біля гравця (бачить лише власник; назва «Роль: …», щоб не плутати зі слотом Основа/Лавка); розбіжність зі слотом підсвічується
 function roleChipHTML(p,zone){ if(!rolesOn()) return '';
   const r=p.role||'main', mis=(zone==='start'&&r==='bench')||(zone==='bench'&&r==='main');
-  const risk=mis && r==='main' && penOn() && !p.injury && (+p.wage_per_round||0)>0;   // 542: «Основний» не в основі → порушення на дедлайні
+  const npR=noPlayOf(lnRound()), risk=mis && r==='main' && penOn() && !p.injury && !(npR && npR.ids.has(p.club_id)) && (+p.wage_per_round||0)>0;   // 760: клуб без матчу — не порушення   // 542: «Основний» не в основі → порушення на дедлайні
   const tip=mis?(r==='main'?('Роль: Основний, а зараз на лавці — розбіжність з обіцянкою'+(risk?` — на дедлайні це порушення: борг ≈ ${eur(Math.round(p.wage_per_round*debtPct()))}${p.marked?' і гравця буде автоматично продано відразу після вікенду (друге порушення)':''}`:'')):'Роль: Лавка, а зараз в основі — після підтвердження складу гравець «заслужить основу»: '+earnedEffect()):('Роль: '+roleLabel(r)+' — обіцянка при підписанні'+(r==='bench'?' (надбавка +'+Math.round(benchPrem()*100)+'% до зарплати; якщо гравець хоч раз стоятиме в основі підтвердженого складу — «заслужить основу»: '+earnedEffect()+')':''));
   const mk=(penOn()&&p.marked)?`<span class="rolechip mk" title="Позначка «порушив» до кінця контракту: друге порушення — гравця буде автоматично продано відразу після вікенду; продовження +${Math.round(extSurch()*100)}%, «Лавка» недоступна">🚩 порушив</span>`:'';
   return `<span class="rolechip ${r==='bench'?'bn':'mn'}${mis?' mis':''}" title="${tip}">Роль: ${roleLabel(r)}${mis?' ⚠':''}</span>${mk}`; }
@@ -2969,7 +2972,7 @@ function renderLineup(mine, round){
       <div>
         <div class="ptap" data-p="${p.id}" title="Детальна картка гравця">
           <div class="nm">${ordBadge}${esc(p.name)}${capBadge}${posBadge}${roleChipHTML(p,zone)}</div>
-          <div class="meta"><span class="pos ${p.position}">${posCat(p.position)}</span><span>${esc(cl)}</span>${injuryBadge(p)}${ci.rl!=null?`<span class="ctr ${ci.low?'low':''}" title="контракт: лишилось вікендів (продовження — у детальній картці)">📄 ${ci.rl}${ci.low?' · добігає':''}</span>`:''}</div>
+          <div class="meta"><span class="pos ${p.position}">${posCat(p.position)}</span><span>${esc(cl)}</span>${injuryBadge(p)}${npBadge(p)}${ci.rl!=null?`<span class="ctr ${ci.low?'low':''}" title="контракт: лишилось вікендів (продовження — у детальній картці)">📄 ${ci.rl}${ci.low?' · добігає':''}</span>`:''}</div>
         </div>
         <div class="lctrl">${ctrl}<button class="mini ghost sell" ${lnBlocked(p.id)?'disabled title="🔒 У підтвердженому складі — продаж неможливий"':(inPlayRound()?'disabled title="⏳ Вікенд почався — продаж закрито до закриття вікенду"':(preMarket()?'disabled title="⏳ Ринок ще не відкрито"':''))} data-sell="${p.id}" data-price="${eur(proceeds)}">Продати ${eur(proceeds)}</button></div>
       </div>
@@ -2981,7 +2984,7 @@ function renderLineup(mine, round){
   const zoneBlock=(title,arr,z,sub)=>`<div class="slot-h" style="margin-top:14px"><span>${title}</span><span>${sub||''}</span></div>
     <div class="plist">${arr.length?arr.map((p,i)=>row(p,z,i)).join(''):'<div class="dim" style="padding:6px 2px">—</div>'}</div>`;
 
-  if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + stateBlock(mine,'squad') + defgkBanner(mine) + noPlayBanner('squad', round, s, mine) + budgetPanel() +
+  if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + stateBlock(mine,'squad') + defgkBanner(mine) + noPlayBanner('squad', round, s, mine) + npAheadBanner(round, mine) + budgetPanel() +
     `<div class="head2x"><h2>Мій склад</h2><div class="subx"><div>основа ${s.min5} + лавка ${s.benchMax} · виставлення кліком (Капітан / Віце / На лаву / В основу) · ${dgNote()}</div>${rolesNoteInner(mine)?`<div>${rolesNoteInner(mine)}</div>`:''}</div></div>
      ${mine.length?'':'<div class="soon" style="margin-bottom:12px">Склад порожній. Купуй гравців у вкладці <b>💱 Ринок</b> (аукціон / викуп).</div>'}
      <div class="squad-wrap">
@@ -3075,16 +3078,18 @@ function openLineupReview(mine, round){
   if(penOn() && S.penOK){
     const stIds=new Set(s.st.map(x=>x.id));
     const offMain=mine.filter(x=>(x.role||'main')==='main' && !stIds.has(x.id) && (+x.wage_per_round||0)>0);
-    const viol=offMain.filter(x=>!x.injury), exempt=offMain.filter(x=>x.injury);
+    const npNow=noPlayOf(round), idle=x=>!!(npNow && npNow.ids.has(x.club_id));   // 760: клуб без матчу у вікенді звільняє
+    const viol=offMain.filter(x=>!x.injury && !idle(x)), exempt=offMain.filter(x=>x.injury), exemptNp=offMain.filter(x=>!x.injury && idle(x));
     if(viol.length){
       penBlk+=`<div class="msec" style="margin-top:14px">⚠️ Порушення ролі</div>`
         + (finalWkNow()?`<p class="mnote">🏁 ${DEBT_FINAL_PRE_TXT}</p>`:'')   // 22.11: останній вікенд — борг ні на що не впливає
         + viol.map(x=>{
             const bi=s.bn.findIndex(b2=>b2.id===x.id), where=bi>=0?`на лавці (${bi+1}-й на заміну)`:'не в основі';
             return `<p class="mnote warn">• <b>${esc(x.name)}</b> має роль <b>«Основний»</b>, але стоїть ${where} — це <b>порушення</b>: борг ≈ <b>${eur(Math.round(x.wage_per_round*debtPct()))}</b> (${Math.round(debtPct()*100)}% його зарплати за вікенд).${x.marked?' <b class="warnc">🚩 Він уже порушував — гравця буде АВТОМАТИЧНО ПРОДАНО відразу після вікенду.</b>':(expiringP(x)?'':' Друге порушення цим гравцем — його буде автоматично продано відразу після вікенду.')}${expiringP(x)&&!finalWkNow()?' <b>Хоч у нього лишився 1 вікенд і після вікенду його однаково продадуть, штраф за роль доведеться заплатити: «не виставив в основу, бо 1 вікенд» не спрацює.</b>':''}</p>`; }).join('')
-        + `<p class="mnote">Не рахується: травма чи дискваліфікація (навіть «під питанням») або перенесений/скасований матч клубу.</p>
+        + `<p class="mnote">Не рахується: травма чи дискваліфікація (навіть «під питанням») або клуб без матчу в цьому вікенді (пауза ліги, матч перенесено чи скасовано).</p>
         <p class="mnote">Як уникнути: постав «Основного» в основу. Або зміни роль новим контрактом (продовження хоч на 1 вікенд, якщо контракт ще можна продовжити): роль «Лавка» — це надбавка +${Math.round(benchPrem()*100)}% до зарплати.</p>`;
     }
+    if(exemptNp.length) penBlk+=`<p class="mnote">ℹ️ Штраф за роль не нараховується — клуб не грає в цьому вікенді: ${exemptNp.map(x=>esc(x.name)).join(', ')}.</p>`;
     if(exempt.length) penBlk+=`<p class="mnote">ℹ️ Зараз не рахуються через травму/дискваліфікацію: ${exempt.map(x=>esc(x.name)).join(', ')} — якщо до дедлайну одужають, це знову порушення.</p>`;
     if(debtSum()>0){ blockDebt=true; penBlk=`<p class="mnote warn" style="margin-top:14px">💸 Є несплачений борг ${eur(debtSum())} — спершу сплати його (кнопка «Сплатити борг» над складом), інакше склад підтвердити не можна.</p>`+penBlk; }
   }
@@ -3105,7 +3110,10 @@ function openLineupReview(mine, round){
   // 24.11 (беклог Богдана, варіант В): клуб гравця з мого складу цього вікенду не грає — застереження перед ФІНАЛЬНИМ підтвердженням (нічого не блокує)
   let npBlk='';
   { const nn=npLineupNotes(round, s.st, s.bn, s.cap, s.vice, s.auto, S.pos);
-    if(nn.length) npBlk=`<div class="msec" style="margin-top:12px">⚠️ Клуб не грає цього вікенду</div>`+nn.map(t=>`<p class="mnote warn">${t}</p>`).join(''); }
+    const npW=noPlayOf(round), idleMine=npW?mine.filter(p=>npW.ids.has(p.club_id)):[];   // 29.11: зарплата й контракт списуються, навіть якщо гравця взагалі немає в складі вікенду
+    if(nn.length || idleMine.length) npBlk=`<div class="msec" style="margin-top:12px">⚠️ Клуб не грає цього вікенду</div>`
+      + (idleMine.length?`<p class="mnote warn">💰 Зарплата й вікенд контракту все одно спишуться: ${idleMine.map(p=>`<b>${esc(lastName(p.name))}</b>`).join(', ')}.</p>`:'')
+      + nn.map(t=>`<p class="mnote warn">${t}</p>`).join(''); }
   modalOpen(`<h3>Підтвердити склад · вікенд ${round.number}</h3>
     <div class="cfgrid"><div class="cfcol">
     <div class="msec" style="margin-top:12px">Основа (${s.st.length})</div>${starters}
@@ -3213,18 +3221,14 @@ function defgkBanner(mine){
 // ── 24.11 (беклог Богдана; варіанти А+В): «клуб не грає цього вікенду» — лише фронт, дані з market_fixtures (нічого не зашито, SQL не потрібен) ──
 // «не грає» = у пулі є гравці клубу, а в цьому вікенді в нього НЕМАЄ жодного матчу (скасований/перенесений матч теж не рахуємо). Сервер (_market_squad_resolve, стан dnp) у такому разі:
 // 0 очок, ціна не рухається; основного замінює лавка (за порядком, перший хто зіграє); ×2 переходить до другого з пари капітан/віце. Челенджі рахуються за СЛОТАМИ складу, не за грою — їх це не зачіпає.
-async function loadNoPlay(round){
-  if(!round) return;
-  const c=S.noPlay||(S.noPlay={}), hit=c[round.id];
-  if(hit && Date.now()-hit.at<60000) return;
-  let fx=null;
-  if(S.rr && S.rr.fix && S.rr.fix.length && Date.now()-S.rr.at<60000) fx=S.rr.fix.filter(f=>f.round_id===round.id);   // «Мій склад» уже завантажив матчі (loadRR)
-  if(!fx || !fx.length){ try{ fx=await sbSel(`market_fixtures?round_id=eq.${round.id}&select=status,home_club_id,away_club_id&limit=200`); }catch(e){ fx=null; } }
-  c[round.id]={ at:Date.now(), fx:fx||[] };
+async function loadNoPlay(){   // 29.11: календар УСІХ вікендів (попередження наперед: позначки, контракт, чіп вікенду)
+  if(!S.tour || (S.npFx && Date.now()-S.npFx.at<60000)) return;
+  if(S.rr && S.rr.fix && S.rr.fix.length && Date.now()-S.rr.at<60000){ S.npFx={ at:S.rr.at, fx:S.rr.fix }; return; }   // «Мій склад» уже завантажив матчі (loadRR)
+  try{ S.npFx={ at:Date.now(), fx:await sbSel(`market_fixtures?tournament_id=eq.${S.tour.id}&select=round_id,status,home_club_id,away_club_id&limit=1000`) }; }catch(e){}
 }
 function noPlayOf(round){
-  const c=round && S.noPlay && S.noPlay[round.id]; if(!c || !c.fx.length) return null;   // календар вікенду порожній чи не завантажився — нічого не стверджуємо
-  const play=new Set(); c.fx.forEach(f=>{ if(f.status==='cancelled'||f.status==='postponed') return; play.add(f.home_club_id); play.add(f.away_club_id); });
+  const fx=(round && S.npFx) ? S.npFx.fx.filter(f=>f.round_id===round.id) : []; if(!fx.length) return null;   // календар вікенду порожній чи не завантажився — нічого не стверджуємо
+  const play=new Set(); fx.forEach(f=>{ if(f.status==='cancelled'||f.status==='postponed') return; play.add(f.home_club_id); play.add(f.away_club_id); });
   const cnt={}; S.players.filter(poolOnly).forEach(p=>{ cnt[p.club_id]=(cnt[p.club_id]||0)+1; });
   const ids=Object.keys(cnt).filter(id=>!play.has(id)); if(!ids.length) return null;
   const by={}; ids.forEach(id=>{ const l=clubLeague(id)||'—'; (by[l]=by[l]||[]).push(clubName(id)); });
@@ -3247,8 +3251,48 @@ function npLineupNotes(round, st, bn, cap, vice, auto, pos){
   }
   if(bnBad.length) out.push(`На лавці не зіграє: ${bnBad.map(nm).join(', ')} — на заміну ${bnBad.length>1?'не вийдуть':'не вийде'}.`);
   ['fwd','mid','dg'].forEach(k=>{ const id=pos&&pos[k], pl=id&&st.find(p=>p.id===id); if(pl && bad(pl)) out.push(`⚡ ${POSB[k].name} → ${nm(pl)} не зіграє — буст згорить.`); });
+  if(penOn() && stBad.concat(bnBad).some(p=>(p.role||'main')==='main')) out.push('🛡 Штрафу за роль не буде: «Основного», чий клуб не грає, можна посадити на лавку й поставити в основу іншого.');   // 760
   if(out.length) out.push('Челенджі рахуються за складом (слотами), а не за грою — на них це не впливає.');
   return out;
+}
+// ── 29.11 (Богдан): те саме НАПЕРЕД — позначка біля гравця, рядок у виборі контракту, чіп майбутнього вікенду, ранній рядок у «Мій склад» ──
+const npOpenRounds=()=>(S.rounds||[]).filter(r=>!r.results_entered_at).slice().sort((a,b)=>a.number-b.number);   // незакриті вікенди — саме вони ще спишуться з контракту
+function npClubMap(){   // club_id → [незакриті вікенди без матчу клубу]
+  const fx=S.npFx&&S.npFx.fx; if(!fx) return {};
+  const c=S.npMap; if(c && c.fx===fx && c.r===S.rounds && c.p===S.players) return c.m;
+  const m={}; npOpenRounds().forEach(r=>{ const np=noPlayOf(r); if(np) np.ids.forEach(id=>(m[id]=m[id]||[]).push(r)); });
+  S.npMap={ fx, r:S.rounds, p:S.players, m }; return m;
+}
+const npWeekends=rs=>(rs.length>1?'Вікендах ':'Вікенді ')+rs.map(r=>r.number).join(', ');
+function npBadge(p){
+  const rs=p && npClubMap()[p.club_id]; if(!rs) return '';
+  return `<span class="npbdg" title="${esc(clubName(p.club_id))} не грає у ${npWeekends(rs)}: очок не буде, а зарплата й вікенд контракту спишуться">${rs.map(r=>'В'+r.number).join(', ')} без матчу</span>`;
+}
+// вікенди, які покриє новий контракт (len) або додасть продовження (після left), де клуб гравця без матчу
+function npContractNote(pid, len, isExt, left){
+  const pl=(S.players||[]).find(x=>x.id===pid), bad=pl && npClubMap()[pl.club_id]; if(!bad) return '';
+  const from=isExt?left:0, off=npOpenRounds().slice(from, from+len).filter(r=>bad.some(x=>x.id===r.id)); if(!off.length) return '';
+  return `<div class="cw-sub npnote"><b class="warnc">⚠️ ${esc(clubName(pl.club_id))} не грає у ${npWeekends(off)}:</b> із ${len} ${isExt?'нових ':''}${len===1?'вікенду':'вікендів'} контракту ігрових буде <b>${len-off.length}</b>. Зарплата спишеться за всі, а у вікенді без матчу очок не буде.</div>`;
+}
+function npMyList(my, r){
+  const idx=npOpenRounds().findIndex(x=>x.id===r.id);
+  return my.map(p=>`<b>${esc(lastName(p.name))}</b> (${esc(clubName(p.club_id))}; ${(+p.contract_rounds_left||0)>idx?'контракт доходить до цього вікенду':'контракт закінчується раніше'})`).join(', ');
+}
+// чіп майбутнього вікенду (виставлення ще не відкрито)
+function npRoundBlock(r){
+  const np=noPlayOf(r); if(!np) return '';
+  const parts=Object.entries(np.by).map(([l,ns])=>`<b>${esc(l)}</b>: ${ns.map(esc).join(', ')}`).join(' · ');
+  const my=S.players.filter(p=>p.owner_participant_id===S.me.id && np.ids.has(p.club_id));
+  return `<div class="npbanner"><div class="nph">⚠️ Вікенд ${r.number}: ${np.n>1?'не грають клуби':'не грає клуб'} — ${parts}. Їхні гравці (${np.pl}) цього вікенду <b>очок не дадуть</b>, а ціна не зміниться. Зарплата й вікенд контракту спишуться.</div>`
+    + (my.length?`<div class="npl">У твоєму складі з них: ${npMyList(my, r)}.</div>`:`<div class="npl dim">У твоєму складі таких гравців зараз немає.</div>`) + `</div>`;
+}
+// «Мій склад»: про ПІЗНІШІ вікенди, якщо в мене є гравці клубів без матчу
+function npAheadBanner(round, mine){
+  if(!round) return '';
+  return npOpenRounds().filter(r=>r.number>round.number).map(r=>{
+    const np=noPlayOf(r), my=np?(mine||[]).filter(p=>np.ids.has(p.club_id)):[];
+    return my.length?`<div class="npbanner"><div class="nph">🔭 Наперед: у Вікенді ${r.number} без матчу з твого складу — ${npMyList(my, r)}.</div></div>`:'';
+  }).join('');
 }
 // А: банер угорі «Мій склад» (kind 'squad', s = lnState) і «Ринок» (kind 'market'); показується лише коли в пулі є клуби без матчу у відкритому вікенді
 function noPlayBanner(kind, round, s, mine){
@@ -3266,7 +3310,7 @@ function noPlayBanner(kind, round, s, mine){
     const my=(mine||[]).filter(p=>np.ids.has(p.club_id));
     extra = `<div class="npl dim">Купуєш на цей вікенд — гравці цих клубів очок не принесуть.${my.length?` У твоєму складі з них: ${my.map(p=>`<b>${esc(lastName(p.name))}</b>`).join(', ')}.`:''}</div>`;
   }
-  return `<div class="npbanner"><div class="nph">⚠️ Вікенд ${round.number}: ${np.n>1?'не грають клуби':'не грає клуб'} — ${parts}. Їхні гравці (${np.pl}) цього вікенду <b>очок не дадуть</b>, а ціна не зміниться.</div>${extra}</div>`;
+  return `<div class="npbanner"><div class="nph">⚠️ Вікенд ${round.number}: ${np.n>1?'не грають клуби':'не грає клуб'} — ${parts}. Їхні гравці (${np.pl}) цього вікенду <b>очок не дадуть</b>, а ціна не зміниться. Зарплата й вікенд контракту спишуться.</div>${extra}</div>`;
 }
 // 20.10 (відгук Богдана): при купівлі нагадуємо правило DEF/GK, якщо в складі їх ще бракує (щоб новачок не помилився)
 function dgWarn(p){
@@ -3375,7 +3419,7 @@ function mtile(p){
     if(mine.length && mine.length<((S.cfg&&S.cfg.squad_max)||8) && dgRule(mine.length+1, mine.filter(isDG).length)) dgb='<div class="mdgb" title="Решта слотів — лише DEF/GK">лише DEF/GK</div>'; }
   return `<div class="mtile ${o.cls==='mine'?'mine':''}${dgb?' dgblock':''}" data-p="${p.id}">
     ${starBtn(p.id)}
-    <div class="mtop"><span class="pbadge ${p.position}">${posCat(p.position)}</span>${injuryBadge(p)}</div>
+    <div class="mtop"><span class="pbadge ${p.position}">${posCat(p.position)}</span>${injuryBadge(p)}${npBadge(p)}</div>
     ${S.listingsReady && S.listings[p.id] ? `<div class="mlistb" title="Виставлений на вітрину: ${S.listings[p.id].seller_participant===S.me.id?'твій лот':'викупити можна миттєво'}">🏷 вітрина ${eur(S.listings[p.id].ask_price)}</div>` : ''}
     ${avatar(p,76)}
     <div class="mnm">${esc(p.name)}</div>
@@ -3496,7 +3540,7 @@ function chTipHTML(){
 // ── 💱 РИНОК (Ринок · Мої ставки · Трансфери) ──
 async function viewMarket(){
   if(!S.chDefs) await loadChallenges();   // 19.10: підказка «Челенджі» потребує довідника й моїх нарахувань навіть якщо «Мій склад» ще не відкривали
-  await loadNoPlay(lnRound());            // 24.11: банер «клуб не грає цього вікенду» (одне легке звернення, кеш 60 с)
+  await loadNoPlay();                     // 24.11: банер «клуб не грає цього вікенду» (одне легке звернення, кеш 60 с)
   if(S.mktSub==='bids' || S.mktSub==='transfers') S.mktSub='deals';       // старі назви вкладок (до об'єднання)
   if(S.mktSub==='watch' && !S.watchReady) S.mktSub='free';                // 604 не залито → вкладки «Відслідковую» нема
   // 20.10 (Богдан): «Мої угоди (N)» = усе незавершене, під що заморожені мої гроші: пропозиції (мені й від мене) + обміни + аукціони, де я лідирую (як у тілі вкладки)
@@ -3530,7 +3574,7 @@ async function viewMarket(){
             const mv=p.market_value_current||0, mine=l.seller_participant===S.me.id, pct=mv? Math.round((l.ask_price/mv-1)*100) : 0;
             const stale=(+l.ask_price<Math.ceil(mv*winMinPct()))||(winMaxPct()!=null&&+l.ask_price>winMaxEur(mv));
             const d=vDelta(p);
-            return `<tr class="shoprow wlrow ${mine?'mine':''}" data-open="${p.id}" style="cursor:pointer"><td class="c-pl"><b>${esc(p.name)}</b> <span class="dim">${esc(clubPos(p))}</span></td>
+            return `<tr class="shoprow wlrow ${mine?'mine':''}" data-open="${p.id}" style="cursor:pointer"><td class="c-pl"><b>${esc(p.name)}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
               <td class="n c-pr">${eur(mv)}</td><td class="n c-vd"><span class="vdelta ${d.dir}">${fmtDelta(d)}</span></td>
               <td class="n c-ask"><b>${eur(l.ask_price)}</b> <span class="dim">${pct>0?'+':''}${pct}%</span>${stale?' <span class="warnc" title="Вартість змінилась — ціна поза вікном, лот застарів">🕓 застарів</span>':''}</td>
               <td class="n c-rt">${plRating(p)}</td><td class="n c-fm">${plForm(p)}</td><td class="c-inj">${plInj(p)}</td>
@@ -3549,7 +3593,7 @@ async function viewMarket(){
       const act=!ok?'': mine?'Моя картка' : tradeLocked()?'Відкрити' : !p.owner_participant_id ? (o.txt.startsWith('аукціон')?'Поставити':'Купити') : (l?'Викупити':'Запропонувати');
       const st=!ok? '<span class="wlst">поза пулом</span>' : `<span class="wlst ${o.cls}">${o.dot}${o.txt}</span>${l?`<span class="wlshop">🏷 вітрина ${eur(l.ask_price)}</span>`:''}`;
       return `<tr class="shoprow wlrow${mine?' mine':''}${ok?'':' out'}" data-wp="${p.id}"${ok?` data-open="${p.id}" style="cursor:pointer"`:''}>
-        <td class="c-pl"><b>${esc(p.name)}</b> <span class="dim">${esc(clubPos(p))}</span></td>
+        <td class="c-pl"><b>${esc(p.name)}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
         <td class="c-st">${st}</td><td class="n c-pr"><b>${eur(p.market_value_current)}</b></td>
         <td class="n c-vd"><span class="vdelta ${d.dir}">${fmtDelta(d)}</span></td>
         <td class="n c-rt">${plRating(p)}</td><td class="n c-fm">${plForm(p)}</td><td class="c-inj">${plInj(p)}</td>
@@ -3574,7 +3618,7 @@ async function viewMarket(){
     const bidsHtml = myBids.length
       ? `<table class="t"><thead><tr><th>Гравець</th><th class="n">Твоя ставка</th><th class="n">Контракт · надбавка · роль</th><th class="n">До</th><th></th></tr></thead><tbody>${
         myBids.map(a=>{ const p=S.players.find(x=>x.id===a.player_id)||{}, my=(S.myAuc||[]).find(x=>x.auction_id===a.id);
-          return `<tr><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span></td>
+          return `<tr><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
             <td class="n">${eur(a.current_bid)}</td><td class="n">${aucTerms(a,my&&my.leader_role)}</td><td class="n">${aucDt(a)}</td>
             <td class="n">${canCancelBid(a)?`<button class="mini ghost" data-bid-cancel="${a.id}" data-nm="${esc(p.name||'гравця')}">Скасувати</button>`:'<span class="dim" title="На лот ставили й інші учасники (або лот уже завершується) — скасувати не можна">—</span>'}</td></tr>`;
         }).join('')}</tbody></table>` : none;
@@ -3582,13 +3626,13 @@ async function viewMarket(){
     const outHtml = outbid.length
       ? `<table class="t"><thead><tr><th>Гравець</th><th class="n">Поточна</th><th class="n">Умови лідера</th><th class="n">До</th><th></th></tr></thead><tbody>${
         outbid.map(a=>{ const p=S.players.find(x=>x.id===a.player_id)||{};
-          return `<tr class="shoprow" data-open="${a.player_id}" style="cursor:pointer"><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span></td>
+          return `<tr class="shoprow" data-open="${a.player_id}" style="cursor:pointer"><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
             <td class="n">${eur(a.current_bid)}</td><td class="n">${aucTerms(a,a.leader_role)}</td><td class="n">${aucDt(a)}</td><td class="n"><button class="mini" data-open="${a.player_id}">${tradeLocked()?'Відкрити':'Перебити'}</button></td></tr>`;
         }).join('')}</tbody></table>` : none;
     const shopHtml = !S.listingsReady ? '<div class="dim" style="padding:6px 2px">Вітрина зʼявиться після заливки 421.</div>'
       : myShop.length ? `<table class="t"><thead><tr><th>Гравець</th><th class="n">Вартість зараз</th><th class="n">Ціна (ask)</th><th></th></tr></thead><tbody>${
         myShop.map(l=>{ const p=S.players.find(x=>x.id===l.player_id)||{};
-          return `<tr class="shoprow mine" data-open="${p.id}" style="cursor:pointer"><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span></td>
+          return `<tr class="shoprow mine" data-open="${p.id}" style="cursor:pointer"><td><b>${esc(p.name||'?')}</b> <span class="dim">${esc(clubPos(p))}</span>${npBadge(p)}</td>
             <td class="n">${eur(p.market_value_current)}</td><td class="n"><b>${eur(l.ask_price)}</b></td><td class="n"><button class="mini ghost" data-unlistp="${p.id}">Зняти</button></td></tr>`;
         }).join('')}</tbody></table>` : none;
     const tradeIntro = (S.transfersReady||S.exchangesReady)
@@ -4288,6 +4332,7 @@ function updClen(el){
   if(el.dataset.resign==='1'){   // 10.11: перепідпис без продовження — лише перевірка вільного зарплатного (різниця вже в тексті модалки), без «+1 вікенд / стане N»
     const diffR=(Math.ceil(oldWage*(1+pctS))-oldWage)*left; bad=(S.wageFree!=null && diffR>S.wageFree);
     txt=(S.wageFree!=null)?`<div class="cw"><span class="cw-free">зарплатний доступно <b>${eur(S.wageFree)}</b> → ${bad?`<b>не вистачає ${eur(diffR-S.wageFree)}</b>`:`лишиться <b>${eur(S.wageFree-diffR)}</b>`}</span></div>`:''; }
+  if(pid && el.dataset.resign!=='1') txt+=npContractNote(pid, len, isExt, left);   // 29.11: у вікенди контракту клуб може не грати
   info.className='clen-info'+(bad?' bad':''); info.innerHTML=txt;
   if(pid) document.querySelectorAll('.bench-earned[data-pid="'+pid+'"]').forEach(e=>{ e.innerHTML=(q&&q.bonus)?' <b style="color:var(--green)">✅ Це вже так — продовження буде без надбавки.</b>':''; });   // стан приходить із котирування
   if(typeof sumRefresh==='function') sumRefresh();
@@ -4348,7 +4393,7 @@ function actionsHTML(p,ctx){
     const proceeds=Math.round(mv*(1-(cfg.sell_pct??0.05)));
     const ci=contractInfo(p), rl=ci.rl||0, si=stageInfo(), extMax=Math.min(cfg.max_contract_len??3, si.left-rl);
     // КОНТРАКТ + ПРОДОВЖЕННЯ (509): нові вікенди ДОДАЮТЬСЯ до тих, що лишились; межа — залишок етапу
-    let cinfo=agPingNote(p)+`<p class="mnote" style="margin:0 0 6px">📄 Контракт: лишилось вікендів <b>${ci.rl!=null?ci.rl:'—'}</b>${ci.wage?` · ${eur(ci.wage)}/вікенд`:''}${ci.low?(finalWkNow()?` · <b>${FINAL_WK_TXT}</b>`:` · <b class="warnc">добігає — ${inPlayRound()?'':'продовж контракт, інакше '}${autosaleTxt(false)}</b>`):''}${(ci.low && !inPlayRound() && rolesOn() && penOn() && (p.role||'main')==='main' && (+p.wage_per_round||0)>0)?` <b class="warnc">⚠️ Штраф за роль лишається: якщо «Основний» не в основі на дедлайні — борг ≈ ${eur(Math.round(p.wage_per_round*debtPct()))} навіть для останнього вікенду контракту (вердикт — до автопродажу).</b>`:''}</p>`
+    let cinfo=agPingNote(p)+`<p class="mnote" style="margin:0 0 6px">📄 Контракт: лишилось вікендів <b>${ci.rl!=null?ci.rl:'—'}</b>${ci.wage?` · ${eur(ci.wage)}/вікенд`:''}${ci.low?(finalWkNow()?` · <b>${FINAL_WK_TXT}</b>`:` · <b class="warnc">добігає — ${inPlayRound()?'':'продовж контракт, інакше '}${autosaleTxt(false)}</b>`):''}${(ci.low && !inPlayRound() && rolesOn() && penOn() && (p.role||'main')==='main' && (+p.wage_per_round||0)>0 && !((noPlayOf(lnRound())||{ids:new Set()}).ids.has(p.club_id)))?` <b class="warnc">⚠️ Штраф за роль лишається: якщо «Основний» не в основі на дедлайні — борг ≈ ${eur(Math.round(p.wage_per_round*debtPct()))} навіть для останнього вікенду контракту (вердикт — до автопродажу).</b>`:''}</p>`
       + ((penOn()&&p.marked)?`<p class="mnote warn" style="margin:0 0 6px">🚩 Позначка «порушив» до кінця контракту: друге порушення — гравця буде автоматично продано відразу після вікенду; продовження дорожче на ${Math.round(extSurch()*100)}%, «Лавка» недоступна.</p>`:'');
     cinfo += benchCardNote(p);
     const extBlock = extMax>=1
@@ -4816,7 +4861,8 @@ async function openPlayerModal(pid){
     card.age!=null?`<span>Вік ${card.age}</span>`:'',
     card.shirt_number!=null?`<span>№${card.shirt_number}</span>`:'',
     `<span class="club">${crestImg(p.club_id)}${esc(cl.name||'')}${cl.league?` · ${esc(leagueEn(cl.league))}`:''}</span>`,
-    `<span class="pbadge ${p.position}">${posCat(p.position)}</span>`
+    `<span class="pbadge ${p.position}">${posCat(p.position)}</span>`,
+    npBadge(p)
   ].filter(Boolean).join('');
   // форма: recent_ratings (idx0=найсвіжіший → розвертаємо) або S.form
   const form = (dedupForm(card).rr.length)
