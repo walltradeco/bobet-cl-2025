@@ -138,6 +138,8 @@ button.mini{padding:4px 9px;font-size:12px;font-weight:700;border-radius:6px}
 button.mini.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 button.mini.on{background:var(--gold);color:#1B1B1B}
 button.mini.sell{color:var(--text-dim);font-weight:400}
+button.mini.sell:disabled{opacity:.55;cursor:not-allowed}   /* 29.11: вимкнена «Продати» мала вигляд увімкненої */
+button.mini.sell:disabled::before{content:"🔒 "}
 
 /* таблиці */
 table.t{width:100%;border-collapse:collapse}
@@ -1931,9 +1933,16 @@ function agBanners(){
 // 553/556: невирішена подія «гравець хоче піти» (пропонувач «домовляється з гравцем»; м'яч у мене) блокує підтвердження складу
 function evBanners(){
   if(!S.wevReady) return '';
-  return (S.wev||[]).filter(e=>e.ball_with_owner).map(e=>`<div class="stmsg bad"><b>🗣 ${esc(e.player_name)} хоче піти</b> — ${esc(e.offerer_name)} домовляється з гравцем: пропонує ${e.kind==='exchange'?`обмін на свого ${esc(e.offered_player_name||'гравця')}`:eur(e.amount)} і надбавку +${Math.round((+e.surcharge_pct||0)*100)}% до зарплати.
-    Поки подію не розв'язано, склад на наступний вікенд <b>підтвердити не можна</b>; якщо не відповіси до дедлайну, пропозиція згорить, але склад на вікенд уже не подати (0 очок за матчі). Варіанти: продати за пропозицією, утримати (продовження/перепідписання з надбавкою${e.kind==='exchange'?'':'; контракт після цього — не коротший за пропозицію'}; тоді в цьому вікенді гравця вже не продати й не обміняти), вільний ринок (тоді цього гравця не повернути ${bbUntil(evRoundNo(e))}). Контрпропозиції тут нема.${e.kind==='exchange'?'':' Інші дії з гравцем (звичайний продаж, продаж іншому учаснику, обмін, вітрина, продовження контракту) закриті, поки подію не вирішено.'}
-    <div style="margin-top:8px"><button data-do="evopen" style="width:auto;padding:9px 20px">Розв'язати в «Мої угоди»</button></div></div>`).join('');
+  // 29.11: короткий банер, варіанти списком (текст погоджено); назви варіантів — <strong>, бо <b> у .stmsg.bad червоний
+  return (S.wev||[]).filter(e=>e.ball_with_owner).map(e=>`<div class="stmsg bad"><b>🗣 ${esc(e.player_name)} хоче піти.</b> ${esc(e.offerer_name)} домовляється з гравцем: ${e.kind==='exchange'?`обмін на свого ${esc(e.offered_player_name||'гравця')}`:eur(e.amount)} і надбавка +${Math.round((+e.surcharge_pct||0)*100)}% до зарплати.
+    <div style="margin-top:8px">Поки не вирішиш, склад <b>підтвердити не можна</b>. Не встигнеш до дедлайну: пропозиція згорить, а за матчі буде 0 очок.</div>
+    <div style="margin-top:8px"><strong>Варіанти:</strong></div>
+    <ol style="margin:4px 0 0;padding-left:20px">
+      <li>${e.kind==='exchange'?'<strong>Прийняти</strong>: обмін за цією пропозицією.':'<strong>Продати</strong>: за цією пропозицією.'}</li>
+      <li><strong>Утримати</strong>: продовжити контракт із надбавкою. У цьому вікенді гравця вже не продати й не обміняти.</li>
+      <li><strong>Вільний ринок</strong>: ${bbUntil(evRoundNo(e))} гравця не повернеш.</li>
+    </ol>
+    <div style="margin-top:10px"><button data-do="evopen" style="width:auto;padding:9px 20px">Розв'язати в «Мої угоди»</button></div></div>`).join('');
 }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-do="evopen"]'); if(!b) return; S.mktSub='deals'; go('market'); });
 // 21.10 (Богдан): вхідні пропозиції (трансфер, обмін, контр), що чекають МОЄЇ відповіді, — банер у «Мій склад» і «Ринок» (раніше їх було видно лише у вкладці «Мої угоди»).
