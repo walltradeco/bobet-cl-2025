@@ -1477,7 +1477,7 @@ async function loadRefs(){
            S.statsReady=true; }catch(e){ S.stats={}; S.statsReady=false; } })(),
     // прямі трансфери (405; таблиця публічна). Поки 405 не залито — таблиці немає → degrade
     (async()=>{ S.transfers=[]; S.transfersReady=false;
-      try{ S.transfers = await sbSel(`market_transfers?tournament_id=eq.${T}&status=eq.pending&select=id,player_id,to_participant,from_participant,amount,awaiting_participant,status,created_at&order=created_at.desc`);
+      try{ S.transfers = await sbSel(`market_transfers?tournament_id=eq.${T}&status=eq.pending&select=id,player_id,to_participant,from_participant,amount,awaiting_participant,status,created_at,contract_length&order=created_at.desc`);
            S.transfersReady=true; }catch(e){ S.transfers=[]; S.transfersReady=false; } })(),
     // 553: події «гравець просить піти» — приватні вьюхи (власник / пропонувач). Поки SQL 553 не залито — degrade (нічого не показуємо)
     (async()=>{ S.wev=[]; S.wof=[]; S.wevReady=false;
@@ -1491,7 +1491,7 @@ async function loadRefs(){
            S.agq=q[0]||null; S.agi=i; S.agp=p; S.agReady=!!S.agq; }catch(e){ S.agi=[]; S.agq=null; S.agp=[]; S.agReady=false; } })(),
     // обмін 1↔1 + двостороння доплата (412; таблиця публічна). Поки 412 не залито → degrade
     (async()=>{ S.exchanges=[]; S.exchangesReady=false;
-      try{ S.exchanges = await sbSel(`market_exchanges?tournament_id=eq.${T}&status=eq.pending&select=id,from_participant,to_participant,offered_player,wanted_player,cash_delta,awaiting_participant,status,created_at&order=created_at.desc`);
+      try{ S.exchanges = await sbSel(`market_exchanges?tournament_id=eq.${T}&status=eq.pending&select=id,from_participant,to_participant,offered_player,wanted_player,cash_delta,awaiting_participant,status,created_at,from_length,to_length&order=created_at.desc`);
            S.exchangesReady=true; }catch(e){ S.exchanges=[]; S.exchangesReady=false; } })(),
     // вітрина ask (421; market_listings публічна). Поки 421 не залито → таблиці немає → degrade
     (async()=>{ S.listings={}; S.listingsReady=false;
@@ -1696,7 +1696,7 @@ function renderHeader(){
       + bcol('<i>+</i> Трансферний бюджет', e1(tr), S.spendable, S.frozen, `Гроші на купівлі/ставки: разом = вільно + заморожено.\nЗаморожено — частина, що зараз під ставки в аукціонах і пропозиції (мені й від мене). Вона вже входить у трансферний бюджет і в Мій Банк; вільно — решта.`)
       // 05.11 (Богдан): розподіл «вільно/заморожено» — під кожним бюджетом у шапці. 06.11: не окремими колонками, а підписом «Заморожено €X» під бюджетом (як у картках на Ринку). Заморожений трансферний = `market_frozen` (під ставки й пропозиції); уже входить у суму трансферного й Банку
       // те саме для зарплатного (та сама цифра, що «Заморожено» в картці «💵 Зарплатний бюджет» на Ринку: резерв = зарплатний банк − вільний). Він УЖЕ входить у суму зарплатного й Банку
-      + bcol('<i>+</i> Зарплатний бюджет', e1(wg||0), S.wageFree, S.wageFree!=null? Math.max(0,(wg||0)-S.wageFree) : null, `Гроші на зарплати контрактів: разом = вільно + заморожено.\nЗаморожено — частина, що зараз під діючі контракти й ставки, де ти лідер. Вона вже входить у зарплатний бюджет і в Мій Банк; вільно — решта.`)
+      + bcol('<i>+</i> Зарплатний бюджет', e1(wg||0), S.wageFree, S.wageFree!=null? Math.max(0,(wg||0)-S.wageFree) : null, `Гроші на зарплати контрактів: разом = вільно + заморожено.\nЗаморожено — частина, що зараз під діючі контракти, ставки, де ти лідер, і твої пропозиції (трансфер, обмін), що чекають відповіді. Вона вже входить у зарплатний бюджет і в Мій Банк; вільно — решта.`)
     : '';
   const bb=$('h-bank-tip'); if(bb){ bb.hidden=!ok; bb.setAttribute('data-tip', ok? 'Мій Банк = Squad Price + Трансферний бюджет + Зарплатний бюджет (повні, разом із замороженим). Публічна лише сума Банку (вкладка «🏦 Банк» на борді); розклад балансів бачиш лише ти.' : ''); }
   const pr=$('h-price'); if(pr) pr.textContent=e1(price);   // 05.11: було eur() — від €100M воно округлює до цілих («€344M»), а в розкладі Банку стояло «€343.9M»: одна й та сама цифра виглядала різною; тепер скрізь 1 знак
@@ -1802,6 +1802,31 @@ const roundStarted=(r,n)=>!r.results_entered_at && (new Date(r.deadline_at)<=(n|
 const inPlayRound=()=>{ const n=new Date(); return (S.rounds||[]).find(r=>roundStarted(r,n))||null; };
 const prevOpenRound=(round)=>round?((S.rounds||[]).filter(r=>r.number<round.number && !r.results_entered_at).sort((a,b)=>a.number-b.number)[0]||null):null;   // 544: склад на вікенд підтверджується лише ПІСЛЯ закриття попереднього
 const myConfirmedUpcoming=()=>!!(S.myConfLn && S.myConfLn.size>0);                                                                                       // 545: після власного підтвердження склад і ролі заморожені
+// 29.11 (Богдан): гравець, що прийшов ПІСЛЯ підтвердження мого складу, у цьому вікенді не зіграє, а зарплата й вікенд контракту спишуться (при закритті платяться всі власні гравці)
+const lateRound=()=>(!preMarket() && !inPlayRound() && myConfirmedUpcoming()) ? lnRound() : null;
+const LATE_ONE=' (контракт на 1 вікенд → автопродаж, так і не зігравши)';
+function lateWinHtml(){ const r=lateRound(); return r?`<p class="mnote warn latenote" style="margin:0 0 8px">⚠️ Твій склад на вікенд ${r.number} уже підтверджено: гравець, який прийде до тебе до дедлайну, у цьому вікенді <b>не зіграє</b>, а зарплата й вікенд контракту спишуться${LATE_ONE}.</p>`:''; }
+// рядок у вікні підтвердження купівлі/угоди; pending — угода ще чекає відповіді другої сторони
+function lateLine(len, pending){ const r=lateRound(); return r?`<br><br><span class="warnc">⚠️ Склад на вікенд ${r.number} уже підтверджено: ${pending?'якщо угода відбудеться до дедлайну, гравець':'цей гравець'} у ньому <b>не зіграє</b>, а зарплата й вікенд контракту спишуться${(!len||len===1)?LATE_ONE:''}.</span>`:''; }
+// 762: зарплатний резерв чинного контракту мого гравця — в обміні він звільняється, коли гравця віддано
+const ownRes=p=>Math.max(+(p&&p.contract_rounds_left)||0,0)*(+(p&&p.wage_per_round)||0);
+// у вікні «Підтвердити склад»: мої угоди, що ще не завершились (пропозиції, обміни, аукціони, де я лідирую)
+function pendingDealsHtml(s){
+  const me=S.me.id, who=id=>esc(S.names[id]||'—'), nm=id=>{ const p=(S.players||[]).find(x=>x.id===id); return `<b>${esc(p?p.name:'?')}</b>`; };
+  const inLn=new Set([...s.st,...s.bn].map(x=>x.id)), turn=o=>o.awaiting_participant===me?'чекає <b>твоєї</b> відповіді':'чекаєш відповіді';
+  const rows=[], later=[]; let one=false;
+  const add=(txt,len)=>{ if(len===1) one=true; rows.push(`• ${txt} · контракт ${len} ${turW(len)}`); };
+  (S.transfers||[]).filter(x=>x.to_participant===me).forEach(x=>add(`${nm(x.player_id)} — ${(S.wof||[]).some(e=>e.transfer_id===x.id)?'«Домовитись з гравцем»':'пропозиція'} (${who(x.from_participant)}): ${turn(x)}`, +x.contract_length||1));
+  (S.exchanges||[]).filter(x=>x.from_participant===me||x.to_participant===me).forEach(x=>{
+    const iFrom=x.from_participant===me, get=iFrom?x.wanted_player:x.offered_player, give=iFrom?x.offered_player:x.wanted_player;
+    if(inLn.has(give)){ later.push(`Обмін на ${nm(get)} можливий лише після закриття вікенду: ${nm(give)} у цьому складі.`); return; }
+    add(`${nm(get)} — обмін (${who(iFrom?x.to_participant:x.from_participant)}): ${turn(x)}`, +(iFrom?x.from_length:x.to_length)||1); });
+  (S.auctions||[]).filter(a=>a.leader_participant_id===me).forEach(a=>add(`${nm(a.player_id)} — ти лідер аукціону (до ${new Date(a.ends_at).toLocaleString('uk',{weekday:'short',hour:'2-digit',minute:'2-digit'})})`, +a.leader_length||1));
+  if(!rows.length && !later.length) return '';
+  return `<div class="msec pend" style="margin-top:12px">⏳ Угоди, що ще не завершились</div>`
+    + (rows.length?`<p class="mnote">${rows.join('<br>')}</p><p class="mnote warn">Якщо така угода відбудеться <b>після</b> підтвердження, у цьому вікенді гравець <b>не зіграє</b>, а зарплата й вікенд контракту спишуться${one?LATE_ONE:''}. Хочеш поставити його в склад — спершу дочекайся угоди; не хочеш ризикувати — відклич пропозицію або ставку, якщо це ще можливо.</p>`:'')
+    + later.map(x=>`<p class="mnote">ℹ️ ${x}</p>`).join('');
+}
 const expiringP=p=>!!(p && p.owner_participant_id && p.contract_rounds_left!=null && p.contract_rounds_left<=1);
 // 16.11 (QA MKT-04; рішення Богдана): ОСТАННІЙ вікенд усього турніру (у етапі лишився один вікенд, наступного етапу нема) — «продовжувати» нікуди, тож застереження «продовж контракт, інакше автопродаж» там не показуємо
 const finalWkNow=()=>{ const si=stageInfo(); return si.left<=1 && (si.stage===2 || !(S.cfg && S.cfg.stage2_last_round)); };
@@ -3124,6 +3149,7 @@ function openLineupReview(mine, round){
     ${S.boost?`<div class="msec" style="margin-top:14px">Буст вікенду</div><p class="mnote">${BOOSTS[S.boost].ico} <b>${BOOSTS[S.boost].name}</b> — ${BOOSTS[S.boost].desc} Він фіксується разом із підтвердженням складу й спишеться назавжди (Автопілот і All-in — по одному разу за турнір).</p>`:''}
     ${boostPlanModal(round)}
     </div><div class="cfcol">
+    ${pendingDealsHtml(s)}
     ${npBlk}
     ${challengesModalHtml(s, round)}
     ${rivalsModalHtml(round)}
@@ -3682,7 +3708,7 @@ function transferRow(t){
       : `<div class="tctrl"><span class="pill">чекає ${otherName}</span></div>`;
     return `<div class="trow wev"><span class="tinfo">${infoE}</span>${ctrlE}</div>`;
   }
-  const ofTag = (!iAmSeller && ofT) ? ` <span class="pill" title="Надбавка до зарплати заморожена з твого зарплатного бюджету до відповіді">🤝 Домовитись з гравцем · надбавка +${Math.round((+ofT.surcharge_pct||0)*100)}% · заморожено ${eur(ofT.frozen_wage)}</span>` : '';
+  const ofTag = (!iAmSeller && ofT) ? ` <span class="pill" title="Зарплата за весь твій контракт (з надбавкою) заморожена з твого зарплатного бюджету до відповіді">🤝 Домовитись з гравцем · надбавка +${Math.round((+ofT.surcharge_pct||0)*100)}%</span>` : '';
   const ctrl = mine
     ? `<div class="tctrl"><button data-tr-acc="${t.id}" ${inPlayRound()?'disabled title="Прийняти можна після закриття вікенду"':''}>Прийняти</button>
         ${ofT?'':`<button class="ghost" data-tr-cnt="${t.id}" data-min="${minC}">Контр</button>`}
@@ -3700,7 +3726,7 @@ function bindTransfers(){
     const txt=!t ? 'Прийняти трансфер? Гравець і гроші переходять одразу.'   // 21.10 (Богдан): у підтвердженні — гравець, з ким і ЗА СКІЛЬКИ (на всяк випадок)
       : iSell ? `Продати <b>${esc(pl.name||'?')}</b> учаснику <b>${oth}</b> за <b class="mprice">${sum}</b>?<br>Гравець переходить одразу, <b>${sum}</b> зараховується на твій трансферний бюджет.${evT?`<br><span class="dim">Покупець підпише гравця з надбавкою +${Math.round((+evT.surcharge_pct||0)*100)}% до зарплати.</span>`:''}`
       : `Купити <b>${esc(pl.name||'?')}</b> у <b>${oth}</b> за <b class="mprice">${sum}</b>?<br>Гравець переходить одразу, <b>${sum}</b> списується з твого трансферного бюджету.`;
-    confirmModal(txt, t?((iSell?'Продати':'Прийняти')+' · '+sum):'Прийняти',
+    confirmModal(txt+((t && !iSell)?lateLine(+t.contract_length||1):''), t?((iSell?'Продати':'Прийняти')+' · '+sum):'Прийняти',
     ()=>act('market_respond_transfer',{p_transfer:b.dataset.trAcc,p_action:'accept'},'Трансфер завершено')); });
   document.querySelectorAll('[data-tr-rej]').forEach(b=>b.onclick=()=>confirmModal('Відхилити пропозицію?', 'Відхилити',
     ()=>act('market_respond_transfer',{p_transfer:b.dataset.trRej,p_action:'reject'},'Відхилено')));
@@ -3775,7 +3801,8 @@ function openCounterModal(tid,min0){
          <div class="mamt"><button data-do="cxgo">Далі: умови обміну →</button></div>`;
     body=ptabs([['cash','💶 Гроші',cashBody],['ex','🔄 Обмін',exBody]],'cash');
   }
-  modalOpen(`<h3>Контрпропозиція</h3>${body}`);
+  const buyerNoteC=iOwn?'':`<p class="mnote">Після надсилання зарплата за твій контракт (${+t.contract_length||1} ${turW(+t.contract_length||1)}) знову заморозиться — до відповіді власника.</p>${lateRound()?lateWinHtml():''}`;
+  modalOpen(`<h3>Контрпропозиція</h3>${body}${buyerNoteC}`);
   const box=$('mhost').querySelector('[data-ref="'+tid+'"]');
   $('mhost').querySelector('[data-do="counter"]').onclick=async()=>{
     const eurv=eurIn(box.querySelector('#amtInp').value); if(Number.isNaN(eurv)){ alert(BADNUM); return; }
@@ -3834,7 +3861,7 @@ function exchangeRow(x){
       : `<div class="tctrl"><span class="pill">чекає ${otherName}</span></div>`;
     return `<div class="trow wev"><span class="tinfo">${infoE}</span>${ctrlE}</div>`;
   }
-  const ofXTag = (iAmFrom && ofX) ? ` <span class="pill" title="Надбавка до зарплати заморожена з твого зарплатного бюджету до відповіді">🤝 Домовитись з гравцем · надбавка +${Math.round((+ofX.surcharge_pct||0)*100)}% · заморожено ${eur(ofX.frozen_wage)}</span>` : '';
+  const ofXTag = (iAmFrom && ofX) ? ` <span class="pill" title="Зарплата під контракт заморожена з твого зарплатного бюджету до відповіді">🤝 Домовитись з гравцем · надбавка +${Math.round((+ofX.surcharge_pct||0)*100)}%</span>` : '';
   const ctrl = mine
     ? `<div class="tctrl"><button data-xc-acc="${x.id}" ${inPlayRound()?'disabled title="Прийняти можна після закриття вікенду"':''}>Прийняти</button>
         <button class="ghost" data-xc-cnt="${x.id}" data-xc-from="${iAmFrom?1:0}">Контр</button>
@@ -3864,9 +3891,11 @@ function openExchangeAcceptModal(xid){
   const recvId = (x.to_participant===S.me.id) ? x.offered_player : x.wanted_player;
   if(lnBlocked(recvId===x.offered_player? x.wanted_player : x.offered_player)) return alert(lnMsg());   // 534: мій гравець у підтвердженому складі
   const recv = S.players.find(pl=>pl.id===recvId)||{};
+  const giveP = S.players.find(pl=>pl.id===(recvId===x.offered_player? x.wanted_player : x.offered_player));
   modalOpen(`<h3>Прийняти обмін</h3>
     <p class="mnote">Гравці й доплата переходять одразу. Обери контракт для <b>${esc(recv.name||'гравця')}</b> (ти його отримаєш).</p>
-    ${contractPicker(recv.market_value_current||0, 0, recv.id)}
+    ${lateWinHtml()}
+    ${contractPicker(recv.market_value_current||0, ownRes(giveP), recv.id)}
     <div class="macts"><button data-do="xacc-go">Прийняти</button><button class="ghost" data-do="xacc-no">Скасувати</button></div>`);
   const h=$('mhost'); wireClen(h);
   h.querySelector('[data-do="xacc-no"]').onclick=modalClose;
@@ -3879,15 +3908,18 @@ function openExchangeCounterModal(xid, iAmFrom){
   const x=(S.exchanges||[]).find(e=>e.id===xid)||{};
   const recvId = iAmFrom ? x.wanted_player : x.offered_player;
   const recv = S.players.find(pl=>pl.id===recvId)||{};
+  const giveP = S.players.find(pl=>pl.id===(iAmFrom ? x.offered_player : x.wanted_player));
   modalOpen(`<h3>Контрпропозиція</h3>
     <p class="mnote">Гравці ті самі, ти міняєш доплату й контракт для <b>${esc(recv.name||'гравця')}</b> (ти його отримаєш). Обмін мусить лишатись чесним (кожен віддає ≥${pct}% отриманого).</p>
+    ${iAmFrom?'<p class="mnote">Після надсилання зарплата під цей контракт (мінус резерв гравця, якого віддаєш) знову заморозиться — до відповіді.</p>':''}
+    ${lateWinHtml()}
     <div class="mamt" data-ref="${xid}">
       <span class="dim">Напрямок доплати</span>
       <select id="xcDir" style="width:100%;padding:8px;border-radius:8px;background:var(--panel-2,#122);color:inherit;border:1px solid var(--line,#333);margin:4px 0 8px">
         <option value="pay">Я доплачую</option><option value="ask">Я прошу доплату</option></select>
       <span class="dim">Сума · €млн (0 = без доплати)</span>
       <input id="amtInp" inputmode="decimal" value="0"></div>
-    ${contractPicker(recv.market_value_current||0, 0, recv.id)}
+    ${contractPicker(recv.market_value_current||0, ownRes(giveP), recv.id)}
     <div class="macts"><button data-do="xcounter">Надіслати</button></div>`);
   const h=$('mhost'); wireClen(h);
   h.querySelector('[data-do="xcounter"]').onclick=async()=>{
@@ -4027,7 +4059,7 @@ function wagePctUI(){
   return `<div class="wpct" data-mode="member">
     <div class="wmodes"><button type="button" class="wmode on" data-m="member">Домовитись з учасником</button><button type="button" class="wmode" data-m="player">Домовитись з гравцем</button><span class="mnote wm-member">Звичайна пропозиція: власник може прийняти, відхилити або зробити контр. Без надбавки.</span></div>
     <div class="wm-player hide"><label class="dim" style="white-space:nowrap">🤝 Надбавка до зарплати гравця <select id="wagePct">${opts}</select></label>
-      <span class="mnote wm-pnote">Для власника гравець <b>хоче піти</b>: він не може просто відхилити чи назвати свою ціну — мусить продати, утримати (з надбавкою) або продати у вільний ринок. Надбавка +X% до зарплати гравця — на весь контракт, <b>заморожується</b> з зарплатного до відповіді. <span class="infoi" title="Ліміти: ${lo} таких пропозиції за вікно вікенду від тебе; на одного власника — не більше ${lr} за вікно вікенду (закриті теж рахуються) і ${lw} відкритих одночасно; на одного гравця — одна за вікно. Не діє, якщо власник уже підтвердив склад. Якщо «Домовитись з гравцем» зараз неможливо — запропонуй звичайну (перемикач вище).">ℹ️ ліміти</span></span></div></div>`;
+      <span class="mnote wm-pnote">Для власника гравець <b>хоче піти</b>: він не може просто відхилити чи назвати свою ціну — мусить продати, утримати (з надбавкою) або продати у вільний ринок. Надбавка +X% до зарплати гравця — на весь контракт. Увесь зарплатний резерв під цей контракт <b>заморожується</b> до відповіді. <span class="infoi" title="Ліміти: ${lo} таких пропозиції за вікно вікенду від тебе; на одного власника — не більше ${lr} за вікно вікенду (закриті теж рахуються) і ${lw} відкритих одночасно; на одного гравця — одна за вікно. Не діє, якщо власник уже підтвердив склад. Якщо «Домовитись з гравцем» зараз неможливо — запропонуй звичайну (перемикач вище).">ℹ️ ліміти</span></span></div></div>`;
 }
 // scope — форма (трансфер .mamt / обмін .xbox): у модалці їх дві
 function wageArg(scope){ const box=(scope||$('mhost')).querySelector('.wpct'); if(!box||box.dataset.mode!=='player') return {}; const el=box.querySelector('#wagePct'); const v=el?+el.value:0; return v>0?{p_wage_pct:v/100}:{}; }
@@ -4046,7 +4078,7 @@ function sumRefresh(){
     const holder=(kind==='exchange')?scope:box.closest('.ptab-body'), el=holder&&holder.querySelector('.clen');
     if(!scope||!el){ box.innerHTML=''; return; }
     const pid=el.dataset.pid, mv=+el.dataset.mv||0, len=+el.dataset.len||1, role=rolesOn()?(el.dataset.prole||''):'main';
-    const base=qWageR(pid,len,mv,role==='bench'?'bench':'main'), pct=wpctOf(scope), w2=Math.round(base*(1+pct)), res=w2*len, extra=Math.round(base*pct)*len;
+    const base=qWageR(pid,len,mv,role==='bench'?'bench':'main'), pct=wpctOf(scope), w2=Math.round(base*(1+pct)), res=w2*len;
     const wf=S.wageFree, sp=S.spendable??0, rows=[], num=v=>`<b>${eur(v)}</b>`;
     if(kind==='exchange'){
       const off=S.players.find(p=>p.id===(h.querySelector('#xOff')||{}).value), want=S.players.find(p=>p.id===scope.dataset.want);
@@ -4059,9 +4091,10 @@ function sumRefresh(){
       rows.push(`Власнику: ${num(a)} — заморозиться з трансферного (доступно ${eur(sp)})`);
     }
     const roleTxt=rolesOn()?(role?' · '+roleLabel(role):' · <b class="warnc">обери роль</b>'):'';
-    const wfTxt=(wf!=null)?` · зарплатний доступно ${eur(wf)} → ${res>wf?`<b class="warnc">не вистачає ${eur(res-wf)}</b>`:`лишиться ${eur(wf-res)}`}`:'';
-    rows.push(`Контракт: <b>${len} ${turW(len)}</b>${roleTxt} × ${num(w2)}/вікенд${pct>0?` <span class="dim">(база ${eur(base)} + надбавка +${Math.round(pct*100)}%)</span>`:''} = резерв ${num(res)}${wfTxt}`);
-    if(pct>0) rows.push(`Одразу заморозиться надбавка ${num(extra)} з зарплатного (до відповіді власника); решта резерву — коли він прийме.`);
+    rows.push(`Контракт: <b>${len} ${turW(len)}</b>${roleTxt} × ${num(w2)}/вікенд${pct>0?` <span class="dim">(база ${eur(base)} + надбавка +${Math.round(pct*100)}%)</span>`:''} = резерв ${num(res)}`);
+    // 762: пропозиція морозить увесь зарплатний резерв контракту (в обміні — мінус резерв гравця, якого віддаєш)
+    const back=(kind==='exchange')?ownRes(S.players.find(p=>p.id===(h.querySelector('#xOff')||{}).value)):0, need=Math.max(res-back,0);
+    rows.push(`До відповіді заморозиться з зарплатного: ${num(need)}${back>0?` <span class="dim">(мінус ${eur(back)} за гравця, якого віддаєш)</span>`:''}${wf!=null?` · вільно ${eur(wf)} → ${need>wf?`<b class="warnc">не вистачає ${eur(need-wf)}</b>`:`лишиться ${eur(wf-need)}`}`:''}`);
     box.innerHTML=`<b class="ph">📋 Твоя пропозиція:</b> `+rows.map(r=>`<span class="pr">${r}</span>`).join('<span class="psep"> · </span>');   // 20.10: у ряд, що вміщається
   });
 }
@@ -4173,6 +4206,9 @@ function xRefresh(){
     const bMe=exchangeBlock(S.me.id,off,want); if(bMe) pr.push('у тебе: '+bMe);
     const bOw=exchangeBlock(owner,want,off); if(bOw) pr.push('у власника: '+bOw);
     if(cash>0 && (S.spendable??0)<cash) pr.push(`доплата морозить ${eur(cash)}, доступно ${eur(S.spendable||0)}`);
+    { const cl=box.querySelector('.clen'), rl=cl?(cl.dataset.prole||''):'';   // 762
+      if(cl && S.wageFree!=null && (!rolesOn()||rl)){ const ln=+cl.dataset.len||1, need=Math.max(qWageR(want.id,ln,wantV,rl==='bench'?'bench':'main')*ln-ownRes(off),0);
+        if(need>S.wageFree) pr.push(`зарплатний бюджет: пропозиція морозить ${eur(need)}, вільно ${eur(S.wageFree)}`); } }
   }
   const cEl=$('mhost').querySelector('#xCorr');
   if(cEl && off){
@@ -4185,6 +4221,7 @@ function xRefresh(){
   const st=$('mhost').querySelector('#xStatus'), btn=$('mhost').querySelector('#xBtn');
   if(pr.length){ st.className='mnote warn'; st.innerHTML='⛔ '+pr.join(' · '); btn.disabled=true; }
   else{ st.className='mnote'; st.innerHTML='✅ Умови обміну виконано — можна пропонувати.'; btn.disabled=false; box.dataset.cash=cash; box.dataset.off=off.id; }
+  { const cl=box.querySelector('.clen'); if(cl) updClen(cl); }   // «зарплатний доступно» в пікері залежить від того, кого віддаєш
   sumRefresh();
 }
 // ── контракт (505): ПРОГРЕСИВНА зарплата (wage_brackets) · floor ДО множників · націнка[len] · множник режиму ──
@@ -4302,7 +4339,8 @@ function updClen(el){
       need.textContent = !el.dataset.prole ? 'Обери роль — без неї підтвердити не можна.' : ((el.dataset.prole==='main' && !isExtP && myMainCount()>=5) ? `У тебе вже ${myMainCount()} «Основних» — більше 5 означає, що частину доведеться садити на лавку.` : ''); }
   }
   const isExt=el.dataset.ext==='1', left=+el.dataset.left||0, oldWage=+el.dataset.oldwage||0;
-  const wf=(S.wageFree!=null)?(S.wageFree+(+el.dataset.freeadd||0)):null;
+  const back=(+el.dataset.freeadd||0)+(xb?ownRes(S.players.find(x=>x.id===($('mhost').querySelector('#xOff')||{}).value)):0);   // 762: обмін звільняє резерв гравця, якого віддаєш
+  const wf=(S.wageFree!=null)?(S.wageFree+back):null;
   const info=el.querySelector('.clen-info'); let bad=false;
   const mode=q&&q.mode?q.mode:(pid?defMode(pid):'first');
   const tag=(!isExt&&mode==='rebuy')?`перевикуп ×${S.cfg?.contract_rebuy_mult??1}`:'';
@@ -4310,7 +4348,7 @@ function updClen(el){
   let txt=`<div class="cw"><span class="cw-main"><b>${isExt?'+':''}${eur(w)}</b> <small>/ вікенд</small></span>
       <span class="cw-sum">${isExt?'+':'×'} ${len} ${turW(len)} = ${isExt?'додатково заморозиться':'резерв'} <b>${eur(res)}</b></span>`;
   if(wf!=null){ bad=res>wf;
-    txt+=`<span class="cw-free">зарплатний доступно <b>${eur(wf)}</b> → ${bad?`<b>не вистачає ${eur(res-wf)}</b>`:`лишиться <b>${eur(wf-res)}</b>`}</span>`; }
+    txt+=`<span class="cw-free">зарплатний доступно${back>0?' (з резервом гравця, якого віддаєш)':''} <b>${eur(wf)}</b> → ${bad?`<b>не вистачає ${eur(res-wf)}</b>`:`лишиться <b>${eur(wf-res)}</b>`}</span>`; }
   if(!isExt) txt+=`<span class="cw-note">Подовжити контракт можна буде пізніше — у картці гравця, коли він уже в тебе.</span>`;
   txt+=`</div>`;
   const cmp=el.dataset.compact==='1';   // 10.11: екран «Утримати» — один підсумковий рядок замість двох, що повторювали одне й те саме
@@ -4335,12 +4373,12 @@ function updClen(el){
 function bindChips(box){
   box.querySelectorAll('.clen-chip').forEach(ch=>ch.onclick=()=>{
     box.querySelectorAll('.clen-chip').forEach(x=>x.classList.remove('on'));
-    ch.classList.add('on'); box.dataset.len=ch.dataset.l; updClen(box);
+    ch.classList.add('on'); box.dataset.len=ch.dataset.l; updClen(box); if(box.closest('.xbox')) xRefresh();
   });
   box.querySelectorAll('.crole-chip').forEach(ch=>ch.onclick=()=>{   // 539: обрати роль
     if(ch.disabled) return;
     box.querySelectorAll('.crole-chip').forEach(x=>x.classList.remove('on'));
-    ch.classList.add('on'); box.dataset.prole=ch.dataset.r; updClen(box);
+    ch.classList.add('on'); box.dataset.prole=ch.dataset.r; updClen(box); if(box.closest('.xbox')) xRefresh();
   });
 }
 async function loadQuotes(pid){      // котирування з БД: режим first/extend/rebuy, max довжина, точні зарплати
@@ -4350,7 +4388,7 @@ async function loadQuotes(pid){      // котирування з БД: режи
     S.quotes[pid]=r.data;
     document.querySelectorAll('.clen[data-pid="'+pid+'"]').forEach(box=>{
       const max=box.dataset.max?+box.dataset.max:(r.data.max_len||maxLen()), cur=Math.min(+box.dataset.len||1,max);   // продовження: межа з data-max
-      box.dataset.len=cur; box.querySelector('.clen-row').innerHTML=chipsHTML(max,cur); bindChips(box); updClen(box);
+      box.dataset.len=cur; box.querySelector('.clen-row').innerHTML=chipsHTML(max,cur); bindChips(box); updClen(box); if(box.closest('.xbox')) xRefresh();
     });
   }catch(e){}
 }
@@ -4446,7 +4484,7 @@ function actionsHTML(p,ctx){
       if(lst && S.transfersReady) buy+=`<div class="xor">— або —</div>`;
       if(S.transfersReady){
         const minT=Math.ceil(mv*winMinPct()), maxT=winMaxEur(mv);
-        buy+=`<div class="vcard"><div class="vhead"><span class="msec">🤝 Запропонувати власнику (трансфер)</span><span class="mnote">Сума <b>заморозиться</b> (доступно ${eur(S.spendable)}); спишеться при прийнятті. Звичайну пропозицію власник може прийняти, відхилити чи зробити контр. Вікно ціни: ${winTxt()}.</span></div>
+        buy+=`<div class="vcard"><div class="vhead"><span class="msec">🤝 Запропонувати власнику (трансфер)</span><span class="mnote">Сума (трансферний, доступно ${eur(S.spendable)}) і зарплата за весь твій контракт <b>заморозяться</b> до відповіді; суму спишуть при прийнятті. Звичайну пропозицію власник може прийняти, відхилити чи зробити контр. Вікно ціни: ${winTxt()}.</span></div>
           ${amountUI('Сума',minT,'propose',p.id,maxT,wagePctUI()+'<div class="fbreak"></div><div class="psum" data-kind="propose"></div>','Запропонувати')}</div>`;
       }
       if(!lst && !S.transfersReady) buy+=`<p class="mnote">Купівля в учасника зʼявиться після заливки <b>405</b>.</p>`;
@@ -4923,7 +4961,7 @@ async function openPlayerModal(pid){
         ${xinfo}
       </section>
     </div>
-    <footer class="pm-actions">${actionsHTML(p,ctx)}</footer></div>`;
+    <footer class="pm-actions">${ctx.owned?'':lateWinHtml()}${actionsHTML(p,ctx)}</footer></div>`;
   modalOpen(html);
   const md=$('mhost').querySelector('.modal'); if(md) md.classList.add('pmodal');
   if(md) md.classList.add('settling'); PM_PEND.length=0; fitPmodal();   // усе видно без прокрутки; показуємо вікно, коли все довантажилось (pmSettle) — без стрибка розміру
@@ -4971,7 +5009,7 @@ function bindModalActions(p){
     if(kind==='sell'){ if(lnBlocked(p.id)) return alert(lnMsg()); const amt=+b.dataset.amt; confirmModal(`Продати <b>${esc(p.name)}</b> за <b>${eur(amt)}</b> (−5%)?`, 'Продати · '+eur(amt),
       ()=>act('market_sell',{p_player:p.id},'Продано'), ()=>openPlayerModal(p.id)); return; }
     if(kind==='buy'){ const amt=+b.dataset.amt, len=selectedLen(); if(needRole()) return; const ra=roleArgs();
-      confirmModal(`Купити <b>${esc(p.name)}</b> за <b>${eur(amt)}</b> · контракт <b>${len} ${turW(len)}</b> (${eur(qWageR(p.id,len,p.market_value_current,ra.p_role)*len)} зарплатного резерву)?`, 'Купити · '+eur(amt),
+      confirmModal(`Купити <b>${esc(p.name)}</b> за <b>${eur(amt)}</b> · контракт <b>${len} ${turW(len)}</b> (${eur(qWageR(p.id,len,p.market_value_current,ra.p_role)*len)} зарплатного резерву)?${lateLine(len)}`, 'Купити · '+eur(amt),
       ()=>act('market_buynow',{p_player:p.id,p_length:len,...ra},'Гравець твій'), ()=>openPlayerModal(p.id)); return; }
     if(kind==='bidcancel'){ cancelBidModal(b.dataset.au,p.name,()=>openPlayerModal(p.id)); return; }
     if(kind==='unlist'){ confirmModal(`Зняти <b>${esc(p.name)}</b> з вітрини продажу?`, 'Зняти',
@@ -4980,7 +5018,7 @@ function bindModalActions(p){
       confirmModal(`Продовжити <b>${esc(p.name)}</b> ще на <b>${len} ${turW(len)}</b>?<br>Було: ${ci.rl} × ${eur(ci.wage)}. Додасться: ${len} × ${eur(w)} (×${em}). Стане: <b>${(ci.rl||0)+len} ${turW((ci.rl||0)+len)}</b>. Додатково заморозиться ${eur(w*len)}.`, 'Продовжити',
       ()=>act('market_extend_contract',{p_player:p.id,p_length:len,...ra},'Контракт продовжено'), ()=>openPlayerModal(p.id)); return; }
     if(kind==='buylist'){ const amt=+b.dataset.amt, len=selectedLen(); if(needRole()) return; const ra=roleArgs();
-      confirmModal(`Викупити <b>${esc(p.name)}</b> з вітрини за <b>${eur(amt)}</b> (миттєво, 0% комісії) · контракт <b>${len} ${turW(len)}</b>?`, 'Викупити · '+eur(amt),
+      confirmModal(`Викупити <b>${esc(p.name)}</b> з вітрини за <b>${eur(amt)}</b> (миттєво, 0% комісії) · контракт <b>${len} ${turW(len)}</b>?${lateLine(len)}`, 'Викупити · '+eur(amt),
       ()=>act('market_buy_listing',{p_player:p.id,p_length:len,...ra},'Гравець твій'), ()=>openPlayerModal(p.id)); return; }
     if(kind==='xfair'){ xFair(+b.dataset.fair||0); return; }
     if(kind==='xpropose'){
@@ -4988,7 +5026,7 @@ function bindModalActions(p){
       const off=S.players.find(x=>x.id===box.dataset.off)||{}, cash=+box.dataset.cash||0, len=selectedLenIn(box);
       const cl=box.querySelector('.clen'); if(needRole(cl)) return; const fr=rolesOn()?{p_from_role:(cl&&cl.dataset.prole)||null}:{};   // 539: роль для гравця, якого отримуєш; 558: надбавки в обміні нема
       const cxTid=box.dataset.cx||null, xargs={p_offered:box.dataset.off,p_wanted:box.dataset.want,p_cash_delta:cash,p_from_length:len,...fr};
-      confirmModal(`Запропонувати обмін: твій <b>${esc(off.name)}</b> ↔ <b>${esc(p.name)}</b>${cash===0?'':(cash>0?' · ти доплачуєш '+eur(cash):' · тобі доплачують '+eur(-cash))} · контракт на <b>${esc(p.name)}</b> — <b>${len} ${turW(len)}</b>?${cxTid?'<br><b>Попередню пропозицію буде відхилено.</b>':''}`, 'Запропонувати',
+      confirmModal(`Запропонувати обмін: твій <b>${esc(off.name)}</b> ↔ <b>${esc(p.name)}</b>${cash===0?'':(cash>0?' · ти доплачуєш '+eur(cash):' · тобі доплачують '+eur(-cash))} · контракт на <b>${esc(p.name)}</b> — <b>${len} ${turW(len)}</b>?${cxTid?'<br><b>Попередню пропозицію буде відхилено.</b>':''}${lnBlocked(off.id)?'':lateLine(len,true)}`, 'Запропонувати',
         ()=>cxTid ? actCounterExchange(cxTid,xargs) : act('market_propose_exchange',xargs,'Обмін запропоновано'), ()=>openPlayerModal(p.id)); return; }
     if(kind==='aucgo'){   // 556: ставка/старт аукціону з довжиною, роллю й надбавкою (інлайн-валідація вже пройшла; сервер перевіряє те саме)
       const f=b.closest('.aucf'); aucRefresh(); if(b.disabled) return;
@@ -4999,7 +5037,7 @@ function bindModalActions(p){
       const run=async()=>{ modalClose();
         if(auId) await act('market_place_bid',{p_auction:auId,p_amount:raw,p_length:len,...ra,...wg},atCeil?'Гравець твій (викуп)':'Ставку зроблено');
         else await act('market_start_auction',{p_player:f.dataset.pid,p_amount:raw,p_length:len,...ra,...wg},atCeil?'Гравець твій (викуп)':'Аукціон почато'); };
-      if(atCeil) confirmModal(`Ставка <b>${eur(raw)}</b> — це <b>викуп</b>: лот закриється одразу, <b>${esc(p.name)}</b> стане твоїм (контракт ${len} ${turW(len)}). Продовжити?`, 'Викупити · '+eur(raw), run, ()=>openPlayerModal(p.id));
+      if(atCeil) confirmModal(`Ставка <b>${eur(raw)}</b> — це <b>викуп</b>: лот закриється одразу, <b>${esc(p.name)}</b> стане твоїм (контракт ${len} ${turW(len)}). Продовжити?${lateLine(len)}`, 'Викупити · '+eur(raw), run, ()=>openPlayerModal(p.id));
       else await run();
       return; }
     if(kind==='amt'){
