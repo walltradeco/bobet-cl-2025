@@ -1894,7 +1894,7 @@ function agBanners(){
 function evBanners(){
   if(!S.wevReady) return '';
   return (S.wev||[]).filter(e=>e.ball_with_owner).map(e=>`<div class="stmsg bad"><b>🗣 ${esc(e.player_name)} хоче піти</b> — ${esc(e.offerer_name)} домовляється з гравцем: пропонує ${e.kind==='exchange'?`обмін на свого ${esc(e.offered_player_name||'гравця')}`:eur(e.amount)} і надбавку +${Math.round((+e.surcharge_pct||0)*100)}% до зарплати.
-    Поки подію не розв'язано, склад на наступний вікенд <b>підтвердити не можна</b>; без відповіді до старту вікенду пропозиція відхиляється сама (без штрафу). Варіанти: продати, контр, утримати (продовження/перепідписання з надбавкою), вільний ринок.
+    Поки подію не розв'язано, склад на наступний вікенд <b>підтвердити не можна</b>; якщо не відповіси до дедлайну, пропозиція згорить, але склад на вікенд уже не подати (0 очок за матчі). Варіанти: продати, утримати (продовження/перепідписання з надбавкою), вільний ринок. Контрпропозиції тут нема.
     <div style="margin-top:8px"><button data-do="evopen" style="width:auto;padding:9px 20px">Розв'язати в «Мої угоди»</button></div></div>`).join('');
 }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-do="evopen"]'); if(!b) return; S.mktSub='deals'; go('market'); });
@@ -3667,12 +3667,11 @@ function transferRow(t){
     ? `<b>${otherName}</b> хоче купити твого <b>${esc(p.name||'?')}</b> <span class="dim">${esc(cl)}</span> за <b class="mprice">${eur(t.amount)}</b>`
     : `Твоя пропозиція на <b>${esc(p.name||'?')}</b> <span class="dim">${esc(cl)}</span> → <b>${otherName}</b> · <b class="mprice">${eur(t.amount)}</b>`;
   const minC=Math.ceil((p.market_value_current||0)*(S.cfg?.transfer_min_pct??0.75));
-  if(iAmSeller && evT){   // 553: «гравець просить піти» — відхилити не можна
+  if(iAmSeller && evT){   // 553: «гравець просить піти» — відхилити не можна; 761 (29.11): і контрпропозиції нема
     const pctE=Math.round((+evT.surcharge_pct||0)*100), roleE=evT.offered_role?` · обіцяє роль «${roleLabel(evT.offered_role)}»`:'';
     const infoE=`🗣 <b>${esc(p.name||'?')}</b> <span class="dim">${esc(cl)}</span> <b>хоче піти</b>: <b>${otherName}</b> домовляється з гравцем — пропонує <b class="mprice">${eur(t.amount)}</b> · надбавка до зарплати <b class="warnc">+${pctE}%</b>${roleE}`;
     const ctrlE = evT.ball_with_owner
       ? `<div class="tctrl"><button data-tr-acc="${t.id}" ${inPlayRound()?'disabled title="Прийняти можна після закриття вікенду"':''}>Продати</button>
-          <button class="ghost" data-tr-cnt="${t.id}" data-min="${minC}">Контр</button>
           <button class="ghost" data-ev-hold="${t.id}">Утримати</button>
           <button class="ghost" data-ev-free="${t.id}">Вільний ринок −${Math.round((S.cfg?.sell_pct??0.05)*100)}%</button></div>`
       : `<div class="tctrl"><span class="pill">чекає ${otherName}</span></div>`;
@@ -3681,7 +3680,7 @@ function transferRow(t){
   const ofTag = (!iAmSeller && ofT) ? ` <span class="pill" title="Надбавка до зарплати заморожена з твого зарплатного бюджету до відповіді">🤝 Домовитись з гравцем · надбавка +${Math.round((+ofT.surcharge_pct||0)*100)}% · заморожено ${eur(ofT.frozen_wage)}</span>` : '';
   const ctrl = mine
     ? `<div class="tctrl"><button data-tr-acc="${t.id}" ${inPlayRound()?'disabled title="Прийняти можна після закриття вікенду"':''}>Прийняти</button>
-        <button class="ghost" data-tr-cnt="${t.id}" data-min="${minC}">Контр</button>
+        ${ofT?'':`<button class="ghost" data-tr-cnt="${t.id}" data-min="${minC}">Контр</button>`}
         <button class="ghost" data-tr-rej="${t.id}">Відхилити</button></div>`
     : (!iAmSeller
         ? `<div class="tctrl"><span class="pill">чекає ${otherName}</span><button class="ghost" data-tr-cancel="${t.id}">Відкликати</button></div>`
@@ -4023,7 +4022,7 @@ function wagePctUI(){
   return `<div class="wpct" data-mode="member">
     <div class="wmodes"><button type="button" class="wmode on" data-m="member">Домовитись з учасником</button><button type="button" class="wmode" data-m="player">Домовитись з гравцем</button><span class="mnote wm-member">Звичайна пропозиція: власник може прийняти, відхилити або зробити контр. Без надбавки.</span></div>
     <div class="wm-player hide"><label class="dim" style="white-space:nowrap">🤝 Надбавка до зарплати гравця <select id="wagePct">${opts}</select></label>
-      <span class="mnote wm-pnote">Для власника гравець <b>хоче піти</b>: він не може просто відхилити — мусить продати, зробити контр, утримати (з надбавкою) або продати у вільний ринок. Надбавка +X% до зарплати гравця — на весь контракт, <b>заморожується</b> з зарплатного до відповіді. <span class="infoi" title="Ліміти: ${lo} таких пропозиції за вікно вікенду від тебе; на одного власника — не більше ${lr} за вікно вікенду (закриті теж рахуються) і ${lw} відкритих одночасно; на одного гравця — одна за вікно. Не діє, якщо власник уже підтвердив склад. Якщо «Домовитись з гравцем» зараз неможливо — запропонуй звичайну (перемикач вище).">ℹ️ ліміти</span></span></div></div>`;
+      <span class="mnote wm-pnote">Для власника гравець <b>хоче піти</b>: він не може просто відхилити чи назвати свою ціну — мусить продати, утримати (з надбавкою) або продати у вільний ринок. Надбавка +X% до зарплати гравця — на весь контракт, <b>заморожується</b> з зарплатного до відповіді. <span class="infoi" title="Ліміти: ${lo} таких пропозиції за вікно вікенду від тебе; на одного власника — не більше ${lr} за вікно вікенду (закриті теж рахуються) і ${lw} відкритих одночасно; на одного гравця — одна за вікно. Не діє, якщо власник уже підтвердив склад. Якщо «Домовитись з гравцем» зараз неможливо — запропонуй звичайну (перемикач вище).">ℹ️ ліміти</span></span></div></div>`;
 }
 // scope — форма (трансфер .mamt / обмін .xbox): у модалці їх дві
 function wageArg(scope){ const box=(scope||$('mhost')).querySelector('.wpct'); if(!box||box.dataset.mode!=='player') return {}; const el=box.querySelector('#wagePct'); const v=el?+el.value:0; return v>0?{p_wage_pct:v/100}:{}; }
@@ -4442,7 +4441,7 @@ function actionsHTML(p,ctx){
       if(lst && S.transfersReady) buy+=`<div class="xor">— або —</div>`;
       if(S.transfersReady){
         const minT=Math.ceil(mv*winMinPct()), maxT=winMaxEur(mv);
-        buy+=`<div class="vcard"><div class="vhead"><span class="msec">🤝 Запропонувати власнику (трансфер)</span><span class="mnote">Сума <b>заморозиться</b> (доступно ${eur(S.spendable)}); спишеться при прийнятті. Власник може прийняти, відхилити чи зробити контр. Вікно ціни: ${winTxt()}.</span></div>
+        buy+=`<div class="vcard"><div class="vhead"><span class="msec">🤝 Запропонувати власнику (трансфер)</span><span class="mnote">Сума <b>заморозиться</b> (доступно ${eur(S.spendable)}); спишеться при прийнятті. Звичайну пропозицію власник може прийняти, відхилити чи зробити контр. Вікно ціни: ${winTxt()}.</span></div>
           ${amountUI('Сума',minT,'propose',p.id,maxT,wagePctUI()+'<div class="fbreak"></div><div class="psum" data-kind="propose"></div>','Запропонувати')}</div>`;
       }
       if(!lst && !S.transfersReady) buy+=`<p class="mnote">Купівля в учасника зʼявиться після заливки <b>405</b>.</p>`;
