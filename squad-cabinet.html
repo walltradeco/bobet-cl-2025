@@ -1882,7 +1882,7 @@ function stateBlock(mine, mode){   // mode: 'squad' (з чіпами підтв�
     hero=`<div class="stbox off"><div><div class="cap">ринок зачинено</div><div class="t">${rsAll.length?'вікенд не очікується':'вікендів нема'}</div><div class="when">${t}</div></div>${right}</div>`;
   }
   // вікенд у грі: що закрито/відкрито на ринку (текст як був у банері)
-  const inplayMsg = inplay ? `<div class="stmsg warn"><b>Вікенд ${inplay.number} почався${(inplay.opened_at && new Date(inplay.deadline_at)>nowD)?' — усі підтвердили склад, склади відкрито':' — дедлайн минув'}. Ринок повністю закритий:</b> купівля, ставки, продаж, угоди, продовження контрактів і зміна ролей неможливі до закриття вікенду. Угоди, створені ДО старту, виконаються після закриття.${(firstFut&&why)?' '+why:''}</div>` : '';
+  const inplayMsg = inplay ? `<div class="stmsg warn"><b>Вікенд ${inplay.number} почався${(inplay.opened_at && new Date(inplay.deadline_at)>nowD)?' — усі підтвердили склад, склади відкрито':' — дедлайн минув'}. Ринок закритий:</b> купівля, ставки, продаж, укладення угод, продовження контрактів і зміна ролей неможливі до закриття вікенду. Звичайні пропозиції, надіслані до старту, лишаються: прийняти їх можна після закриття.${(firstFut&&why)?' '+why:''}</div>` : '';
   // 747: ринок ще не відкрито (час-гейт market_opens_at) — що доступно зараз і коли відкриється
   const preMsg = (!inplay && preMarket()) ? `<div class="stmsg warn"><b>Ринок відкриється ${gateFmt(S.tour.market_opens_at)} (за Києвом).</b> До того доступні: пул гравців, ☆ «Відстежувати», Club Legend. Купівля, ставки, продаж, обміни й трансфери — після відкриття ринку.</div>` : '';
   // мій склад підтверджено (фінально) на найближчий вікенд
@@ -2363,7 +2363,7 @@ function posBlock(mine, round){
   }).join('');
   return `<div class="boosts" style="margin-top:12px"><div class="slot-h"><span>⚡ Позиційні бусти</span><span>1 раз за турнір кожен · до 3 в одному вікенді</span></div>
     <div class="bgrid">${cards}</div>
-    <p class="dim" style="margin:8px 2px 0">Кнопка «⚡ 2x …» біля гравця основи ставить буст саме на нього. Капітан і Віце не поєднуються з позиційними бустами на одному гравці: на капітана чи віце ⚡ поставити не можна. Не зіграв — буст згорає. Не поєднується з Автопілотом і All-in. Видно іншим лише після дедлайну; до підтвердження складу можна змінити (після підтвердження — ні).</p></div>`;
+    <p class="dim" style="margin:8px 2px 0">Кнопка «⚡ 2x …» біля гравця основи ставить буст саме на нього. Капітан і Віце не поєднуються з позиційними бустами на одному гравці: на капітана чи віце ⚡ поставити не можна. Не зіграв — буст згорає. Не поєднується з Автопілотом і All-in. Інші побачать буст, щойно склади відкриються (усі підтвердили або дедлайн); до підтвердження складу можна змінити (після підтвердження — ні).</p></div>`;
 }
 // ── 🎯 Челенджі (547): окремий шлях очок за композицію складу; РАЗ ЗА ТУРНІР кожен; нараховується одразу при відкритті складів ──
 // «основа/лавка» тут = СЛОТИ складу (5 + запасні), а не контрактна роль «Основний/Лавка». Правила — дзеркало _market_challenge_hits (SQL 547).
@@ -2862,7 +2862,7 @@ function boostBlock(round){
   }).join('');
   return `<div class="boosts"><div class="slot-h"><span>Бусти вікенду</span><span>1 раз за турнір · один буст на вікенд</span></div>
     <div class="bgrid">${cards}</div>
-    <p class="dim" style="margin:8px 2px 0">Буст видно іншим лише після дедлайну; до підтвердження складу його можна вимкнути без наслідків (після підтвердження — ні). Автопілот і All-in разом не вмикаються.</p>${boostPlanHint(round)}</div>`;
+    <p class="dim" style="margin:8px 2px 0">Інші побачать буст, щойно склади відкриються (усі підтвердили або дедлайн); до підтвердження складу його можна вимкнути без наслідків (після підтвердження — ні). Автопілот і All-in разом не вмикаються.</p>${boostPlanHint(round)}</div>`;
 }
 // 22.11 (Богдан): «підказки походу вікендів» + ГЕЙТ-ПЛАНУВАЛЬНИК для бустів. Автопілот і All-in (по 1 на ЕТАП) та позиційні (раз за ТУРНІР) діляться вікендами —
 // у ОДНОМУ вікенді може бути лише ОДНА група (Автопілот АБО All-in АБО позиційні), тож усе використати вдається, лише вмикаючи буст майже щовікенду.
@@ -3789,7 +3789,7 @@ function holdTipText(canExt,isX){   // 763: мінімум за довжиною
     +'\n• Гравець з роллю «Лавка», що хоч раз стоїть в основі підтвердженого складу (рахується твій вибір складу, не гра), «заслужив основу»: при продовженні надбавка +'+bp+'% знімається.'
     +(canExt
       ?(isX?'':'\n• Контракт після «Утримати» не може бути коротшим за пропозицію (але не довшим за залишок етапу) — тому мінімум буває більшим за 1 вікенд.')+'\n• Нові вікенди коштують ×'+ext+' (продовження) плюс надбавка з пропозиції; старі лишаються за старою зарплатою. Разом не більше за залишок етапу.'
-      :'\n• Контракт уже до кінця турніру: перепідпис тих самих вікендів із надбавкою на ВСІ; різниця має бути у вільному зарплатному.')
+      :'\n• Контракт уже до кінця турніру: перепідпис тих самих вікендів із надбавкою на ВСІ; перехід з «Основного» на «Лавку» — ще +'+bp+'%; різниця має бути у вільному зарплатному.')
     +'\n• Після «Утримати» гравця в тому вікенді не продати, не обміняти й не виставити на вітрину'+(isX?'':'; інші пропозиції на нього скасовуються')+'. Усі продажі — з наступного вікенду.';
 }
 function openHoldModal(tid,kind){
@@ -3809,8 +3809,9 @@ function openHoldModal(tid,kind){
     body=contractPicker(mv,0,p.id,{extend:true,compact:true,left,oldWage:ci.wage||0,max:Math.max(1,stage-left),min:minL,minRole:minMain?'main':'',surch:+ev.surcharge_pct||0})   /* 763: min */
       + `<div class="macts"><button data-do="hold">Утримати</button></div>`;
   } else {
-    const nw=ci.wage?Math.ceil(ci.wage*(1+(+ev.surcharge_pct||0))):0;
-    body=`<p class="mnote">Контракт уже до кінця турніру (лишилось <b>${left}</b> ${turW(left)}) — подовжувати нікуди${ci.wage?`. Зарплата на всі ці вікенди: ${eur(ci.wage)} → <b>${eur(nw)}</b>/вікенд (різниця ${eur((nw-ci.wage)*left)} — з вільного зарплатного)`:''}.</p>`
+    const nw=ci.wage?Math.ceil(ci.wage*(1+(+ev.surcharge_pct||0))-1e-6):0;
+    // 766: суми за ролями показують кнопки «Основний / Лавка»; без ролей лишаємо цифри в тексті
+    body=`<p class="mnote">Контракт уже до кінця турніру (лишилось <b>${left}</b> ${turW(left)}): подовжувати нікуди. Надбавка <b>+${pct}%</b> лягає на всі ці вікенди${rolesOn()&&(p.role||'main')!=='bench'&&!minMain&&mv<starCap()?`; перехід з «Основного» на «Лавку» — ще <b>+${Math.round(benchPrem()*100)}%</b>`:''}. Різниця — з вільного зарплатного.${!rolesOn()&&ci.wage?` Зарплата: ${eur(ci.wage)} → <b>${eur(nw)}</b>/вікенд.`:''}</p>`
       + (rolesOn()?`<div class="clen" data-len="1" data-ext="1" data-compact="1" data-resign="1" data-surch="${+ev.surcharge_pct||0}" data-pid="${p.id}" data-mv="${mv}" data-left="${left}" data-oldwage="${ci.wage||0}"${minMain?' data-minrole="main"':''}>${roleChips(true,true)}<div class="clen-info"></div></div>`:'')
       + `<div class="macts"><button data-do="hold">Перепідписати з +${pct}%</button></div>`;
   }
@@ -4352,6 +4353,7 @@ function qWageR(pid,len,mv,role){ const q=S.quotes[pid], e=q&&q.quotes&&q.quotes
   return (e&&e.wage_bench!=null)?+e.wage_bench:Math.round(base*(1+benchPrem())); }
 function qWage(pid,len,mv){ const q=S.quotes[pid], e=q&&q.quotes&&q.quotes.find(x=>x.len===len); return e?+e.wage:wageFor(mv,len,defMode(pid)); }
 function maxLen(){ const c=S.cfg||{}; return Math.max(1,Math.min(c.max_contract_len??5, stageInfo().left)); }
+function onBench(pid){ return (((S.players||[]).find(x=>x.id===pid)||{}).role||'main')==='bench'; }   // 766
 function chipsHTML(max,sel,min){ let h=''; for(let L=min||1;L<=max;L++) h+=`<button type="button" class="clen-chip${L===sel?' on':''}" data-l="${L}">${L}</button>`; return h; }
 function turW(n){ return plU(n,'вікенд','вікенди','вікендів'); }   // 16.11: було «0 вікенди», «21 вікендів»
 // opts.extend — ПРОДОВЖЕННЯ власного контракту (ДОДАЄ вікенди; opts: left = скільки лишилось, oldWage, max = макс. додати)
@@ -4369,7 +4371,7 @@ function contractPicker(mv,freeAdd,pid,opts){
       <div class="clen-info"></div></div>`;
   }
   const max=maxLen();
-  return `<div class="clen" data-len="1" data-mv="${mv||0}" data-freeadd="${freeAdd||0}" data-pid="${pid||''}">
+  return `<div class="clen" data-len="1" data-mv="${mv||0}" data-freeadd="${freeAdd||0}"${o.lot?' data-lot="1"':''} data-pid="${pid||''}">
     <div class="clab">Контракт (вікендів) — довше = дорожча зарплата; резерв утримується наперед; не довше за залишок турніру (<b>лишилось ${si.left} з ${si.len} вікендів</b>)${rolesOn()?' · '+roleIntroText():''}</div>
     ${roleChips(true)}<div class="clen-row">${chipsHTML(max,1)}</div>
     <div class="clen-info"></div></div>`;
@@ -4387,13 +4389,14 @@ function updClen(el){
   const w=pctX>0?Math.round(w0*(1+pctX)):(pctS>0?Math.round(w0*(1+pctS)):w0), res=w*len;
   if(rolesOn()){   // ціни ОБОХ ролей поруч; «Лавка» недоступна для зірок; попередження, коли «Основних» більше 5
     let wm=pid?qWageR(pid,len,mv,'main'):wageFor(mv,len,'first'), wb=pid?qWageR(pid,len,mv,'bench'):Math.round(wageFor(mv,len,'first')*(1+benchPrem()));
-    if(el.dataset.resign==='1'){ const nwR=Math.ceil((+el.dataset.oldwage||0)*(1+pctS)); wm=nwR; wb=Math.round(nwR*(1+benchPrem())); }   // 10.11: перепідпис «до кінця турніру» — ціна ролі від ПОТОЧНОЇ зарплати +X%, а не від котирування продовження
+    if(el.dataset.resign==='1'){ const nwR=Math.ceil((+el.dataset.oldwage||0)*(1+pctS)-1e-6); wm=nwR; wb=onBench(pid)?nwR:Math.round(nwR*(1+benchPrem())); }   // 10.11: перепідпис «до кінця турніру» — ціна ролі від ПОТОЧНОЇ зарплати +X%; 766: надбавка «Лавки» — лише за перехід з «Основного»
     else if(pctS>0){ wm=Math.round(wm*(1+pctS)); wb=Math.round(wb*(1+pctS)); }   // чіпи ролей — теж з надбавкою події
     const minMain=el.dataset.minrole==='main';   // 556: утримання події — роль не нижча за запропоновану
     const benchOk=!(q&&q.bench_allowed===false) && (mv||0)<starCap() && !minMain;
     const cm=el.querySelector('.crole-chip[data-r="main"]'), cb=el.querySelector('.crole-chip[data-r="bench"]');
     if(cm) cm.innerHTML=`Основний<small>${eur(wm)}/вікенд</small>`;
-    if(cb){ cb.innerHTML=`Лавка<small>${benchOk?eur(wb)+'/вікенд · '+((el.dataset.ext==='1'&&q&&q.bonus)?'без надбавки (заслужив основу)':'+'+Math.round(benchPrem()*100)+'%'):(minMain?'пропонують «Основний» — лише «Основним»':((q&&q.marked)?'позначка «порушив» — лише «Основний»':'зірка ≥ '+eur(starCap())+' — лише «Основний»'))}</small>`; cb.disabled=!benchOk;
+    const bTag=el.dataset.resign==='1' ? (onBench(pid)?'без доплати: уже на «Лавці»':'+'+Math.round(benchPrem()*100)+'% за перехід') : ((el.dataset.ext==='1'&&q&&q.bonus)?'без надбавки (заслужив основу)':'+'+Math.round(benchPrem()*100)+'%');   // 766
+    if(cb){ cb.innerHTML=`Лавка<small>${benchOk?eur(wb)+'/вікенд · '+bTag:(minMain?'пропонують «Основний» — лише «Основним»':((q&&q.marked)?'позначка «порушив» — лише «Основний»':'зірка ≥ '+eur(starCap())+' — лише «Основний»'))}</small>`; cb.disabled=!benchOk;
       if(!benchOk && el.dataset.prole==='bench'){ el.dataset.prole=''; cb.classList.remove('on'); } }
     if(cm&&el.dataset.prole==='main') cm.classList.add('on');
     const need=el.querySelector('.crole-need'); if(need){ const isExtP=el.dataset.ext==='1';
@@ -4409,7 +4412,7 @@ function updClen(el){
   let txt=`<div class="cw"><span class="cw-main"><b>${isExt?'+':''}${eur(w)}</b> <small>/ вікенд</small></span>
       <span class="cw-sum">${isExt?'+':'×'} ${len} ${turW(len)} = ${isExt?'додатково заморозиться':'резерв'} <b>${eur(res)}</b></span>`;
   if(wf!=null){ bad=res>wf;
-    txt+=`<span class="cw-free">зарплатний доступно${back>0?' (з резервом гравця, якого віддаєш)':''} <b>${eur(wf)}</b> → ${bad?`<b>не вистачає ${eur(res-wf)}</b>`:`лишиться <b>${eur(wf-res)}</b>`}</span>`; }
+    txt+=`<span class="cw-free">зарплатний доступно${back>0?(el.dataset.lot?' (з резервом твоєї ставки)':' (з резервом гравця, якого віддаєш)'):''} <b>${eur(wf)}</b> → ${bad?`<b>не вистачає ${eur(res-wf)}</b>`:`лишиться <b>${eur(wf-res)}</b>`}</span>`; }
   if(!isExt) txt+=`<span class="cw-note">Подовжити контракт можна буде пізніше — у картці гравця, коли він уже в тебе.</span>`;
   txt+=`</div>`;
   const cmp=el.dataset.compact==='1';   // 10.11: екран «Утримати» — один підсумковий рядок замість двох, що повторювали одне й те саме
@@ -4422,8 +4425,9 @@ function updClen(el){
   else if(tag) txt+=`<div class="cw-sub">${tag}</div>`;
   if(pctX>0) txt+=`<div class="cw-sub">З надбавкою <b>+${Math.round(pctX*100)}%</b> (${xb||pctT>0?'«Домовитись з гравцем» — на весь контракт':'ставка на аукціоні; «Купити зараз» — без надбавки'}): база ${eur(w0)}/вікенд × ${(1+pctX).toFixed(2)} = <b>${eur(w)}</b>/вікенд.</div>`;
   if(pctT>0 && tb && tb.querySelector('[data-do="buylist"]')){ const r0=w0*len; txt+=`<div class="cw-sub">Викуп з вітрини — без надбавки: <b>${eur(w0)}</b>/вікенд × ${len} = резерв <b>${eur(r0)}</b>${(wf!=null&&r0>wf)?` · <b class="warnc">не вистачає ${eur(r0-wf)}</b>`:''}.</div>`; }
-  if(el.dataset.resign==='1'){   // 10.11: перепідпис без продовження — лише перевірка вільного зарплатного (різниця вже в тексті модалки), без «+1 вікенд / стане N»
-    const diffR=(Math.ceil(oldWage*(1+pctS))-oldWage)*left; bad=(S.wageFree!=null && diffR>S.wageFree);
+  if(el.dataset.resign==='1'){   // 10.11: перепідпис без продовження — лише перевірка вільного зарплатного, без «+1 вікенд / стане N»
+    let nwSel=Math.ceil(oldWage*(1+pctS)-1e-6); if(el.dataset.prole==='bench'&&!onBench(pid)) nwSel=Math.round(nwSel*(1+benchPrem()));   // 766: як на сервері
+    const diffR=(nwSel-oldWage)*left; bad=(S.wageFree!=null && diffR>S.wageFree);
     txt=(S.wageFree!=null)?`<div class="cw"><span class="cw-free">зарплатний доступно <b>${eur(S.wageFree)}</b> → ${bad?`<b>не вистачає ${eur(diffR-S.wageFree)}</b>`:`лишиться <b>${eur(S.wageFree-diffR)}</b>`}</span></div>`:''; }
   if(pid && el.dataset.resign!=='1') txt+=npContractNote(pid, len, isExt, left);   // 29.11: у вікенди контракту клуб може не грати
   info.className='clen-info'+(bad?' bad':''); info.innerHTML=txt;
@@ -4578,7 +4582,7 @@ function actionsHTML(p,ctx){
     let h=`<p class="mnote">🔨 Аукціон: поточна ${eur(au.current_bid)} · ${iLead?'<b style="color:var(--gold)">ти лідер</b>':esc(S.names[au.leader_participant_id]||'—')} · до ${new Date(au.ends_at).toLocaleTimeString('uk',{hour:'2-digit',minute:'2-digit'})}<br>
       Умови лідера: контракт <b>${lLen}</b> · надбавка <b>${lPct?'+'+lPct+'%':'без'}</b> · роль ${my&&my.leader_role?`<b>${roleLabel(my.leader_role)}</b>`:'<span class="dim">приватна — бачать лише ті, хто вже ставив</span>'}</p>`;
     if(block) return h+`<p class="mnote warn">⛔ ${block}</p>`;
-    h+=dgWarn(p)+contractPicker(mv,0,p.id);   // 508: той самий контракт і роль діють і для ставки, і для викупу
+    h+=dgWarn(p)+contractPicker(mv,(iLead&&canBuy)?(+(my&&my.my_reserve)||0):0,p.id,{lot:iLead});   // 508: той самий контракт і роль діють і для ставки, і для викупу; 766: лідеру резерв його ставки звільниться при викупі
     const aucBody = (!iLead ? auctionForm(p,au,mv)
       +`<p class="mnote">Перебити можна <b>або +${Math.round((cfg.bid_step_pct??0.05)*100)}% грошей</b> (будь-які умови), <b>або тією самою сумою з сильнішою пропозицією</b>: не гіршою ні в чому (роль, контракт, надбавка) і кращою хоча б у надбавці (+${Math.round(aucStep()*100)}%) чи контракті (+1 вікенд) — «лише роль» не рахується. Контракт, роль і надбавка вище підпишуться, якщо виграєш; зарплатний резерв під них заморожується, поки ти лідер. ${aucPctNote()}</p>`+aucTimerNote()
       : `<p class="mnote">Ти лідер цього лота — повторно ставити не можна. Якщо тебе перебʼють, зʼявиться банер і група «Мене перебили» у «Мої угоди».</p>`
@@ -5766,7 +5770,7 @@ function renderPrizes(){
   const rows=S.prizes, head=`<div class="head2"><h2>💰 Призові</h2><span class="sub">${S.ro?'підсумкові суми за фінальною таблицею (🏁 турнір завершено)':'скільки вийшло б, якби турнір закінчився зараз'}</span></div>`;
   if(rows===null){ $('view').innerHTML=head+'<div class="soon">Не вдалося прочитати призові: база не відповіла або SQL <b>714</b> ще не залито. Онови сторінку.</div>'; return; }
   const pts=przPoints();
-  if(!rows.length){ $('view').innerHTML=head+pts+(S.ro?'<div class="soon">Призовий фонд для цього турніру не було оголошено — призових сум нема.</div>':'<div class="soon">Призовий фонд ще не оголошено. Коли адмін задасть суму, тут зʼявиться таблиця: скільки кому вийшло б за поточного розкладу.</div>'); return; }
+  if(!rows.length){ $('view').innerHTML=head+pts+(S.ro?'<div class="soon">Призовий фонд для цього турніру не було оголошено — призових сум нема.</div>':'<div class="soon">Призовий фонд не задано: призових сум нема.</div>'); return; }
   const I=przInfo(), r0=rows[0], sp=r0.split||[0,0,0,0], pp=r0.place_pct||[0,0,0], ssum=sp.reduce((a,b)=>a+(+b||0),0)||1, two=(+r0.stage_count||1)>1;
   const pool=i=>(+r0.fund_uah)*(+sp[i]||0)/ssum;
   const pc=i=>String(Math.round((+sp[i]||0)/ssum*1000)/10).replace('.',',');   // split у вьюсі — ЧАСТКИ (0,35), показуємо у %
