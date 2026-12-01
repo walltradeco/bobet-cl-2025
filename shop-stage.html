@@ -132,19 +132,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
 @keyframes sqglow{0%,100%{opacity:.5}50%{opacity:1}}
 .sqfull .contact{position:absolute;left:50%;bottom:12%;width:21%;height:2.4%;transform:translateX(-50%);
   background:radial-gradient(ellipse at center,rgba(0,0,0,.4),transparent 72%);filter:blur(9px);z-index:1}
-.sqfull .podium-card{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);z-index:3;filter:drop-shadow(0 26px 30px rgba(0,0,0,.5))}
+.sqfull .podium-card{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);z-index:3;filter:drop-shadow(0 26px 30px rgba(0,0,0,.5))}
 .sqfull .tilt{position:relative;transform-origin:bottom center;transform:rotateX(3deg) rotateY(-10deg);transform-style:preserve-3d;
   animation:sqsway 6s ease-in-out infinite}
 @keyframes sqsway{0%,100%{transform:rotateX(3deg) rotateY(-14deg);--k:1}50%{transform:rotateX(3deg) rotateY(-2deg);--k:.17}}
-.sqfull .podium-card img.rarepng{width:auto;height:min(80vh,140vw);display:block}
+.sqfull .podium-card img.rarepng{width:auto;height:min(75vh,140vw);display:block}
 /* «товсті» картки (20.11): лице + бокова стінка ДВОМА шарами. Стінка ховається ЗА лице, коли карта повертається «у фас», і виїжджає, коли правий край іде до глядача.
    --k 0…1 (анімація sqsway і курсор) → стінка (canvas) СТИСКАЄТЬСЯ по рядках навколо краю лиця (CARD_THICK={h,x0[]}, дає tools/card_split_side.py): тоншає пропорційно, як при справжньому повороті; у «фас» її нема. Без _face/_side — картка пласка, як раніше. */
 @property --k{syntax:'<number>';inherits:true;initial-value:1}
 .sqfull .tilt canvas.sidelayer{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0;}
 .sqfull .tilt img.rarepng{position:relative;z-index:1}
-/* 01.12 (Богдан, «А і А»): rare/mega займають місце над подіумом — rare 80% висоти, низ 16%; mega 82%, низ 13% (було 72/24 і 75/19). Блимання mega — раз на 5 с (було 2,5). */
-.sqfull .podium-card.mega{bottom:13%}
-.sqfull .podium-card.mega img.rarepng{height:min(82vh,140vw)}
+.sqfull .podium-card.mega{bottom:19.5%}   /* 01.12 (Богдан, «Трохи більші»): rare 75% висоти, низ 24%; mega 78%, низ 19,5% (було 72/24 і 75/19) */
+.sqfull .podium-card.mega img.rarepng{height:min(78vh,140vw)}
 /* ① glint обмежений ФОРМОЮ картки (маска card-PNG), не прямокутником */
 .sqfull .tilt.fx{-webkit-mask:var(--m) center/100% 100% no-repeat;mask:var(--m) center/100% 100% no-repeat}
 .sqfull .tilt.fx::before{content:"";position:absolute;top:-20%;left:-70%;width:55%;height:150%;z-index:6;pointer-events:none;
@@ -276,7 +275,7 @@ async function loadShop(){
   // мережева помилка = порожня відповідь, як і раніше (graceful degrade).
   const safe=q=>Promise.resolve(q).then(r=>r||{data:null,error:true},()=>({data:null,error:true}));
   const [shopR, regR, metaR] = await Promise.all([
-    safe(sb.from('card_shop').select('card_key,tier,kind,png_path,owner_profile_id,owner_name,is_free').order('tier').order('card_key')),
+    safe(sb.from('card_shop').select('card_key,tier,kind,png_path,owner_profile_id,owner_name,is_free,eligible_sofa_ids').order('tier').order('card_key')).then(async r=>{ if(r.data) await withTitles(r.data); return r; }),
     safe(sb.from('card_collections').select('key,title').order('sort_order')),    // колекції (437, anon): реєстр
     safe(sb.from('card_items').select('card_key,collections'))                    // + collections на кожну картку
   ]);
@@ -296,7 +295,7 @@ function renderColl(){
 
 function shopList(){
   const f=S.f; let l=S.cards.slice();
-  if(f.q){ const q=f.q.toLowerCase(); l=l.filter(c=>c.card_key.toLowerCase().includes(q)); }
+  if(f.q){ const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''), q=norm(f.q); l=l.filter(c=>norm(cardTitle(c)+' | '+c.card_key.replace(/_/g,' ')+' | '+c.card_key).includes(q)); }
   if(f.rar) l=l.filter(c=>c.tier===f.rar);
   if(f.kind) l=l.filter(c=>c.kind===f.kind);
   if(f.coll) l=l.filter(c=>(c.collections||[]).includes(f.coll));
@@ -305,7 +304,16 @@ function shopList(){
   else if(f.status==='mine') l=l.filter(c=>c.owner_profile_id===S.me);
   return l;
 }
-function cardTitle(c){ return c.card_key.replace(/_/g,' '); }
+// 01.12 (Богдан): назва картки = лише імена гравців — без «Rare Alter Ego», «Duo», номерів. keyName — запасна назва з ключа, коли імен нема.
+function keyName(k){ return String(k||'').replace(/_(Mega_)?Rare(_.*)?$/,'').replace(/_(Duo|\d+)$/,'').replace(/_/g,' '); }
+async function withTitles(cards){
+  const ids=[...new Set((cards||[]).flatMap(c=>c.eligible_sofa_ids||[]))], m={};
+  if(ids.length){ try{ const r=await sb.from('market_players').select('sofascore_player_id,name').in('sofascore_player_id',ids); (r.data||[]).forEach(p=>m[p.sofascore_player_id]=p.name); }catch(e){} }
+  (cards||[]).forEach(c=>{ const n=(c.eligible_sofa_ids||[]).map(i=>m[i]); c.title=n.length&&n.every(Boolean)?n.join(' × '):keyName(c.card_key); });
+  return cards;
+}
+function cardTitle(c){ return c.title||keyName(c.card_key); }
+function reqName(k){ const c=S.cards.find(x=>x.card_key===k); return c?cardTitle(c)+' · '+(RAR[c.tier]||c.tier):keyName(k); }   // у заявках поруч рідкість: імена в Rare і Mega однакові
 
 function renderGrid(){
   const l=shopList();
@@ -470,7 +478,7 @@ async function loadMine(){
   if(!rows.length){ $('mine-sec').classList.add('hide'); return; }
   $('mine-sec').classList.remove('hide');
   $('mine-list').innerHTML=rows.map(r=>`<div class="reqrow">
-    <div class="info"><span class="kindb ${r.kind}">${r.kind==='claim'?'Запросити':'Цікавить'}</span>${esc(r.card_key.replace(/_/g,' '))}${r.kind==='claim'&&r.status==='pending'?'<div class="hint">Напиши адміну за купівлю</div>':''}</div>
+    <div class="info"><span class="kindb ${r.kind}">${r.kind==='claim'?'Запросити':'Цікавить'}</span>${esc(reqName(r.card_key))}${r.kind==='claim'&&r.status==='pending'?'<div class="hint">Напиши адміну за купівлю</div>':''}</div>
     <span class="st ${r.status}">${({pending:'на розгляді',approved:'схвалено',rejected:'відхилено'})[r.status]}</span>
   </div>`).join('');
 }
@@ -480,7 +488,7 @@ async function loadInterest(){
   if(!rows.length){ $('interest-sec').classList.add('hide'); return; }
   $('interest-sec').classList.remove('hide');
   $('interest-list').innerHTML=rows.map(r=>`<div class="reqrow">
-    <div class="info"><span class="kindb interest">Цікавить</span><b>${esc(r.interested_name||'хтось')}</b> хоче <b>${esc(r.card_key.replace(/_/g,' '))}</b></div>
+    <div class="info"><span class="kindb interest">Цікавить</span><b>${esc(r.interested_name||'хтось')}</b> хоче <b>${esc(reqName(r.card_key))}</b></div>
     <span class="st">${new Date(r.created_at).toLocaleDateString('uk')}</span>
   </div>`).join('');
 }
@@ -495,7 +503,7 @@ async function loadAdmin(){
   const { data: dir } = await sb.from('profile_directory').select('id,display_name').in('id',[...new Set(rows.map(r=>r.requester_id))]);
   const names=Object.fromEntries((dir||[]).map(p=>[p.id,p.display_name]));
   $('admin-list').innerHTML=rows.map(r=>`<div class="reqrow" data-req="${r.id}">
-    <div class="info"><span class="kindb claim">Запросити</span>${esc(r.card_key.replace(/_/g,' '))} · просить <b>${esc(names[r.requester_id]||('профіль '+String(r.requester_id).slice(0,8)))}</b></div>
+    <div class="info"><span class="kindb claim">Запросити</span>${esc(reqName(r.card_key))} · просить <b>${esc(names[r.requester_id]||('профіль '+String(r.requester_id).slice(0,8)))}</b></div>
     <button class="act" data-approve="${r.id}">Видати</button>
     <button class="act warn" data-reject="${r.id}">Відхилити</button>
   </div>`).join('');
