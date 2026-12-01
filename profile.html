@@ -340,14 +340,14 @@ button.primary{background:var(--gold);color:#1a1206;border:none;border-radius:9p
 .sqfull .podium-card{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);z-index:3;filter:drop-shadow(0 26px 30px rgba(0,0,0,.5))}
 .sqfull .tilt{position:relative;transform-origin:bottom center;transform:rotateX(3deg) rotateY(-10deg);transform-style:preserve-3d;animation:sqsway 6s ease-in-out infinite}
 @keyframes sqsway{0%,100%{transform:rotateX(3deg) rotateY(-14deg);--k:1}50%{transform:rotateX(3deg) rotateY(-2deg);--k:.17}}
-.sqfull .podium-card img.rarepng{width:auto;height:min(72vh,140vw);display:block}
+.sqfull .podium-card img.rarepng{width:auto;height:min(75vh,140vw);display:block}
 /* «товсті» картки (20.11): лице + бокова стінка ДВОМА шарами. Стінка ховається ЗА лице, коли карта повертається «у фас», і виїжджає, коли правий край іде до глядача.
    --k 0…1 (анімація sqsway і курсор) → стінка (canvas) СТИСКАЄТЬСЯ по рядках навколо краю лиця (CARD_THICK={h,x0[]}, дає tools/card_split_side.py): тоншає пропорційно, як при справжньому повороті; у «фас» її нема. Без _face/_side — картка пласка, як раніше. */
 @property --k{syntax:'<number>';inherits:true;initial-value:1}
 .sqfull .tilt canvas.sidelayer{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0;}
 .sqfull .tilt img.rarepng{position:relative;z-index:1}
-.sqfull .podium-card.mega{bottom:19%}   /* mega росте вниз (знизу є місце) — 04.10: rare 72% / mega 75% */
-.sqfull .podium-card.mega img.rarepng{height:min(75vh,140vw)}
+.sqfull .podium-card.mega{bottom:19.5%}   /* 01.12 (Богдан, «Трохи більші»): rare 75% висоти, низ 24%; mega 78%, низ 19,5% (було 72/24 і 75/19) */
+.sqfull .podium-card.mega img.rarepng{height:min(78vh,140vw)}
 .sqfull .tilt.fx{-webkit-mask:var(--m) center/100% 100% no-repeat;mask:var(--m) center/100% 100% no-repeat}
 .sqfull .tilt.fx::before{content:"";position:absolute;top:-20%;left:-70%;width:55%;height:150%;z-index:6;pointer-events:none;
   background:linear-gradient(105deg,transparent,rgba(255,255,255,.30),transparent);transform:skewX(-16deg);animation:sqglint 4.8s ease-in-out infinite}
@@ -356,7 +356,7 @@ button.primary{background:var(--gold);color:#1a1206;border:none;border-radius:9p
 .sqfull .stage.mega .glow{background:radial-gradient(ellipse at center,rgba(230,193,75,.16),transparent 66%)}
 .sqfull .podium-card.mega{animation:sqmegafloat 4.6s ease-in-out infinite}
 @keyframes sqmegafloat{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-2.4%)}}
-.sqfull .podium-card.mega img.rarepng,.sqfull .podium-card.mega canvas.sidelayer{animation:sqcolorpulse 2.5s ease-in-out infinite}
+.sqfull .podium-card.mega img.rarepng,.sqfull .podium-card.mega canvas.sidelayer{animation:sqcolorpulse 5s ease-in-out infinite}
 @keyframes sqcolorpulse{0%,100%{filter:saturate(1) brightness(1)}50%{filter:saturate(1.42) brightness(1.15)}}
 /* відкриття: спочатку сцена (малий файл), потім карта одразу в повній якості; поки вантажиться — спінер (23.10) */
 .sqfull .stage{opacity:0;transition:opacity .35s ease} .sqfull.sc .stage{opacity:1}
@@ -707,7 +707,7 @@ function fetchProfileData(id){
     })(),
     R('profile_tournaments',{ p_profile:id }),
     // 22.11: card_items замість card_shop — потрібен id картки для перемикача дизайну власника (читається всім, як card_shop)
-    sb.from('card_items').select('id,card_key,tier,kind,png_path,owner_profile_id,eligible_sofa_ids').eq('owner_profile_id',id).order('tier').order('card_key').then(r=>r.error?[]:(r.data||[])).catch(()=>[]),
+    sb.from('card_items').select('id,card_key,tier,kind,png_path,owner_profile_id,eligible_sofa_ids').eq('owner_profile_id',id).order('tier').order('card_key').then(r=>r.error?[]:(r.data||[])).then(withTitles).catch(()=>[]),
     R('profile_communities',{ p_profile:id }),
     R('profile_trophies',{ p_profile:id }),
     R('profile_records',{ p_profile:id }),
@@ -1182,6 +1182,15 @@ function collDesignLabel(u){ return u.art?(RAR[u.art.tier]||u.art.tier):(FRAME_L
 // 22.11 (Богдан): у ПРОФІЛІ немає «У складі / Був у складі» — профіль поза турніром, колекція лишається назавжди; цей статус — лише в розділі «Колекція» кабінету Squad.
 function collStatusLabel(u){ return u.kind==='card'?'Лише картка':''; }
 function collRank(u){ return u.art?(u.art.tier==='mega_rare'?5:4):({emerald:3,gold:2,silver:1}[u.frame]||1); }
+// 01.12 (Богдан): назва картки = лише імена гравців — без «Rare Alter Ego», «Duo», номерів. keyName — запасна назва з ключа, коли імен нема.
+function keyName(k){ return String(k||'').replace(/_(Mega_)?Rare(_.*)?$/,'').replace(/_(Duo|\d+)$/,'').replace(/_/g,' '); }
+async function withTitles(cards){
+  const ids=[...new Set((cards||[]).flatMap(c=>c.eligible_sofa_ids||[]))], m={};
+  if(ids.length){ try{ const r=await sb.from('market_players').select('sofascore_player_id,name').in('sofascore_player_id',ids); (r.data||[]).forEach(p=>m[p.sofascore_player_id]=p.name); }catch(e){} }
+  (cards||[]).forEach(c=>{ const n=(c.eligible_sofa_ids||[]).map(i=>m[i]); c.title=n.length&&n.every(Boolean)?n.join(' × '):keyName(c.card_key); });
+  return cards;
+}
+function cardName(a){ const c=(S.cards||[]).find(x=>x.card_key===a.card_key); return (c&&c.title)||keyName(a.card_key); }
 function buildCollection(){
   const rows=(S.sq||[]).filter(r=>!(HIDE_TEST_TOURS&&TEST_SQUAD_KEYS.includes(r.tournament_key)));
   const cards=S.cards||[], byId=new Map(), units=[];
@@ -1205,7 +1214,7 @@ function buildCollection(){
   });
   cards.forEach(c=>{
     if(used.has(c.card_key)) return;
-    units.push({ id:c.card_key, kind:'card', name:c.card_key.replace(/_/g,' '), art:{ card_key:c.card_key, tier:c.tier, png_path:c.png_path }, variants:[], current:false, frame:'silver', cid:'' });
+    units.push({ id:c.card_key, kind:'card', name:cardName(c), art:{ card_key:c.card_key, tier:c.tier, png_path:c.png_path }, variants:[], current:false, frame:'silver', cid:'' });
   });
   units.sort((a,b)=>collRank(b)-collRank(a)||(+!!b.current)-(+!!a.current)||String(a.name).localeCompare(String(b.name),'uk'));
   return units;
@@ -1271,7 +1280,7 @@ function collDesignHTML(u){
   if(u.kind!=='squad'||!u.pid) return '';
   const cards=collCardsFor(u), cur=u.art?'c:'+u.art.card_key:'f:'+u.frame, lock=S.emOk===false&&u.frame!=='emerald';
   const chips=[['f:silver','Silver'],['f:gold','Gold'],['f:emerald',lock?'🔒 Emerald':'Emerald']]
-    .concat(cards.map(c=>['c:'+c.card_key,(RAR[c.tier]||c.tier).replace('MEGA RARE','Mega').replace('RARE','Rare')+(cards.length>1?' · '+c.card_key.replace(/_/g,' '):'')]));
+    .concat(cards.map(c=>['c:'+c.card_key,(RAR[c.tier]||c.tier).replace('MEGA RARE','Mega').replace('RARE','Rare')+(cards.length>1?' · '+cardName(c):'')]));
   return `<div class="cds" role="group" aria-label="Дизайн картки: ${esc(u.name)}">${chips.map(([k,l])=>
     `<button type="button" class="dchip${cur===k?' on':''}${lock&&k==='f:emerald'?' lock':''}" data-design="${esc(k)}"${cur===k?' aria-pressed="true"':''}>${esc(l)}</button>`).join('')}</div>`;
 }
@@ -1334,7 +1343,7 @@ function renderCollection(box){
 // ── велике відкриття гравця: рамка (база) або арт Rare/Mega; якщо в гравця є інші картки — перемикач «варіантів» ──
 function fitPodium(stage){
   if(!stage) return;
-  const h=stage.clientHeight, isBase=stage.dataset.base==='true', k=isBase?0.68:(stage.classList.contains('mega')?0.75:0.72), target=Math.min(h*k, stage.clientWidth*1.4);   // base 68% · rare 72% · mega 75% (як у кабінеті)
+  const h=stage.clientHeight, isBase=stage.dataset.base==='true', k=isBase?0.68:(stage.classList.contains('mega')?0.78:0.75), target=Math.min(h*k, stage.clientWidth*1.4);   // base 68% · rare 75% · mega 78% (як у кабінеті; 01.12)
   const pc=stage.querySelector('.podium-card'), card=pc&&pc.querySelector(isBase?'.sqcard':'img.rarepng');
   if(!card) return;
   if(isBase){ card.style.transformOrigin='bottom center'; card.style.transform='scale('+(target/450)+')'; }
@@ -1342,7 +1351,7 @@ function fitPodium(stage){
 }
 function showFullUnit(u,start){
   const views=[u.art?{art:u.art}:{frame:u.frame}].concat((u.variants||[]).map(c=>({art:{ card_key:c.card_key, tier:c.tier, png_path:c.png_path }})));
-  const vlabel=(v,i)=>v.art?((RAR[v.art.tier]||v.art.tier)+(views.length>1&&i>0?' · '+v.art.card_key.replace(/_/g,' '):'')):((FRAME_LABEL[v.frame]||'SILVER')+' · рамка');
+  const vlabel=(v,i)=>v.art?((RAR[v.art.tier]||v.art.tier)+(views.length>1&&i>0?' · '+cardName(v.art):'')):((FRAME_LABEL[v.frame]||'SILVER')+' · рамка');
   let vi=Math.min(start||0,views.length-1), tok=0;
   const el=document.createElement('div'); el.className='sqfull';
   el.innerHTML=`<button class="sqx" aria-label="закрити">✕</button><div class="sqload"></div>

@@ -1122,7 +1122,7 @@ details.dpp{background:var(--panel2);padding:8px 12px;margin:0 0 8px;border-radi
 @property --k{syntax:'<number>';inherits:true;initial-value:1}
 .sqfull .tilt canvas.sidelayer{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0;}
 .sqfull .tilt img.rarepng{position:relative;z-index:1}
-.sqfull .podium-card.mega{bottom:19%}   /* mega росте вниз (знизу є місце) — 04.10: rare 72% / mega 75% */
+.sqfull .podium-card.mega{bottom:19.5%}   /* 01.12 (Богдан, «Трохи більші»): rare 75% висоти, низ 24%; mega 78%, низ 19,5% (було 72/24 і 75/19) */
 /* ① glint обмежений ФОРМОЮ картки (маска card-PNG), не прямокутником */
 .sqfull .tilt.fx{-webkit-mask:var(--m) center/100% 100% no-repeat;mask:var(--m) center/100% 100% no-repeat}
 .sqfull .tilt.fx::before{content:"";position:absolute;top:-20%;left:-70%;width:55%;height:150%;z-index:6;pointer-events:none;
@@ -1133,7 +1133,7 @@ details.dpp{background:var(--panel2);padding:8px 12px;margin:0 0 8px;border-radi
 .sqfull .stage.mega .glow{background:radial-gradient(ellipse at center,rgba(230,193,75,.16),transparent 66%)}
 .sqfull .podium-card.mega{animation:sqmegafloat 4.6s ease-in-out infinite}
 @keyframes sqmegafloat{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-2.4%)}}
-.sqfull .podium-card.mega img.rarepng,.sqfull .podium-card.mega canvas.sidelayer{animation:sqcolorpulse 2.5s ease-in-out infinite}
+.sqfull .podium-card.mega img.rarepng,.sqfull .podium-card.mega canvas.sidelayer{animation:sqcolorpulse 5s ease-in-out infinite}
 @keyframes sqcolorpulse{0%,100%{filter:saturate(1) brightness(1)}50%{filter:saturate(1.42) brightness(1.15)}}
 /* відкриття: спочатку сцена (малий файл), потім карта одразу в повній якості; поки вантажиться — спінер (23.10) */
 .sqfull .stage{opacity:0;transition:opacity .35s ease} .sqfull.sc .stage{opacity:1}
@@ -4787,7 +4787,7 @@ function squadCardHTML(p, tier, card, big){   // big=true — подіум (по
 const SCENE_FILE={silver:'steel',gold:'gold',emerald:'emerald',rare:'rare',mega_rare:'mega_rare'};
 function fitPodium(stage){
   if(!stage) return;
-  const h=stage.clientHeight, isBase=stage.dataset.base==='true', k=isBase?0.68:(stage.classList.contains('mega')?0.75:0.72), target=Math.min(h*k, stage.clientWidth*1.4);   // base 68% · rare 72% · mega 75% (04.10)
+  const h=stage.clientHeight, isBase=stage.dataset.base==='true', k=isBase?0.68:(stage.classList.contains('mega')?0.78:0.75), target=Math.min(h*k, stage.clientWidth*1.4);   // base 68% · rare 75% · mega 78% (01.12)
   const pc=stage.querySelector('.podium-card'), card=pc&&pc.querySelector(isBase?'.sqcard':'img.rarepng');
   if(!card) return;
   if(isBase){ card.style.transformOrigin='bottom center'; card.style.transform='scale('+(target/450)+')'; }
@@ -4896,6 +4896,9 @@ function showFullCard(p, tier, card){
 
 // перемикач дизайну (owned): рамки (silver/gold/emerald-розблокована) + мої solo-картки для гравця.
 // team-карта — авто (не в переліку), лише підказка. Вибір → set_card_design → reopen.
+// 01.12 (Богдан): назва картки = лише імена гравців — без «Rare Alter Ego», «Duo», номерів. keyName — запасна назва з ключа, коли імен нема.
+function keyName(k){ return String(k||'').replace(/_(Mega_)?Rare(_.*)?$/,'').replace(/_(Duo|\d+)$/,'').replace(/_/g,' '); }
+function cardName(c){ const n=(c.eligible_sofa_ids||[]).map(id=>((S.players||[]).find(p=>p.sofascore_player_id===id)||{}).name); return n.length&&n.every(Boolean)?n.join(' × '):keyName(c.card_key); }
 function designSwitcher(p, card){
   const curKey = card.current_card_key || null;
   const curFrame = curKey ? null : (card.current_tier||'silver');
@@ -4907,7 +4910,7 @@ function designSwitcher(p, card){
                 && (c.eligible_sofa_ids||[]).includes(p.sofascore_player_id));
   let chips=frames.map(([f,lbl])=>`<button class="dchip${curFrame===f?' on':''}" data-dframe="${f}">${lbl}</button>`).join('');
   chips+=myCards.map(c=>{ const ic=c.kind==='team'?'👥':'★', mr=c.tier==='mega_rare'?'MR ':'';
-    return `<button class="dchip rare${curKey===c.card_key?' on':''}" data-dcard="${c.id}">${mr}${ic} ${esc(c.card_key.replace(/_/g,' '))}</button>`; }).join('');
+    return `<button class="dchip rare${curKey===c.card_key?' on':''}" data-dcard="${c.id}">${mr}${ic} ${esc(cardName(c))}</button>`; }).join('');
   const note = myCards.some(c=>c.kind==='team') ? '<div class="dnote">👥 Командна карта одягається на КОЖНОГО зображеного окремо — обери її на потрібних гравцях.</div>' : '';
   return `<div class="pm-box pm-design"><span>Дизайн картки</span><div class="dchips">${chips}</div>${note}</div>`;
 }
@@ -5183,14 +5186,13 @@ async function viewCollection(){
   if(f.mode==='user' && !others.includes(f.who)) { f.mode='mine'; f.who=''; }
   if(f.mode==='all' && f.rarity && f.rarity!=='mega_rare' && f.rarity!=='rare') f.rarity='';   // 16.11: у каталозі лише Mega/Rare — інші значення дали б порожній екран
   const bySofa={}, byId={}; S.players.forEach(p=>{ byId[p.id]=p; if(p.sofascore_player_id!=null) bySofa[p.sofascore_player_id]=p; });
-  const prettyKey=k=>String(k||'').replace(/_/g,' ');
   const collT=k=>((S.collReg||[]).find(x=>x.key===k)||{}).title||k;
   // Rare/Mega картки каталогу
   const all=items.map(c=>{
     const pls=(c.eligible_sofa_ids||[]).map(id=>bySofa[id]).filter(Boolean);
     const rs=pls.map(p=>p.season_avg_rating).filter(x=>x!=null);
     return {...c, pls,
-      title: pls.length? pls.map(p=>p.name).join(' × ') : prettyKey(c.card_key),
+      title: cardName(c),
       rating: rs.length? rs.reduce((a,b)=>a+b,0)/rs.length : 0,
       price: pls.reduce((a,p)=>a+(p.market_value_current||0),0) };
   });
