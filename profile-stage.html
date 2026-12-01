@@ -340,14 +340,17 @@ button.primary{background:var(--gold);color:#1a1206;border:none;border-radius:9p
 .sqfull .podium-card{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);z-index:3;filter:drop-shadow(0 26px 30px rgba(0,0,0,.5))}
 .sqfull .tilt{position:relative;transform-origin:bottom center;transform:rotateX(3deg) rotateY(-10deg);transform-style:preserve-3d;animation:sqsway 6s ease-in-out infinite}
 @keyframes sqsway{0%,100%{transform:rotateX(3deg) rotateY(-14deg);--k:1}50%{transform:rotateX(3deg) rotateY(-2deg);--k:.17}}
-.sqfull .podium-card img.rarepng{width:auto;height:min(72vh,140vw);display:block}
+.sqfull .podium-card img.rarepng{width:auto;height:min(80vh,140vw);display:block}
 /* «товсті» картки (20.11): лице + бокова стінка ДВОМА шарами. Стінка ховається ЗА лице, коли карта повертається «у фас», і виїжджає, коли правий край іде до глядача.
    --k 0…1 (анімація sqsway і курсор) → стінка (canvas) СТИСКАЄТЬСЯ по рядках навколо краю лиця (CARD_THICK={h,x0[]}, дає tools/card_split_side.py): тоншає пропорційно, як при справжньому повороті; у «фас» її нема. Без _face/_side — картка пласка, як раніше. */
 @property --k{syntax:'<number>';inherits:true;initial-value:1}
 .sqfull .tilt canvas.sidelayer{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0;}
 .sqfull .tilt img.rarepng{position:relative;z-index:1}
-.sqfull .podium-card.mega{bottom:19%}   /* mega росте вниз (знизу є місце) — 04.10: rare 72% / mega 75% */
-.sqfull .podium-card.mega img.rarepng{height:min(75vh,140vw)}
+/* 01.12 (Богдан, «А і А»): rare/mega займають місце над подіумом — rare 80% висоти, низ 16%; mega 82%, низ 13% (було 72/24 і 75/19). Блимання mega — раз на 5 с (було 2,5). */
+/* Звичайні рамки silver/gold/emerald (data-base="true") — без змін. */
+.sqfull .stage[data-base="false"] .podium-card{bottom:16%}
+.sqfull .stage[data-base="false"] .podium-card.mega{bottom:13%}
+.sqfull .podium-card.mega img.rarepng{height:min(82vh,140vw)}
 .sqfull .tilt.fx{-webkit-mask:var(--m) center/100% 100% no-repeat;mask:var(--m) center/100% 100% no-repeat}
 .sqfull .tilt.fx::before{content:"";position:absolute;top:-20%;left:-70%;width:55%;height:150%;z-index:6;pointer-events:none;
   background:linear-gradient(105deg,transparent,rgba(255,255,255,.30),transparent);transform:skewX(-16deg);animation:sqglint 4.8s ease-in-out infinite}
@@ -356,7 +359,7 @@ button.primary{background:var(--gold);color:#1a1206;border:none;border-radius:9p
 .sqfull .stage.mega .glow{background:radial-gradient(ellipse at center,rgba(230,193,75,.16),transparent 66%)}
 .sqfull .podium-card.mega{animation:sqmegafloat 4.6s ease-in-out infinite}
 @keyframes sqmegafloat{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-2.4%)}}
-.sqfull .podium-card.mega img.rarepng,.sqfull .podium-card.mega canvas.sidelayer{animation:sqcolorpulse 2.5s ease-in-out infinite}
+.sqfull .podium-card.mega img.rarepng,.sqfull .podium-card.mega canvas.sidelayer{animation:sqcolorpulse 5s ease-in-out infinite}
 @keyframes sqcolorpulse{0%,100%{filter:saturate(1) brightness(1)}50%{filter:saturate(1.42) brightness(1.15)}}
 /* відкриття: спочатку сцена (малий файл), потім карта одразу в повній якості; поки вантажиться — спінер (23.10) */
 .sqfull .stage{opacity:0;transition:opacity .35s ease} .sqfull.sc .stage{opacity:1}
@@ -1334,11 +1337,16 @@ function renderCollection(box){
 // ── велике відкриття гравця: рамка (база) або арт Rare/Mega; якщо в гравця є інші картки — перемикач «варіантів» ──
 function fitPodium(stage){
   if(!stage) return;
-  const h=stage.clientHeight, isBase=stage.dataset.base==='true', k=isBase?0.68:(stage.classList.contains('mega')?0.75:0.72), target=Math.min(h*k, stage.clientWidth*1.4);   // base 68% · rare 72% · mega 75% (як у кабінеті)
+  const h=stage.clientHeight, isBase=stage.dataset.base==='true', k=isBase?0.68:(stage.classList.contains('mega')?0.82:0.80), target=Math.min(h*k, stage.clientWidth*1.4);   // base 68% · rare 80% · mega 82% (як у кабінеті; 01.12)
   const pc=stage.querySelector('.podium-card'), card=pc&&pc.querySelector(isBase?'.sqcard':'img.rarepng');
   if(!card) return;
+  pc.style.bottom='';
   if(isBase){ card.style.transformOrigin='bottom center'; card.style.transform='scale('+(target/450)+')'; }
-  else{ card.style.height=target+'px'; card.style.width='auto'; }
+  else{ card.style.height=target+'px'; card.style.width='auto';
+    const v=stage.parentElement.querySelector('.sqvars');   // 01.12: кнопки варіантів у 3 ряди на низькому телефоні — піднімаємо карту, щоб не накривали її низ
+    if(v&&v.offsetHeight){ const need=stage.getBoundingClientRect().bottom-v.getBoundingClientRect().top+4;
+      if(need>parseFloat(getComputedStyle(pc).bottom)) pc.style.bottom=Math.min(need,h-target)+'px'; }
+  }
 }
 function showFullUnit(u,start){
   const views=[u.art?{art:u.art}:{frame:u.frame}].concat((u.variants||[]).map(c=>({art:{ card_key:c.card_key, tier:c.tier, png_path:c.png_path }})));
