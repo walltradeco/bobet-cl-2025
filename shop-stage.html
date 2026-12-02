@@ -117,6 +117,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .msg{font-size:13px;padding:8px 10px;border-radius:8px;margin-top:8px}
 .msg.err{background:rgba(226,88,95,.14);color:#f2b0b3}
 .msg.ok{background:var(--green-soft);color:var(--up)}
+/* ⚙ Адмін у вікні картки (02.12.2026, SQL 770): бачить лише platform-адмін */
+.adm{margin-top:14px;padding:10px 12px;border:1px dashed var(--gold);border-radius:10px;background:rgba(230,193,75,.05)}
+.adm .k{font-size:11px;color:var(--gold);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+.adm .admrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.adm select{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:13px;max-width:100%;min-width:160px}
+.adm .ask{margin-top:10px;font-size:13px;line-height:1.5}
+.adm .ask b{color:var(--gold)}
 @media(max-width:640px){.modal .mbody{grid-template-columns:1fr}}
 
 /* showFullCard — арт на сцені-подіумі (ефекти = КАНОН кабінету 58dc504:
@@ -249,7 +256,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cardThumb=p=>String(p||'').replace(/\.png$/i,'_sm.webp');   // легка webp-мініатюра для сіток; повний PNG — лише у showFullCard
 
-const S={ me:null, isAdmin:false, cards:[], collReg:[], f:{q:'',rar:'',kind:'',coll:'',status:''} };
+const S={ me:null, isAdmin:false, admProfiles:null, cards:[], collReg:[], f:{q:'',rar:'',kind:'',coll:'',status:''} };
 const SCENE={rare:'rare',mega_rare:'mega_rare'};
 const RAR={rare:'Rare',mega_rare:'Mega Rare'};
 
@@ -371,6 +378,7 @@ async function openCard(key){
         <div class="dl"><div class="k">Власник</div><div class="v">${c.is_free?'<span style="color:var(--up)">Вільна</span>':(c.owner_profile_id?`<a href="profile-stage.html?id=${esc(c.owner_profile_id)}" target="_blank" style="color:var(--accent)">${esc(c.owner_name||'зайнята')}</a>`:esc(c.owner_name||'зайнята'))}${mine?' (ти)':''}</div></div>
         <div class="dl"><div class="k">Історія власників (провенанс)</div>${provHtml}</div>
         <div class="acts">${acts}</div>
+        ${S.isAdmin?`<div class="adm" id="adm-box" data-key="${esc(c.card_key)}"></div>`:''}
         <div id="card-msg"></div>
       </div>
     </div>
@@ -381,6 +389,51 @@ async function openCard(key){
   warmScene(SCENE[c.tier]||'rare'); hookWarm(full,c.png_path,SCENE[c.tier]||'rare');
   const lg=host.querySelector('[data-login]'); if(lg) lg.onclick=()=>{ close(); showLogin(); };
   const rq=host.querySelector('[data-req]'); if(rq) rq.onclick=()=>doRequest(c.card_key, rq.dataset.req);
+  if(S.isAdmin) mountAdmin(c);
+}
+
+// ── ⚙ Адмін: видати / перевести / забрати в Крамницю без SQL (SQL 770; лише platform-адмін) ──
+// Список профілів — RPC card_admin_profiles (усі, включно зі схованими тестовими). Якщо 770 ще не залито (RPC нема) — блок тихо зникає.
+async function loadAdmProfiles(){
+  if(S.admProfiles) return S.admProfiles;
+  try{ const { data, error } = await sb.rpc('card_admin_profiles'); if(error||!Array.isArray(data)) return null; S.admProfiles=data; return data; }
+  catch(e){ return null; }
+}
+async function mountAdmin(c){
+  const list=await loadAdmProfiles();
+  const box=$('adm-box');
+  if(!box || box.dataset.key!==c.card_key) return;           // вікно закрили або відкрили іншу картку, поки вантажився список
+  if(!list){ box.remove(); return; }
+  const cur=c.owner_profile_id||null, title=esc(cardTitle(c)), ownerName=esc(c.owner_name||'власник');
+  const opts=list.filter(p=>p.id!==cur).map(p=>`<option value="${esc(p.id)}">${esc(p.display_name)}${p.is_hidden?' (схований)':''}</option>`).join('');
+  box.innerHTML=`<div class="k">⚙ Адмін</div>
+    <div class="admrow"><select id="adm-to"><option value="">— кому —</option>${opts}</select>
+      <button class="act" data-adm="set">${cur?'Перевести':'Видати'}</button>
+      ${cur?'<button class="act warn" data-adm="unlink">Забрати в Крамницю</button>':''}</div>
+    <div id="adm-ask"></div>`;
+  const sel=box.querySelector('#adm-to'), ask=box.querySelector('#adm-ask');
+  const confirmStep=(text,run)=>{
+    ask.innerHTML=`<div class="ask">${text}</div><div class="acts"><button class="act" data-yes>Так</button><button class="ghost" data-no>Скасувати</button></div>`;
+    ask.querySelector('[data-no]').onclick=()=>{ ask.innerHTML=''; };
+    ask.querySelector('[data-yes]').onclick=async()=>{ ask.querySelectorAll('button').forEach(b=>b.disabled=true); await run(); };
+  };
+  box.querySelector('[data-adm="set"]').onclick=()=>{
+    const id=sel.value;
+    if(!id){ ask.innerHTML='<div class="ask" style="color:var(--down)">Спершу обери гравця зі списку.</div>'; return; }
+    const p=list.find(x=>x.id===id)||{display_name:'?'}, nm=esc(p.display_name);
+    confirmStep(cur ? `Перевести <b>${title}</b> від <b>${ownerName}</b> до <b>${nm}</b>?` : `Видати <b>${title}</b> гравцю <b>${nm}</b>?`,
+      ()=>admRun(c,'card_admin_set_owner',{p_card_key:c.card_key,p_to_profile:id}, (cur?'Переведено → ':'Видано → ')+p.display_name));
+  };
+  const ul=box.querySelector('[data-adm="unlink"]');
+  if(ul) ul.onclick=()=>confirmStep(`Забрати <b>${title}</b> у <b>${ownerName}</b> і повернути в Крамницю?`,
+    ()=>admRun(c,'card_admin_unlink',{p_card_key:c.card_key},'Повернуто в Крамницю'));
+}
+async function admRun(c, fn, args, okText){
+  const { error } = await sb.rpc(fn, args);
+  if(error){ const a=$('adm-ask'); if(a) a.innerHTML=`<div class="msg err">${esc(error.message||'не вдалось')}</div>`; return; }
+  await loadShop(); await loadMine(); await loadInterest(); await loadAdmin();   // вітрина, заявки (видача закриває висячі), «Хочуть мої»
+  await openCard(c.card_key);                                                    // перемалювати вікно з новим власником (асинхронно: чекаємо, інакше повідомлення затреться)
+  const m=$('card-msg'); if(m){ m.className='msg ok'; m.textContent='✓ '+okText; }
 }
 
 async function doRequest(key, kind){
