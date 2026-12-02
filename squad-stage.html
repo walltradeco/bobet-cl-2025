@@ -32,6 +32,9 @@ h1,h2,h3{font-family:var(--mono);margin:0;text-wrap:balance;letter-spacing:.01em
 .wrap{max-width:1180px;margin:0 auto;padding:0 16px 60px}
 
 /* STAGE-бейдж (у embed ховається — оболонку дає BoBet) */
+/* 👤 біля імені учасника → профіль (01.12.2026, Богдан: у решті турнірів є, у Squad не було); як .pf-ic в оболонці test.html */
+.pf-ic{display:inline-block;margin-left:6px;font-size:.8em;opacity:.55;cursor:pointer;text-decoration:none;vertical-align:baseline;filter:grayscale(.3)}
+.pf-ic:hover{opacity:1}
 /* 🚀 бусти вікенду (501): значок біля очок + рядок у модалці */
 .bchip{margin-left:5px;font-size:12px;vertical-align:1px;cursor:help}
 /* 💎 менеджмент (528): бонус «Менеджер вікенду» (+3/+2/+1) біля очок; окремо від очок матчів */
@@ -740,7 +743,17 @@ const CLUB={
 const posShort={G:'GK',D:'DEF',M:'MID',F:'FWD'};
 const medal=['🥇','🥈','🥉'];
 
-const S={tour:null,stage:'lb',rounds:[],lb:[],scores:[],players:[],pById:{},lineup:[],ppr:{},clubs:{},tournament:null,names:{},form:{},boosts:[],stage1Last:null,bank:[],bankReady:false,live:[],liveBy:{},liveReady:false,fix:[],pool:null,mg:[],mgs:[],mgReady:false,mgCfg:null,plog:{},plogReady:false,poolBy:{}};
+const S={tour:null,stage:'lb',rounds:[],lb:[],scores:[],players:[],pById:{},lineup:[],ppr:{},clubs:{},tournament:null,names:{},pf:{},form:{},boosts:[],stage1Last:null,bank:[],bankReady:false,live:[],liveBy:{},liveReady:false,fix:[],pool:null,mg:[],mgs:[],mgReady:false,mgCfg:null,plog:{},plogReady:false,poolBy:{}};
+// 👤 біля імені → профіль (01.12.2026). S.pf = {participant_id → profile_id} (публічні participants ∩ profile_overview; вантажиться разом із S.lb).
+// Адреса — єдина константа: promote.py міняє її на profile.html. Відкривається вікном оболонки (boorbit:openwin), як кнопки кабінету.
+const PROFILE_URL='profile-stage.html';
+const pfIc=pid=>S.pf[pid]?`<a class="pf-ic" href="${PROFILE_URL}?id=${S.pf[pid]}" title="Відкрити профіль">👤</a>`:'';
+document.addEventListener('click',e=>{
+  const a=e.target.closest&&e.target.closest('a.pf-ic'); if(!a) return;
+  e.preventDefault(); e.stopPropagation();   // capture-фаза: рядок таблиці має onclick (openSquad) — іконка його не запускає
+  if(window.parent&&window.parent!==window) window.parent.postMessage({type:'boorbit:openwin',href:a.getAttribute('href'),title:'👤 Профіль'},'*');
+  else window.open(a.href,'_blank');
+},true);
 // етапів завжди два; межа — market_config.stage1_last_round (501; 10 вікендів → 5, 12 → 6). Немає в БД → 5.
 const stage1Max=()=>S.stage1Last||5;
 // кінець 2-го етапу: етапи рівні (10→5+5, 12→6+6), тож не менше 2×межа — навіть коли вікендів у базі ще мало
@@ -1026,7 +1039,7 @@ function rvNomCard(title){
     const prev=ord.findIndex(q=>st[q.participant_id].w===o.w);   // спільне місце при рівності
     return `<div class="lbr ${gold?'p1':''}">
       <div class="rnk">${gold?`<span class="crown">${medal[0]}</span>`:(prev+1)}</div>
-      <div class="nm">${esc(p.display_name)}</div>${rvDelta?lbDeltaHtml(rvDelta[p.participant_id]):''}
+      <div class="nm">${esc(p.display_name)}${pfIc(p.participant_id)}</div>${rvDelta?lbDeltaHtml(rvDelta[p.participant_id]):''}
       <div class="pts">${o.w}${rvxBtn(p.participant_id)}</div></div>`; }).join('');
   return `<div class="lbcard"><div class="bh">${title}</div>${rows}</div>`;
 }
@@ -1072,7 +1085,7 @@ function lgRows(L,tot,compact){
   return L.stand.map(x=>{ const gold=L.best>0 && (x.raw_points||0)===L.best;
     return `<div class="lbr bk mg ${gold?'p1':''}">
       <div class="rnk">${gold?`<span class="crown">${medal[0]}</span>`:L.place(x)}</div>
-      <div class="nm">${esc(x.display_name)}${compact?'':`<span class="bsub">${x.raw_points||0} з ${tot} очок Legend · ${lgSum()?'усі вже в General':`${L.fin?'':'≈ '}+${L.gpts(x)||0} у General`}</span>`}</div>${dl?lbDeltaHtml(dl[x.participant_id]):''}
+      <div class="nm">${esc(x.display_name)}${pfIc(x.participant_id)}${compact?'':`<span class="bsub">${x.raw_points||0} з ${tot} очок Legend · ${lgSum()?'усі вже в General':`${L.fin?'':'≈ '}+${L.gpts(x)||0} у General`}</span>`}</div>${dl?lbDeltaHtml(dl[x.participant_id]):''}
       <div class="pts">${x.raw_points||0}${compact?'':'<small>очок</small>'}</div></div>`; }).join('');
 }
 // картка для Leaderboard (як 💼 і ⚔️): місця за очками Legend; до відкриття складів Вікенду first_round — підказка
@@ -1660,7 +1673,7 @@ function lbCard(cls, title, metric, isGen, delta){
     const pc = pl===0?'p1':pl===1?'p2':pl===2?'p3':'';
     const rank = pl<3 ? `<span class="crown">${medal[pl]}${pl===0&&isGen?'🏆':''}</span>` : (pl+1);
     return `<div class="lbr ${pc}">
-      <div class="rnk">${rank}</div><div class="nm">${p.display_name}</div>${delta?lbDeltaHtml(delta[pid]):''}<div class="pts">${metric[pid]||0}</div>
+      <div class="rnk">${rank}</div><div class="nm">${p.display_name}${pfIc(pid)}</div>${delta?lbDeltaHtml(delta[pid]):''}<div class="pts">${metric[pid]||0}</div>
     </div>`; }).join('');
   return `<div class="lbcard ${cls}"><div class="bh">${title}</div>${rows}</div>`;
 }
@@ -1709,7 +1722,7 @@ function bankCard(cls, title, stage){
     const rank=pl<3?`<span class="crown">${medal[pl]}</span>`:b.place;
     return `<div class="lbr bk ${pc}">
       <div class="rnk">${rank}</div>
-      <div class="nm">${esc(b.display_name)}<span class="bsub">Squad Price ${eurB(b.squad_price)} · ${eurD(b.delta)}</span></div>
+      <div class="nm">${esc(b.display_name)}${pfIc(b.participant_id)}<span class="bsub">Squad Price ${eurB(b.squad_price)} · ${eurD(b.delta)}</span></div>
       <div class="pts">${eurB(b.bank_total)}</div></div>`; }).join('');
   return `<div class="lbcard ${cls}"><div class="bh">${title} <span style="opacity:.7;font-weight:600;letter-spacing:.04em;text-transform:none;font-size:12px">· після вікенду ${rn}</span></div>${body}</div>`;
 }
@@ -1737,7 +1750,7 @@ function mgTotalCard(title, nom){
     const pts=x.is_final? x.final_points : x.projected_points;
     return `<div class="lbr bk mg ${pc}">
       <div class="rnk">${rank}</div>
-      <div class="nm">${esc(S.names[x.participant_id]||'—')}<span class="bsub">${mgHybrid()&&x.roi_sum!=null? `ріст ${eurSg(x.delta_eur)} · % складу ${roiSg(+x.roi_sum)}` : mgByEur()? `ріст складу ${eurSg(x.delta_eur)}` : `рахунок ${(+x.total_score).toFixed(2)} · ріст ${eurSg(x.delta_eur)}`}</span>${mgHybrid()&&x.hybrid_score!=null? `<span class="bsub sc">${mgFinScoreTxt(x,mgFinZ())}</span>` : ''}</div>
+      <div class="nm">${esc(S.names[x.participant_id]||'—')}${pfIc(x.participant_id)}<span class="bsub">${mgHybrid()&&x.roi_sum!=null? `ріст ${eurSg(x.delta_eur)} · % складу ${roiSg(+x.roi_sum)}` : mgByEur()? `ріст складу ${eurSg(x.delta_eur)}` : `рахунок ${(+x.total_score).toFixed(2)} · ріст ${eurSg(x.delta_eur)}`}</span>${mgHybrid()&&x.hybrid_score!=null? `<span class="bsub sc">${mgFinScoreTxt(x,mgFinZ())}</span>` : ''}</div>
       <div class="pts ${x.is_final?'':'pj'}">${pts>0?'+'+pts:'0'}<small>${x.is_final?'підсумок':'прогноз'}</small></div></div>`; }).join('');
   return `<div class="${cls}"><div class="bh">${title} <span style="opacity:.7;font-weight:600;letter-spacing:.04em;text-transform:none;font-size:12px">· після вікенду ${done} з ${cfg.total}</span></div>${rows}</div>`;
 }
@@ -2012,8 +2025,14 @@ async function loadDynamic(onCore){
   paintFinal();
   })()); core.push(jobs[jobs.length-1]);
   jobs.push((async()=>{
+  // 👤 мапа профілів вантажиться паралельно з бордом; помилка → просто без іконок, борд не страждає
+  const pfJob=(async()=>{ try{
+    const [ps,po]=await Promise.all([sbGet(`participants?tournament_id=eq.${S.tournament}&profile_id=not.is.null&select=id,profile_id`), sbGet('profile_overview?select=profile_id&display_name=not.is.null')]);
+    const has=new Set(po.map(r=>r.profile_id)), m={}; ps.forEach(p=>{ if(has.has(p.profile_id)) m[p.id]=p.profile_id; }); return m;
+  }catch(e){ return {}; } })();
   S.lb=await sbGet(`market_leaderboard?tournament_id=eq.${S.tournament}&select=participant_id,display_name,total_points,squad_price,place&order=place.asc`);
   S.names={}; S.lb.forEach(p=>S.names[p.participant_id]=p.display_name);
+  S.pf=await pfJob;
   })()); core.push(jobs[jobs.length-1]);
   jobs.push((async()=>{
   // mgmt_points (528) — бонус «Менеджер вікенду»; нема колонки (528 не залито) → без нього
@@ -2509,7 +2528,7 @@ function renderStandings(){
     // очки складу = очки гравців з бустами (market_round_scores.points — те саме «12» в кабінеті «Разом (за гравцями)»); до відкриття складів/без складу — «–»
     const sqOn=rndT && revealed(rndT) && (liveRowsOf(pid,rndT.id) || S.lineup.some(l=>l.participant_id===pid && l.round_id===rndT.id));
     return `<tr onclick="openSquad('${pid}')">
-      <td class="name-c">${esc(p.display_name)}</td>
+      <td class="name-c">${esc(p.display_name)}${pfIc(pid)}</td>
       <td>${tiles(pid)}</td>
       <td class="tnum" style="white-space:nowrap;font-weight:700;font-size:17px">${sqOn? roundPtsParts(pid).m : '<span style="color:var(--dim)">–</span>'}</td>
       <td class="sp tnum" style="white-space:nowrap">${sp.v==null? '<span style="color:var(--dim)">—</span>' : squadPriceRange(sp)}</td>
@@ -2539,7 +2558,7 @@ function renderPts(){
       return `<td class="pn tnum">${v!=null? v : '·'}${boostChip(p.participant_id,r.id)}${mgChip(p.participant_id,r.id)}${chChip(p.participant_id,r.id)}${rvChip(p.participant_id,r.id)}</td>`;
     }).join('');
     const fp=finPts(p.participant_id); sum+=fp;
-    return `<tr><td class="name-c">${esc(p.display_name)}</td>${cells}${hasFin?`<td class="pn tnum">${fp>0?'+'+fp:'·'}</td>`:''}<td class="total tnum">${sum}</td></tr>`;
+    return `<tr><td class="name-c">${esc(p.display_name)}${pfIc(p.participant_id)}</td>${cells}${hasFin?`<td class="pn tnum">${fp>0?'+'+fp:'·'}</td>`:''}<td class="total tnum">${sum}</td></tr>`;
   }).join('');
   // 22.10: «Squad Price by weekend» — вартість складу вікенд за вікендом (див. squadPriceAt). Під вартістю: «вікенд» = рух цін гравців цього вікенду (Δ €), «склад» = зміна вартості
   // через купівлі/продажі МІЖ вікендами (старт цього вікенду − кінець попереднього). Гроші при купівлі/продажі переходять між Squad Price і бюджетом — це не збиток (усе разом = Банк).
@@ -2556,7 +2575,7 @@ function renderPts(){
       const tip=squadPriceTip(sp,r.number)+(swap!=null && Math.abs(swap)>=50000? ' · Між вікендами склад змінився через купівлі/продажі: '+eurSg(swap)+' (гроші при цьому переходять між Squad Price і бюджетом — це не збиток)' : '');
       return `<td class="pn tnum" data-tip="${esc(tip)}"><div class="spv">${squadPriceRange(sp)}</div><div class="spd">${parts.join(' · ')}</div></td>`;
     }).join('');
-    return `<tr><td class="name-c">${esc(p.display_name)}</td>${cells}<td class="pn tnum" data-tip="Поточна вартість нинішнього складу (те саме, що в Банку) — вона може відрізнятись від останнього вікенду, якщо склад змінився після нього">${eur(p.squad_price)}</td></tr>`;
+    return `<tr><td class="name-c">${esc(p.display_name)}${pfIc(p.participant_id)}</td>${cells}<td class="pn tnum" data-tip="Поточна вартість нинішнього складу (те саме, що в Банку) — вона може відрізнятись від останнього вікенду, якщо склад змінився після нього">${eur(p.squad_price)}</td></tr>`;
   }).join('');
   host.innerHTML=`<div class="head2"><h2>📊 Points by weekend</h2><span class="sub">очки кожного учасника за кожен вікенд</span></div>
     <div class="board"><div class="f1-scroll"><table class="f1 grid nocl">${head}<tbody>${body}</tbody></table></div></div>

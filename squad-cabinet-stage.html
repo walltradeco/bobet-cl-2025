@@ -506,6 +506,13 @@ table.t{width:100%;border-collapse:collapse}
 .feed-item .a{font-size:14px;line-height:1.45;margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .feed-item .a .who{font:700 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--green);background:var(--green-soft);padding:2px 9px;border-radius:20px;white-space:nowrap;flex:0 0 auto}
 .feed-item .a .qtext{color:var(--text)} .feed-item.dim .a .qtext{color:var(--text-dim);font-style:italic}
+/* 768: «💬 Думки» — нитки репортерів (заява + реакції зі зсувом) */
+.th{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:10px;padding:10px 12px;margin:0 0 9px}
+.th-tag{font:700 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);margin-bottom:6px}
+.th-line{font-size:15px;line-height:1.45;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:3px 0}
+.th-line.re{margin-left:16px;padding-left:10px;border-left:2px solid var(--line);font-size:14.5px}
+.th-rep{font:700 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--purple);background:rgba(169,143,219,.14);padding:2px 9px;border-radius:20px;white-space:nowrap;flex:0 0 auto}
+.th-body{flex:1 1 220px;font-weight:500}
 .prs-pophd{font:700 17px var(--mono);margin:0 26px 10px 0}
 .prs-popft{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .modal.prspop .mx{position:sticky;top:0;float:right;margin:-14px -12px 0 8px;padding:3px 9px;border-radius:8px;background:var(--panel);z-index:5}   /* 26.11 (S4): у вікні преси з кількома питаннями «✕» лишається на екрані при прокрутці */
@@ -5595,8 +5602,10 @@ function renderNews(){
 const PR_HOOK={big_buy:['💰','Купівля'],auction_win:['🔨','Аукціон'],sold_out:['💸','Продаж'],deal_between:['🤝','Угода'],rival_win:['⚔️','Rivals'],rival_loss:['⚔️','Rivals'],rival_draw:['⚔️','Rivals'],captain_pick:['🎖️','Капітан'],boost_used:['🚀','Буст'],bench_star:['🪑','Лавка'],starter_cheap:['⚽','Основа'],
   top_own:['⭐','Зірка складу'],top_week_own:['🏆','Зірка Вікенду'],top_week_miss:['👀','Зірка Вікенду'],bench_regret:['🪑','Резерв'],captain_hit:['🎖️','Капітан'],captain_miss:['🎖️','Капітан'],
   other_captain:['🪞','Склад суперника'],other_star:['🪞','Склад суперника'],outlook:['🔮','Прогноз'],   // SQL 717
-  leader_own:['👑','Лідер таблиці'],leader_lost:['👑','Лідер таблиці'],leader_other:['👑','Лідер таблиці'],rise_own:['📈','Зліт у таблиці'],rise_other:['📈','Зліт у таблиці'],fall_own:['📉','Падіння в таблиці'],fall_other:['📉','Падіння в таблиці'],winner_other:['🥇','Переможець Вікенду']};   // SQL 723/724 «Хвиля 2» (🚀 зайнято бустом → зліт 📈)
-const PR=()=>S.press||(S.press={mine:[],feed:[],ready:false,mineAt:0,syncAt:0,syncP:null,popDone:false,popOpen:false,busy:false,booting:false,loading:false,drafts:{},coll:{},fix:null,fixAt:0});
+  leader_own:['👑','Лідер таблиці'],leader_lost:['👑','Лідер таблиці'],leader_other:['👑','Лідер таблиці'],rise_own:['📈','Зліт у таблиці'],rise_other:['📈','Зліт у таблиці'],fall_own:['📉','Падіння в таблиці'],fall_other:['📉','Падіння в таблиці'],winner_other:['🥇','Переможець Вікенду'],
+  bar_dnp:['🍺','У барі'],club_bid:['🏘','Хотіли купити']};   // SQL 723/724 «Хвиля 2» (🚀 зайнято бустом → зліт 📈); SQL 768 «Хвиля 3» — жарти про спільноти
+const PR_THOUGHT={dnp_bar:['🍺','Не зіграв — де він був?'],club_bid:['🏘','Хотіли купити']};   // SQL 768: види «Думок» (нитки репортерів між собою)
+const PR=()=>S.press||(S.press={mine:[],feed:[],thoughts:[],thReady:false,ready:false,mineAt:0,syncAt:0,syncP:null,popDone:false,popOpen:false,busy:false,booting:false,loading:false,drafts:{},coll:{},fix:null,fixAt:0});
 const prClosed=id=>{ const r=(S.rounds||[]).find(x=>x.id===id); return !r || !!r.results_entered_at; };   // Вікенд не знайдено → вважаємо закритим (безпечніше)
 const prOpenList=()=> PR().ready ? PR().mine.filter(q=>q.is_open) : [];
 function pressSync(minGap){
@@ -5611,7 +5620,8 @@ async function pressLoad(withFeed){
   const P=PR(), T=S.tour.id;
   try{ P.mine=await sbSel(`market_my_press?tournament_id=eq.${T}&order=created_at.desc&select=*`); P.ready=true; P.mineAt=Date.now(); }
   catch(e){ P.mine=[]; P.ready=false; P.feed=[]; return; }   // вьюхи нема (715 не залито) → degrade
-  if(withFeed){ try{ P.feed=await sbSel(`market_press_feed?tournament_id=eq.${T}&order=answered_at.desc&limit=80&select=*`); }catch(e){ P.feed=[]; } }
+  if(withFeed){ try{ P.feed=await sbSel(`market_press_feed?tournament_id=eq.${T}&order=answered_at.desc&limit=80&select=*`); }catch(e){ P.feed=[]; }
+    try{ P.thoughts=await sbSel(`market_press_thoughts_feed?tournament_id=eq.${T}&order=round_number.desc,created_at.asc&limit=60&select=*`); P.thReady=true; }catch(e){ P.thoughts=[]; P.thReady=false; } }   // 768: «Думки»; вьюхи нема → блок ховається
 }
 // ліпить лічильник на вкладку (викликається з renderTabs, бо вкладки перемальовуються; і після кожного оновлення)
 function paintPressDot(){
@@ -5642,6 +5652,23 @@ async function pressPrepare(){
     paintPressDot();
   }catch(e){ /* преса ніколи не ламає кабінет */ }
   P.loading=false;
+}
+// 768: «💬 Думки» — нитки репортерів між собою (заява + реакції) про закритий Вікенд; лише читання, без питань до учасника й без очок
+function thoughtCard(t){
+  const h=PR_THOUGHT[t.kind]||['💬','Думка'];
+  const ls=(Array.isArray(t.lines)?t.lines:[]).map((l,i)=>`<div class="th-line${i?' re':''}"><span class="th-rep">${esc(l.emoji||'🎤')} ${esc(l.title||'Репортер')}</span><span class="th-body">${esc(l.body)}</span></div>`).join('');
+  return `<div class="th"><div class="th-tag">${h[0]} ${esc(h[1])}</div>${ls}</div>`;
+}
+function thoughtsBlock(){
+  const P=PR(); if(!P.thReady) return '';
+  const intro='<div class="pnote">Репортери між собою — просто так, без питань до тебе й без очок. Зʼявляються після закриття Вікенду.</div>';
+  if(!(P.thoughts||[]).length) return `<div class="prc"><h2>💬 Думки</h2>${intro}<div class="pnote">Думок ще немає — репортери заговорять між собою після закриття першого Вікенду.</div></div>`;
+  const g=new Map(); P.thoughts.forEach(t=>{ if(!g.has(t.round_id)) g.set(t.round_id,{rid:t.round_id,n:t.round_number,items:[]}); g.get(t.round_id).items.push(t); });
+  const body=[...g.values()].sort((a,b)=>b.n-a.n).map((x,i)=>{
+    const key='th:'+x.rid, coll=(key in P.coll)?P.coll[key]:i>0, dt=prRoundDates(x.rid);      // за замовчуванням розгорнуто лише найновіший вікенд
+    return `<div class="gw-group${coll?' collapsed':''}"><h3 class="gw-head" data-pr-gw="${key}" title="Згорнути / розгорнути"><span class="caret"></span><span>Вікенд ${esc(x.n)}${dt?' · '+esc(dt):''}</span><span class="gw-cnt">${x.items.length}</span></h3><div class="gw-body">${x.items.map(thoughtCard).join('')}</div></div>`;
+  }).join('');
+  return `<div class="prc"><h2>💬 Думки</h2>${intro}${body}</div>`;
 }
 // картка питання: відкрите — форма (поле + «Відповісти» / «Не хочу відповідати»); інше — лише читання, змінити відповідь не можна
 function pressCard(q){
@@ -5682,7 +5709,7 @@ function renderPressCol(){
   }).join('') : '<div class="pnote">Відповідей ще немає.</div>';
   const none=open.length?'':`<div class="pnote">${P.mine.length?'Усі твої питання розібрано. ':'Питань для тебе поки немає. '}Нові зʼявляються після угод на ринку (купівля, аукціон, продаж, обмін), після закритого Вікенду (хто з твого складу був найкращим, чи влучив капітан, чи резерв переграв стартера) і дуелей Rivals; коли склади Вікенду відкриті (усі підтвердили або минув дедлайн) — ще про твій склад і склади суперників: капітана, буст, зірку чи найдорожчого гравця.</div>`;
   const qs=open.length?`<div class="prc"><h2>Твої питання · ${open.length}</h2><div class="pnote">Пиши що хочеш — вільним текстом. Натиснеш «Відповісти» — відповідь одразу зʼявиться у стрічці нижче, її бачитимуть усі. Відповідь остаточна: змінити її потім не можна. «Не хочу відповідати» — теж остаточно.</div>${open.map(q=>pressCard(q)).join('')}</div>`:'';
-  host.innerHTML=`<div class="prc"><h2>🎤 Преса</h2><div class="pnote">Питання репортерів про твої угоди, результати Вікенду, склад і суперників (та дуелі Rivals) · відповіді бачать усі учасники · очок за пресу нема · відповісти можна до закриття Вікенду.</div>${none}</div>${qs}<div class="prc"><h2>Стрічка</h2>${feedHtml}</div>`;
+  host.innerHTML=`<div class="prc"><h2>🎤 Преса</h2><div class="pnote">Питання репортерів про твої угоди, результати Вікенду, склад і суперників (та дуелі Rivals) · відповіді бачать усі учасники · очок за пресу нема · відповісти можна до закриття Вікенду.</div>${none}</div>${qs}${thoughtsBlock()}<div class="prc"><h2>Стрічка</h2>${feedHtml}</div>`;
   if(S.prScroll){ S.prScroll=false; host.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
 // вікно при вході: усі відкриті питання одразу (їх не більше 2–3 на Вікенд); 25.11 (Богдан): при КОЖНОМУ заході/перезавантаженні, поки є питання без відповіді (раз за відкриття сторінки); ✕ закриває до наступного відкриття
