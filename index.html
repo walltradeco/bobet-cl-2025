@@ -1806,7 +1806,8 @@
   }
   #cabinet-overlay.open{display:flex; flex-direction:column;}
   /* Squad-кабінет (23.10, відгук Богдана): вікно ширше за 1440 — місця на екрані вистачає, а Squad має праву панель новин і широкі таблиці.
-     Клас `wide` вішається в open() лише для Squad (BoBet-кабінет лишається 1440). Друга стеля — `.wrap/.hbar/.tabrow` у squad-cabinet.html (теж 1800). */
+     Клас `wide` вішається в open() лише для Squad (BoBet-кабінет лишається 1440). Друга стеля — `.wrap/.hbar/.tabrow` у squad-cabinet.html (теж 1800).
+     03.12.2026: з перемикачем турнірів `wide` — для ВСІХ вкладок (однакова ширина, рішення Богдана), без перемикача — як і раніше. */
   #cabinet-overlay.wide:not(.min) #cabinet-shell{max-width:1840px;}
   #cabinet-shell{
     position:relative;
@@ -1857,9 +1858,32 @@
   }
   #cabinet-min:hover{border-color:var(--gold); color:var(--gold);}
   #cabinet-close:hover{border-color:var(--red); color:var(--red);}
-  #cabinet-frame{
+  #cabinet-frame, #cabinet-frame-euro{
     flex:1 1 auto; width:100%; border:0; display:block; background:var(--bg);
   }
+  /* 03.12.2026: перемикач турнірів. Неактивне вікно лише ховаємо (display:none) — iframe живий,
+     чернетка складу Squad не губиться. У згорнутому стані ховаються обидва вікна. */
+  #cabinet-frame.cab-off, #cabinet-frame-euro.cab-off,
+  #cabinet-overlay.min #cabinet-frame-euro{display:none;}
+  #cabinet-bar .cab-tabs{display:flex; gap:6px; min-width:0; flex:1 1 auto; flex-wrap:wrap;}
+  #cabinet-bar .cab-tabs[hidden]{display:none;}
+  #cabinet-bar .cab-tab{
+    background:var(--panel-2); border:1px solid var(--line); color:var(--text-dim);
+    font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:700;
+    padding:7px 14px; border-radius:6px; cursor:pointer; white-space:nowrap;
+  }
+  #cabinet-bar .cab-tab:hover{color:var(--text); border-color:var(--text-dim);}
+  #cabinet-bar .cab-tab[aria-selected="true"]{
+    color:var(--gold); border-color:var(--gold); background:var(--gold-soft); cursor:default;
+  }
+  #cabinet-bar .cab-tab:focus-visible{outline:2px solid var(--gold); outline-offset:2px;}
+  #cabinet-bar .cab-tab .arc{
+    font-size:10px; font-weight:400; letter-spacing:0.06em; text-transform:uppercase;
+    color:var(--text-dim); margin-left:4px;
+  }
+  /* Згорнуто: смужка 560px — лишаємо лише активну вкладку (клік по ній розгортає, як по заголовку) */
+  #cabinet-overlay.min .cab-tab[aria-selected="false"]{display:none;}
+  #cabinet-overlay.min .cab-tab[aria-selected="true"]{cursor:pointer;}
   body.cabinet-lock{overflow:hidden;}
 
   @media (max-width:720px){
@@ -1867,6 +1891,17 @@
     #cabinet-overlay.open #cabinet-shell{border-radius:0; border:0; max-width:none;}
     #cabinet-overlay.min{padding:10px;}
     #cabinet-btn{margin-left:0;}
+    /* Телефон (03.12): щоб обидві вкладки влізли в один рядок, «Згорнути/Закрити» — лише значки.
+       Текст кнопок лишається в DOM (font-size:0) — його читає екранний диктор; значок малює ::before за станом .min. */
+    #cabinet-bar{padding:8px 10px; gap:8px;}
+    #cabinet-bar .cab-tabs{gap:4px;}
+    #cabinet-bar .cab-tab{font-size:12px; padding:6px 8px;}
+    #cabinet-bar .cab-tab .arc{font-size:9px; margin-left:3px;}
+    #cabinet-bar .acts{gap:6px;}
+    #cabinet-min, #cabinet-close{font-size:0; padding:6px 11px;}
+    #cabinet-min::before{content:'▁'; font-size:14px;}
+    #cabinet-overlay.min #cabinet-min::before{content:'▢';}
+    #cabinet-close::before{content:'✕'; font-size:14px;}
   }
 
   /* ================= ВІКНО (Профіль / Спільноти / Крамниця) =================
@@ -2146,13 +2181,20 @@
 <div id="cabinet-overlay" role="dialog" aria-modal="true" aria-label="Кабінет учасника">
   <div id="cabinet-shell">
     <div id="cabinet-bar">
-      <div class="t">Bo<span>Bet</span> · Кабінет</div>
+      <!-- 03.12.2026: перемикач турнірів (вкладки між турнірами, БЛ-Кабінет-перемикач-турнірів). Показується лише при SQUAD_IS_MAIN;
+           інакше — старий заголовок `.t` (вмикає/вимикає JS блоку КАБІНЕТ). Кожна вкладка — своє iframe, src ставиться ліниво й не скидається. -->
+      <div class="t" hidden>Bo<span>Bet</span> · Кабінет</div>
+      <div class="cab-tabs" role="tablist" aria-label="Турнір кабінету">
+        <button type="button" class="cab-tab" role="tab" data-tab="squad" aria-selected="true" aria-controls="cabinet-frame">Squad Mode</button>
+        <button type="button" class="cab-tab" role="tab" data-tab="euro" aria-selected="false" aria-controls="cabinet-frame-euro">ЄвроСезон 2026 <span class="arc">архів</span></button>
+      </div>
       <div class="acts">
         <button id="cabinet-min" type="button" title="Згорнути">▁ Згорнути</button>
         <button id="cabinet-close" type="button">Закрити ✕</button>
       </div>
     </div>
     <iframe id="cabinet-frame" title="Кабінет учасника" allow="clipboard-write"></iframe>
+    <iframe id="cabinet-frame-euro" class="cab-off" title="Кабінет ЄвроСезону 2026 (архів)" allow="clipboard-write"></iframe>
   </div>
 </div>
 
@@ -5974,6 +6016,17 @@ async function refreshAll(){
   const closeBtn= document.getElementById('cabinet-close');
   const minBtn  = document.getElementById('cabinet-min');
   const bar     = document.getElementById('cabinet-bar');
+  // 03.12.2026: перемикач турнірів (лише при SQUAD_IS_MAIN). Кожна вкладка — своє iframe:
+  // squad → #cabinet-frame (те саме вікно, що й раніше), euro → #cabinet-frame-euro (старий BoBet-кабінет, архів ЄвроСезону).
+  // ⚠️ src ставимо ЛИШЕ вікну без src і НІКОЛИ не скидаємо вже завантажене — інакше губиться чернетка складу Squad (пастка 14–16.11).
+  // Після оновлення сторінки — завжди Squad (вибір НЕ запам'ятовуємо; рішення Богдана 03.12); у межах сторінки «Закрити → відкрити» — та сама вкладка.
+  const TABS_ON  = SQUAD_IS_MAIN === true;
+  const tabsBox  = bar.querySelector('.cab-tabs');
+  const titleOld = bar.querySelector('.t');
+  const FRAMES   = { squad: frame, euro: document.getElementById('cabinet-frame-euro') };
+  let activeTab  = 'squad';
+  if (TABS_ON){ tabsBox.hidden = false; titleOld.hidden = true; }
+  else        { tabsBox.hidden = true;  titleOld.hidden = false; }
 
   // Чи є жива сесія Supabase — щоб підписати кнопку
   function signedIn(){
@@ -5997,6 +6050,10 @@ async function refreshAll(){
     if (squadCabinetOn()){
       return 'squad-cabinet.html';
     }
+    return bobetCabinetSrc(stage);
+  }
+  // Старий BoBet-кабінет (з 03.12 — ще й вкладка «ЄвроСезон 2026 · архів» перемикача)
+  async function bobetCabinetSrc(stage){
     let appSrc = 'app.html';
     // На test.html пробуємо тестовий кабінет; якщо його не залито —
     // тихо відкриваємо бойовий, щоб кнопка ніколи не була «мертвою».
@@ -6009,13 +6066,30 @@ async function refreshAll(){
     return appSrc;
   }
 
+  // Показати вкладку t: її вікно видно, інше сховане (живе далі).
+  // Ширина — однакова для всіх вкладок (1840, рішення Богдана 03.12): вікно не «стрибає» при перемиканні,
+  // вміст старого кабінету (своя стеля 1440) стає по центру.
+  // src — ліниво: лише якщо у вікна його ще нема (вже завантажене НЕ перезавантажуємо).
+  async function showTab(t){
+    activeTab = t;
+    tabsBox.querySelectorAll('.cab-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+    for (const k in FRAMES) FRAMES[k].classList.toggle('cab-off', k !== t);
+    overlay.classList.add('wide');
+    const f = FRAMES[t];
+    if (f.getAttribute('src')) return;
+    const stage = /(^|\/)test\.html$/.test(location.pathname);
+    const want = t === 'squad' ? await desiredCabinetSrc() : await bobetCabinetSrc(stage);
+    if (!f.getAttribute('src')) f.setAttribute('src', want);   // повторна перевірка: два швидкі кліки не вантажать двічі
+  }
+
   async function open(){
     // Модалку показуємо одразу (і розгортаємо, якщо була згорнута)
     overlay.classList.remove('min');
     overlay.classList.add('open');
-    overlay.classList.toggle('wide', squadCabinetOn());   // Squad — ширше вікно (синхронно, щоб не «стрибало»)
     document.body.classList.add('cabinet-lock');
     minBtn.textContent = '▁ Згорнути';
+    if (TABS_ON){ await showTab(activeTab); return; }
+    overlay.classList.toggle('wide', squadCabinetOn());   // Squad — ширше вікно (синхронно, щоб не «стрибало»)
     // src може залежати від активного турніру (коли SQUAD_IS_MAIN = false) —
     // перевіряємо щоразу, бо між відкриттями турнір міг змінитись.
     const want = await desiredCabinetSrc();
@@ -6050,6 +6124,12 @@ async function refreshAll(){
     overlay.classList.contains('min') ? restore() : minimize();
   });
   closeBtn.addEventListener('click', e => { e.stopPropagation(); close(); });
+  // Вкладки турнірів. У згорнутому стані видно лише активну — клік по ній розгортає (через обробник bar нижче).
+  tabsBox.addEventListener('click', e => {
+    const b = e.target.closest('.cab-tab');
+    if (!b || overlay.classList.contains('min')) return;
+    if (b.dataset.tab !== activeTab) showTab(b.dataset.tab);
+  });
   // Клік по згорнутому заголовку (не по кнопках) — розгорнути назад
   bar.addEventListener('click', () => { if(overlay.classList.contains('min')) restore(); });
   // Клік по темному фону повного кабінету — згорнути (стан не втрачається)
