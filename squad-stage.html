@@ -82,7 +82,7 @@ h1,h2,h3{font-family:var(--mono);margin:0;text-wrap:balance;letter-spacing:.01em
 /* 20.10: «Manager of the tournament» і «Rivals» — ДВІ КОЛОНКИ поруч (як MVP/Rivals в ЄвроСезоні); на вузькому екрані — одна */
 .nomgrid{display:flex;flex-wrap:wrap;justify-content:center;gap:24px;align-items:flex-start;margin-top:26px}   /* 07.11 (Богдан): Rivals по центру й завширшки як картка етапу/General */
 .nomgrid>.lbcard{box-sizing:border-box;flex:0 0 auto;width:calc((100% - 24px)/2);min-width:min(300px,100%);max-width:100%}
-/* 🎯 General Challenges (547) */
+/* 🎯 Weekends Challenges (547) */
 .chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px}
 .chc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .chc .cht{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.chc .cht .chp{margin-left:auto;font-family:var(--mono);color:var(--gold);font-weight:700}
@@ -97,6 +97,16 @@ h1,h2,h3{font-family:var(--mono);margin:0;text-wrap:balance;letter-spacing:.01em
 /* 09.11 (Богдан): «Як це рахується» згортається (як у кабінеті); «Матчі вікендів» — на самій вкладці Club Legend */
 .lgdet{margin:14px 0 6px}.lgdet>summary{cursor:pointer;color:var(--gold);font-family:var(--mono);font-size:14px;font-weight:600;padding:6px 2px}.lgdet>summary:hover{filter:brightness(1.15)}.lgdet>.rsec{margin:8px 0 6px}
 .lgwk{margin:6px 0 10px}.lgwk .turnc{height:36px;font-size:13.5px}
+/* 05.12 (Богдан): вкладка Club Legend — таблиця ліворуч, «Матчі вікендів» праворуч (вужчі рядки). Від ширини БЛОКА, не екрана: окрема борда — 1180px (матчі в одну колонку),
+   у кабінеті (?embed) — уся ширина (матчі у дві колонки); не вміщається — матчі переходять під таблицю */
+.lgtop{display:flex;flex-wrap:wrap;gap:0 28px;align-items:flex-start}
+.lgtop-t{flex:0 1 560px;min-width:min(300px,100%)}
+.lgtop-m{flex:1 1 440px;min-width:0}
+.lgtop .lbboards.one{grid-template-columns:minmax(0,1fr)}
+.lgtop-m .mtgrid,.lgtop-m .mtgrid.one{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:16px}
+.lgtop-m .mtboard{max-width:none}.lgtop-m .mlist{padding:2px 6px}
+.lgtop-m .mrow{padding:9px 6px;gap:8px}.lgtop-m .mscore{min-width:62px;padding:3px 8px}
+.lgtop-m .lgwk{gap:5px}.lgtop-m .lgwk .turnc{padding:0 10px;font-size:12.5px}
 .mrow .t.dim span:not(.crest){opacity:.55}.mrow .t.dim .crest{opacity:.55}
 .mgintro{margin:4px 0 22px;padding:14px 18px;border:1px solid var(--line);border-left:3px solid var(--rose);border-radius:10px;background:var(--panel);font-size:13.5px;line-height:1.6;color:var(--muted)}
 .mgintro b{color:var(--ink)}
@@ -652,7 +662,7 @@ table.grid{min-width:0}
     <button class="stg-s1" data-stage="s1">Weekends 1-5</button>
     <button class="stg-s2" data-stage="s2">Weekends 6-10</button>
     <button class="stg-mg hide" data-stage="mg">General · Management</button>
-    <button class="stg-ch hide" data-stage="ch">General · Challenges</button>
+    <button class="stg-ch hide" data-stage="ch">Weekends · Challenges</button>
     <button class="stg-lg hide" data-stage="lg">General · Club Legend</button>
     <button class="stg-pts" data-stage="pts">Points by weekend</button>
     <button class="stg-rules" data-stage="rules">Rules</button>
@@ -926,7 +936,7 @@ function mgBadge(pid,rid){   // 💎 на картці учасника — ли
   const note=`<div class="r mgnote">Місце = за рахунком: z(Ріст складу (€))${cfg.pw>0?` + ${f(cfg.pw)}·z(Сума % гравців)`:''} + ${f(cfg.w)}·z(склад). z — наскільки учасник кращий чи гірший за середнього в цьому вікенді; очки матчів у рахунок не входять.</div>`;
   return `<span class="mgb" tabindex="0">💎<span class="mgb-tip"><div class="r"><b>Менеджер вікенду ${num}</b> · топ-3 за рахунком менеджменту</div>${rows}${note}</span></span>`;
 }
-// 🎯 Челенджі (547): іконка на картці учасника (по наведенню — який челендж і скільки очок), чіп у «Points by weekend», вкладка «General · Challenges»
+// 🎯 Челенджі (547): іконка на картці учасника (по наведенню — який челендж і скільки очок), чіп у «Points by weekend», вкладка «Weekends · Challenges» (05.12: челенджі йдуть у вікенд → Weekends і General)
 function chAwardsOf(pid,rid){ return (S.chAwards||[]).filter(a=>a.participant_id===pid && a.round_id===rid); }
 function chBadge(pid,rid){   // 🎯 без рамки; лише коли в цьому вікенді виконано челендж; підказка — як у 💎
   const a=chAwardsOf(pid,rid); if(!a.length) return '';
@@ -1021,6 +1031,30 @@ function rvChip(pid,rid){    // матриця «Points by weekend»: ⚔️+N �
   const x=(S.rvBoard||[]).find(r=>r.chooser_participant===pid && r.round_id===rid && r.scored && r.points>0); if(!x) return '';
   return `<span class="mgn" tabindex="0" data-tip="${esc('Rivals: '+(x.is_nobody?'Нікого':'проти '+x.opponent_name)+' · '+(RV_LBL[x.status]||x.status)+' +'+x.points)}">⚔️+${x.points}</span>`;
 }
+// 🐐 05.12 (Богдан): Club Legend по вікендах (лише режим «сума»): очки журналу market_legend_log за вікенд зі стелею слота — як market_legend_standings
+// (least(Σ, cap) на слот) → сума по вікендах = raw_points, тобто те, що вже в General. У Weekends і «місце у вікенді» НЕ йде (рішення 05.12).
+function lgByRound(){
+  if(S._lgBR && S._lgBR.src===S.lgLog) return S._lgBR.map;
+  const cap=(S.lgCfg&&S.lgCfg.cap_per_slot)||12, cum={}, map={};
+  (S.lgLog||[]).slice().sort((a,b)=>a.round_number-b.round_number).forEach(l=>{
+    const k=l.participant_id+'|'+l.slot, before=cum[k]||0, raw=+l.points||0, after=before+raw; cum[k]=after;
+    const got=Math.min(after,cap)-Math.min(before,cap); if(!got && !raw) return;
+    const m=(map[l.participant_id]=map[l.participant_id]||{}), x=(m[l.round_number]=m[l.round_number]||{pts:0,rows:[]});
+    x.pts+=got; x.rows.push({club:clubName(l.club_id), role:l.role_code, pts:got, raw});
+  });
+  S._lgBR={src:S.lgLog,map}; return map;
+}
+function lgRoundOf(pid,rn){ if(!S.lgReady || !lgSum()) return null; return (lgByRound()[pid]||{})[rn]||null; }
+function lgRoundPts(pid,rn){ const x=lgRoundOf(pid,rn); return x? x.pts : 0; }
+const lgRowTxt=r=>`${r.club} ${lgRoleOf(r.role).icon} ${r.pts>=0?'+':''}${r.pts}${r.pts!==r.raw?' (стеля вибору)':''}`;
+function lgChip(pid,rn){    // матриця «Points by weekend»: 🐐+N без рамки, деталі в підказці
+  const x=lgRoundOf(pid,rn); if(!x || !x.pts) return '';
+  return `<span class="mgn" tabindex="0" data-tip="${esc('Club Legend · Вікенд '+rn+': '+x.rows.map(lgRowTxt).join(' · ')+' — лише в General')}">🐐${x.pts>0?'+':''}${x.pts}</span>`;
+}
+function lgBadge(pid,rn){   // 🐐 у куті картки вікенду (як 🎯): очки Legend цього вікенду — лише в General, не в очки вікенду
+  const x=lgRoundOf(pid,rn); if(!x || !x.pts) return '';
+  return `<span class="mgb" tabindex="0">🐐<span class="mgb-tip"><div class="r"><b>Club Legend · Вікенд ${rn}</b> · разом <b class="chp">${x.pts>0?'+':''}${x.pts}</b></div>${x.rows.map(r=>`<div class="r">${esc(lgRowTxt(r))}</div>`).join('')}<div class="r"><span class="mgsc">Йде лише в General — в очки вікенду не входить</span></div></span></span>`;
+}
 // номінація «⚔️ Rivals — найбільше перемог за турнір» (як в ЄвроСезоні: лише титул і таблиця; золото лише 1-му місцю, усім, хто ділить найкраще число)
 function rvNomCard(title){
   const done=(S.rvBoard||[]).filter(x=>x.scored); const lastRound=Math.max(0,...done.map(x=>x.round_number));
@@ -1052,8 +1086,8 @@ function renderCh(){
     return `<div class="chc"><div class="cht">${esc(d.title)}<span class="chp">+${d.points}</span></div><div class="chd">${esc(d.description)}</div>
       <div class="chw">${who.length? who.map(a=>`<span>${esc(a.display_name)}<small>Вікенд ${a.round_number}</small></span>`).join('') : '<span class="chnone" style="background:none;border:none;padding:0">ще ніхто не виконав</span>'}</div></div>`;
   }).join('');
-  host.innerHTML=`<div class="head2"><h2>🎯 General Challenges</h2><span class="sub">окремий шлях очок за склад · раз за турнір кожен</span></div>
-    <div class="mgintro"><b>Челенджі</b> — додаткові очки за композицію складу, який ти виставив на вікенд. Кожен челендж можна виконати <b>раз за турнір</b>, кілька — за один вікенд. Очки нараховуються <b>одразу, коли склади відкрито</b> (усі підтвердили або минув дедлайн). Рахуються з Вікенду ${first}; разом до <b>${total}</b> очок. «Основа» і «лавка» тут — слоти складу (5 + запасні), а не контрактні ролі.</div>
+  host.innerHTML=`<div class="head2"><h2>🎯 Weekends Challenges</h2><span class="sub">очки за склад · йдуть у вікенд, де виконано → Weekends і General · раз за турнір кожен</span></div>
+    <div class="mgintro"><b>Челенджі</b> — додаткові очки за композицію складу, який ти виставив на вікенд. Кожен челендж можна виконати <b>раз за турнір</b>, кілька — за один вікенд. Очки нараховуються <b>одразу, коли склади відкрито</b> (усі підтвердили або минув дедлайн). Рахуються з Вікенду ${first}; разом до <b>${total}</b> очок. Очки челенджу додаються до <b>вікенду, в якому його виконано</b>: рахуються в <b>Weekends</b> (і в призових Weekends), а звідти — і в <b>General</b>. «Основа» і «лавка» тут — слоти складу (5 + запасні), а не контрактні ролі.</div>
     <div class="chgrid">${cards}</div>
     <div class="hint">Усі правила челенджів — у вкладці <a style="color:var(--gold);cursor:pointer;text-decoration:underline" onclick="goStage('rules');return false">Rules</a>.</div>
     <div class="hint">Позиційні челенджі взаємовиключні: «формації основи» (4 DEF/GK + FWD · ≥3 FWD · 2-2-1) — за вікенд лише одна, «склад» (≥5 MID · 3+3+2) — теж лише один; «Схема 2-2-1» сумісна з «≥5 MID» і «3+3+2», але не з «Муром» і «Атакою».</div>`;
@@ -1073,18 +1107,19 @@ function lgExamplesHtml(){
 function lgStandings(){
   const stand=(S.lgStand||[]).slice(), fin=stand.some(x=>x.final_place!=null);
   const place=x=>x.final_place!=null?x.final_place:x.live_place, gpts=x=>lgSum()?(x.raw_points||0):(x.final_place!=null?x.final_points:x.live_points);
-  stand.sort((a,b)=>(place(a)-place(b))||String(a.display_name).localeCompare(String(b.display_name),'uk'));
+  // 05.12 (Богдан): у режимі «сума» місць нема — порядок лише за очками (рівні — за абеткою), без номерів і медалей
+  stand.sort((a,b)=>(lgSum()?((b.raw_points||0)-(a.raw_points||0)):(place(a)-place(b)))||String(a.display_name).localeCompare(String(b.display_name),'uk'));
   return {stand,fin,place,gpts,best:stand.length?Math.max(...stand.map(x=>x.raw_points||0)):0};
 }
 function lgRows(L,tot,compact){
   // дельта (лише в Leaderboard): очки без останнього вікенду з журналу → місця тоді проти місць зараз; ≥2 вікенди в журналі, турнір іде
-  let dl=null; if(compact && !L.fin && !lbFinished()){ const rds=[...new Set((S.lgLog||[]).map(l=>l.round_number))].sort((a,b)=>a-b);
+  let dl=null; if(compact && !lgSum() && !L.fin && !lbFinished()){ const rds=[...new Set((S.lgLog||[]).map(l=>l.round_number))].sort((a,b)=>a-b);
     if(rds.length>=2){ const now={}, back={}; L.stand.forEach(x=>{ now[x.participant_id]=x.raw_points||0; back[x.participant_id]=0; });
       (S.lgLog||[]).filter(l=>l.round_number===rds[rds.length-1]).forEach(l=>{ if(back[l.participant_id]!=null) back[l.participant_id]+=l.points||0; });
       const prv={}; Object.keys(now).forEach(k=>{ prv[k]=now[k]-back[k]; }); const la=compRank(prv), lb=compRank(now); dl={}; Object.keys(now).forEach(k=>{ dl[k]=la[k]-lb[k]; }); } }
-  return L.stand.map(x=>{ const gold=L.best>0 && (x.raw_points||0)===L.best;
+  const nr=lgSum(); return L.stand.map(x=>{ const gold=!nr && L.best>0 && (x.raw_points||0)===L.best;
     return `<div class="lbr bk mg ${gold?'p1':''}">
-      <div class="rnk">${gold?`<span class="crown">${medal[0]}</span>`:L.place(x)}</div>
+      ${nr?'':`<div class="rnk">${gold?`<span class="crown">${medal[0]}</span>`:L.place(x)}</div>`}
       <div class="nm">${esc(x.display_name)}${pfIc(x.participant_id)}${compact?'':`<span class="bsub">${x.raw_points||0} з ${tot} очок Legend · ${lgSum()?'усі вже в General':`${L.fin?'':'≈ '}+${L.gpts(x)||0} у General`}</span>`}</div>${dl?lbDeltaHtml(dl[x.participant_id]):''}
       <div class="pts">${x.raw_points||0}${compact?'':'<small>очок</small>'}</div></div>`; }).join('');
 }
@@ -1121,22 +1156,24 @@ function renderLg(){
     }).join('');
     return `<div class="chc"><div class="cht">${esc(nm)}<span class="chp">${st?(st.raw_points||0):'—'}/${tot}</span></div>${body}</div>`; }).join('');
   const roleList=(S.lgRoles||[]).map(r=>`${esc(r.icon)} ${esc(r.title)}`).join(' · ');
-  host.innerHTML=`<div class="head2"><h2>🐐 General Club Legend</h2><span class="sub">паралельна гра · очки ролей з реальних матчів клубів</span></div>
-    <div class="mgintro" style="border-left-color:var(--up)"><b>Club Legend</b> — паралельна гра поруч з очками за матчі. Кожен учасник обрав <b>${n} вибори «клуб + роль»</b>${roleList?` (${roleList})`:''}; очки ролі рахуються з реальних результатів обраного клубу${first?` у вікендах від <b>Вікенду ${first}</b>`:''} — <b>одразу після матчу</b>. Кожен вибір — не більше <b>${cap}</b> очок за турнір.
-      <ul>${lgSum()?`<li>Очки Legend — це <b>сума очок ${n} виборів</b> (кожен — до ${cap}); вони додаються до General <b>одразу після матчу</b>, без шкали місць. Рівні очки лише ділять місце в таблиці.</li>`:`<li>Коли закрито всі вікенди, місце в Legend → очки в General${fp.length?`: ${fp.map((v,i)=>`${i+1}-ше <b>${v}</b>`).join(' · ')} (шкала тестова)`:''}. Рівні очки ділять місце, а очки за ці місця усереднюються.</li>
+  host.innerHTML=`<div class="head2"><h2>🐐 General Club Legend</h2><span class="sub">паралельна гра · ${lgSum()?'усі очки йдуть у General':'очки ролей з реальних матчів клубів'}</span></div>
+    <div class="mgintro" style="border-left-color:var(--up)">${lgSum()?'<b>Club Legend — це частина General:</b> паралельна гра поруч з очками за матчі, і кожне її очко одразу додається до General (у Weekends не йде).':'<b>Club Legend</b> — паралельна гра поруч з очками за матчі.'} Кожен учасник обрав <b>${n} вибори «клуб + роль»</b>${roleList?` (${roleList})`:''}; очки ролі рахуються з реальних результатів обраного клубу${first?` у вікендах від <b>Вікенду ${first}</b>`:''} — <b>одразу після матчу</b>. Кожен вибір — не більше <b>${cap}</b> очок за турнір.
+      <ul>${lgSum()?`<li>Очки Legend — це <b>сума очок ${n} виборів</b> (кожен — до ${cap}); вони додаються до <b>General</b> <b>одразу після матчу</b>. Місць у Legend нема: скільки заробив — стільки й пішло в General.</li>`:`<li>Коли закрито всі вікенди, місце в Legend → очки в General${fp.length?`: ${fp.map((v,i)=>`${i+1}-ше <b>${v}</b>`).join(' · ')} (шкала тестова)`:''}. Рівні очки ділять місце, а очки за ці місця усереднюються.</li>
       <li>До підсумку очки Legend у General ще не входять; «≈» показує, скільки вийшло б за поточним місцем.</li>`}
       <li>${lgMaxRep()<1?'Після підтвердження складу вибір фіксується до кінця турніру — замін нема.':`Після підтвердження складу можна зробити <b>${lgMaxRep()===1?'одну заміну одного вибору':'до '+lgMaxRep()+' замін вибору'}</b> за турнір${lgMaxRep()>1?' (той самий слот можна міняти повторно)':''} — попередній вибір лишається в списку («↪ раніше») разом з тим, що встиг заробити.`}</li></ul>
       <p class="mglink">Усі правила, ролі й приклади — нижче та у вкладці <a onclick="goStage('rules');return false">Rules</a>.</p></div>
-    ${sec('🏆 Загальна таблиця · Club Legend')}
-    <div class="lbboards one">${table}</div>
+    <div class="lgtop">   <!-- 05.12 (Богдан): таблиця Legend ліворуч, матчі вікендів (вужчі рядки) праворуч; вузький екран — одне під одним -->
+    <div class="lgtop-t">${sec(lgSum()?'Таблиця · Club Legend · усі очки вже в General':'🏆 Загальна таблиця · Club Legend')}
+    <div class="lbboards one">${table}</div></div>
+    ${lgWkList().length?`<div class="lgtop-m">${sec('📅 Матчі вікендів · клуби Club Legend')}
+    <div class="turnrow lgwk" id="lgWkRow">${lgWkList().map(r=>`<div class="turnc" aria-selected="${r.number===lgWkSel()}" data-lgwk="${r.number}">Вікенд ${r.number}${r.results_entered_at?' ✔':(new Date(r.deadline_at)<=new Date()?' ⏳':'')}</div>`).join('')}</div>
+    <div id="lgMt" class="mtgrid one"></div>
+    <div class="hint">Показано матчі клубів Club Legend (${(S.lgCat||[]).length?lgClubSet().size+' клубів':'клуби пулу'}); другу команду в матчі приглушено. Очки Legend рахуються з вікендів від Вікенду ${first}. Клік по матчу — оцінки гравців пулу.</div></div>`:''}
+    </div>
     <details class="lgdet" id="lgDet" ${S.lgRulesOpen?'open':''}><summary>📖 Як це рахується — правила й приклади</summary><div class="rsec">${lgExamplesHtml()}</div></details>
     ${sec('👥 Хто що обрав · очки по вікендах')}
     ${cards?`<div class="chgrid">${cards}</div>`:'<div class="hint">Вибори учасників з’являться, коли відкриють склади Вікенду '+first+'.</div>'}
-    ${lgWkList().length?`${sec('📅 Матчі вікендів · клуби Club Legend')}
-    <div class="turnrow lgwk" id="lgWkRow">${lgWkList().map(r=>`<div class="turnc" aria-selected="${r.number===lgWkSel()}" data-lgwk="${r.number}">Вікенд ${r.number}${r.results_entered_at?' ✔':(new Date(r.deadline_at)<=new Date()?' ⏳':'')}</div>`).join('')}</div>
-    <div id="lgMt" class="mtgrid one"></div>
-    <div class="hint">Показано матчі клубів Club Legend (${(S.lgCat||[]).length?lgClubSet().size+' клубів':'клуби пулу'}); другу команду в матчі приглушено. Очки Legend рахуються з вікендів від Вікенду ${first}. Клік по матчу — оцінки гравців пулу.</div>`:''}
-    <div class="hint">Усі правила Club Legend — у вкладці <a style="color:var(--gold);cursor:pointer;text-decoration:underline" onclick="goStage('rules');return false">Rules</a> · рівні очки → ділять місце.</div>`;
+    <div class="hint">Усі правила Club Legend — у вкладці <a style="color:var(--gold);cursor:pointer;text-decoration:underline" onclick="goStage('rules');return false">Rules</a>${lgSum()?'':' · рівні очки → ділять місце'}.</div>`;
   { const d=$('lgDet'); if(d) d.addEventListener('toggle',()=>{ S.lgRulesOpen=d.open; }); }
   host.querySelectorAll('[data-lgwk]').forEach(b=>b.onclick=()=>{ S.lgWk=+b.dataset.lgwk; lgDrawMatches(); });
   lgDrawMatches();
@@ -1704,10 +1741,10 @@ function renderLB(partial){
       ${one? '' : lbCard('blueh','Weekends '+(stage1Max()+1)+'-'+stage2End(), s2, false, lbDeltas(s2, lbBack('s2')))}
       ${lbCard('goldh','General', tot, true, lbDeltas(tot, lbBack(null)))}
     </div>
-    ${partial? '<div class="hint lb-partial">Довантажую номінації та решту вкладок…</div>' : `${(mgShown() && S.mgs) || S.rvReady || (S.lgReady && !lgSum()) ? `<div class="nomgrid">${mgShown() && S.mgs ? mgTotalCard('<span style="color:var(--gold);font-weight:700">💼 Manager</span> of the tournament', true) : ''}${S.rvReady ? rvNomCard('⚔️ Rivals — найбільше перемог за турнір') : ''}${S.lgReady && !lgSum() ? lgNomCard('🐐 Club Legend') : ''}</div>` : ''}
+    ${partial? '<div class="hint lb-partial">Довантажую номінації та решту вкладок…</div>' : `${(mgShown() && S.mgs) || S.rvReady || S.lgReady ? `<div class="nomgrid">${mgShown() && S.mgs ? mgTotalCard('<span style="color:var(--gold);font-weight:700">💼 Manager</span> of the tournament', true) : ''}${S.rvReady ? rvNomCard('⚔️ Rivals — найбільше перемог за турнір') : ''}${S.lgReady ? lgNomCard(lgSum()?'🐐 Club Legend · очки в General':'🐐 Club Legend') : ''}</div>` : ''}
     <div class="hint">${mgShown()
-      ? `General = очки матчів + 💎 бонуси «Менеджер вікенду» + 💼 наскрізна «Менеджер турніру» (${fin} очк., нараховується, коли закрито всі ${S.mgCfg?S.mgCfg.total:''} вікендів)${S.chReady?' + 🎯 челенджі (одразу при відкритті складів)':''}${S.rvReady?' + ⚔️ Rivals (+2/+1/0 за дуель вікенду)':''}${S.lgReady?' + 🐐 Club Legend ('+lgGenTxt()+')':''} · деталі — вкладки «General · Management»${S.chReady?' і «General · Challenges»':''}`
-      : S.mgReady ? `General = очки матчів${S.chReady?' + 🎯 челенджі (одразу при відкритті складів)':''}${S.rvReady?' + ⚔️ Rivals (+2/+1/0 за дуель вікенду)':''}${S.lgReady?' + 🐐 Club Legend ('+lgGenTxt()+')':''}`
+      ? `General = очки матчів + 💎 бонуси «Менеджер вікенду» + 💼 наскрізна «Менеджер турніру» (${fin} очк., нараховується, коли закрито всі ${S.mgCfg?S.mgCfg.total:''} вікендів)${S.chReady?' + 🎯 челенджі (одразу при відкритті складів)':''}${S.rvReady?' + ⚔️ Rivals (+2/+1/0 за дуель вікенду)':''}${S.lgReady?' + 🐐 Club Legend ('+lgGenTxt()+')':''} · деталі — вкладки «General · Management»${S.chReady?' і «Weekends · Challenges»':''}`
+      : S.mgReady ? ((S.lgReady && lgSum()) ? `Weekends = очки матчів${S.chReady?' + 🎯 челенджі (одразу при відкритті складів)':''}${S.rvReady?' + ⚔️ Rivals (+2/+1/0 за дуель вікенду)':''} · General = Weekends + 🐐 Club Legend (${lgGenTxt()}; лише в General)` : `General = очки матчів${S.chReady?' + 🎯 челенджі (одразу при відкритті складів)':''}${S.rvReady?' + ⚔️ Rivals (+2/+1/0 за дуель вікенду)':''}${S.lgReady?' + 🐐 Club Legend ('+lgGenTxt()+')':''}`)
       : 'Наскрізний залік · General = сума всіх вікендів'} · рівні очки → ділять місце</div>`}`;
 }
 // 🏦 Банк (510) — окрема борда: два етапи (кожен з нуля). Банк = Squad Price + трансферний + зарплатний (повні баланси);
@@ -1802,7 +1839,8 @@ function renderRules(){
       <li>Турнір — <b>${total} вікендів</b>. Рахуються лише матчі національних чемпіонатів (без кубків і єврокубків), щонайбільше один матч на клуб за вікенд. Якщо чемпіонат клубу у вікенді не грає, його гравці за цей вікенд очок не принесуть; зарплата й вікенд контракту все одно спишуться, а штрафу за роль «Основний» за такого гравця немає.</li>
       <li>Склад — до 8 гравців: <b>основа 5 + лавка 3</b>. Щоб підтвердити склад на вікенд, в основі має бути <b>рівно 5 гравців</b> (лавка може бути неповною чи порожньою), а капітан і віце — обрані (з Автопілотом вони не потрібні). Гравців менше 5 — склад не підтвердити, і очок за матчі того вікенду не буде. Не більше 3 гравців з одного клубу й 1 воротаря з одного клубу. В основі завжди щонайменше 1 DEF/GK; у складі з 8 гравців — щонайменше 2 DEF/GK.</li>
       <li>Перед дедлайном вікенду ти виставляєш склад: основу, порядок лавки, капітана, віце й буст. Підтвердження — кнопкою й остаточне. Склади й бусти всіх відкриваються, коли підтвердили всі учасники або минув дедлайн.</li>
-      <li><b>Загальний залік (General)</b> = очки матчів${mg2?' + 💎 Менеджер вікенду + 💼 Менеджер турніру':''}${S.chReady?' + 🎯 Челенджі':''}${S.rvReady?' + ⚔️ Rivals':''}${S.lgReady?' + 🐐 Club Legend':''}.</li></ul>`]);
+      ${(S.lgReady && lgSum())?`<li><b>Weekends</b> (очки вікендів) = очки матчів${mg2?' + 💎 Менеджер вікенду':''}${S.chReady?' + 🎯 Челенджі':''}${S.rvReady?' + ⚔️ Rivals':''}.</li>
+      <li><b>Загальний залік (General)</b> = Weekends${mg2?' + 💼 Менеджер турніру':''} + 🐐 Club Legend (його очки йдуть лише в General).</li></ul>`:`<li><b>Загальний залік (General)</b> = очки матчів${mg2?' + 💎 Менеджер вікенду + 💼 Менеджер турніру':''}${S.chReady?' + 🎯 Челенджі':''}${S.rvReady?' + ⚔️ Rivals':''}${S.lgReady?' + 🐐 Club Legend':''}.</li></ul>`}`]);
   // 2. Очки за матч
   secs.push(['points','⚽ Очки за матч',`<p>Очки гравцю дає його оцінка за матч (SofaScore):</p>
       <div class="rtbl"><table><tr><th>Оцінка</th><th class="n">Очки</th></tr>${band('9,5 – 10','4')}${band('8,0 – 9,4','3')}${band('7,0 – 7,9','2')}${band('6,5 – 6,9','1')}${band('нижче 6,5','0')}</table></div>
@@ -1867,6 +1905,7 @@ function renderRules(){
       <li>Додаткові очки за <b>композицію складу</b>, який ти виставив на вікенд — вони не залежать від оцінок гравців.</li>
       <li>${chFirst?`Рахуються з <b>Вікенду ${chFirst}</b>. `:''}Кожен челендж можна виконати <b>раз за турнір</b>; кілька челенджів — за один вікенд, якщо склад підходить під всі умови.</li>
       <li>Перевіряється підтверджений склад. Очки нараховуються <b>одразу, коли склади відкрито</b>.</li>
+      <li>Очки челенджу йдуть до <b>вікенду, в якому його виконано</b>: рахуються в <b>Weekends</b> (і в призових Weekends), а звідти — і в <b>General</b>.</li>
       <li>«Склад» — усі гравці (основа й лавка), «основа» — п’ятеро гравців основи.</li></ul>
       <div class="rtbl"><table><tr><th>Челендж</th><th>Умова</th><th class="n">Очки</th></tr>${defs.map(d=>`<tr><td>${esc(d.title)}</td><td style="white-space:normal">${esc(d.description)}</td><td class="n">+${d.points}</td></tr>`).join('')}
         <tr><td><b>Разом</b></td><td></td><td class="n"><b>${sum}</b></td></tr></table></div>
@@ -1887,7 +1926,7 @@ function renderRules(){
   const lgc=S.lgCfg||{}, lgFp=(lgc.final_points||[]), lgN=lgc.picks||3, lgMax=lgc.max_per_club||2, lgCap=lgc.cap_per_slot||12, lgFirst=lgc.first_round||null;
   if(S.lgReady){
     const f=lgFirst||1, sub=x=>`<p style="margin:12px 0 2px"><b>${x}</b></p>`;
-    secs.push(['lg','🐐 Club Legend',`<p>Паралельна гра поруч з очками за матчі: ти обираєш <b>${lgN} вибори «клуб + роль»</b>, а очки ролі рахуються з реальних результатів обраного клубу${lgFirst?` у вікендах від <b>Вікенду ${lgFirst}</b>`:''} — <b>одразу після матчу</b>.</p>
+    secs.push(['lg','🐐 Club Legend',`<p>Паралельна гра поруч з очками за матчі${lgSum()?', <b>яка повністю йде в General</b>':''}: ти обираєш <b>${lgN} вибори «клуб + роль»</b>, а очки ролі рахуються з реальних результатів обраного клубу${lgFirst?` у вікендах від <b>Вікенду ${lgFirst}</b>`:''} — <b>одразу після матчу</b>.</p>
       ${sub('Як це працює')}<ul>
       <li>Один клуб — не більше <b>${lgMax}</b> ролей із ${lgN}; однакову пару «клуб + роль» двічі брати не можна.</li>
       <li>Кожен вибір (разом із тим, що зароблено в ньому до заміни) дає щонайбільше <b>${lgCap}</b> очок за турнір; очки Legend — сума ${lgN} виборів (разом до <b>${lgN*lgCap}</b>).</li>
@@ -1897,8 +1936,9 @@ function renderRules(){
       <li>Вибір <b>обов’язковий</b> для підтвердження складу${lgFirst?` Вікенду ${lgFirst}`:''}. До підтвердження міняти можна скільки завгодно.</li>
       <li>${lgMaxRep()<1?'Далі вибір не змінюється — замін у цьому турнірі нема.':`Далі — <b>${lgMaxRep()===1?'одна заміна одного вибору':'до '+lgMaxRep()+' замін вибору'}</b> за турнір${lgMaxRep()>1?' (той самий слот можна міняти повторно)':''}: ${lgMaxRep()>1?'кожна діє':'вона діє'} на матчі, що ще не почались; зароблене старим вибором лишається, серія нового клубу рахується з нуля.`}</li></ul>
       ${lgSum()?`${sub('Нарахування')}<ul>
-      <li>Очки Legend = сума очок твоїх ${lgN} виборів (кожен — до <b>${lgCap}</b>); вони додаються до General <b>одразу після матчу</b>, без шкали місць.</li>
-      <li>Місце в таблиці Legend — за сумою очок; однакова сума — однакове місце (на очки це не впливає).</li></ul>`:`${sub('Підсумок')}<ul>
+      <li>Очки Legend = сума очок твоїх ${lgN} виборів (кожен — до <b>${lgCap}</b>); вони додаються до <b>General</b> <b>одразу після матчу</b>.</li>
+      <li>Місць у Legend нема: скільки заробив — стільки й пішло в General. Таблиця Legend лише показує, хто скільки набрав.</li>
+      <li>У <b>Weekends</b> (і в призові Weekends) очки Legend не йдуть — лише в <b>General</b>. У «Points by weekend» вони видні значком 🐐+N у вікенді, де зароблені.</li></ul>`:`${sub('Підсумок')}<ul>
       <li>Коли закрито всі вікенди, учасники ранжуються за очками Legend; <b>місце → очки в General</b>${lgFp.length?`: ${lgFp.map((v,i)=>`${i+1}-ше <b>${v}</b>`).join(' · ')} (шкала тестова)`:''}.</li>
       <li>Рівні очки ділять місце, а очки за ці місця усереднюються — див. «Рівність очок».</li></ul>`}
       ${lgExamplesHtml()}`]);
@@ -2507,9 +2547,9 @@ function renderTopCards(){
   host.innerHTML=order.map(p=>{
     const pid=p.participant_id, best=mx>0 && rp[pid]===mx;
     return `<div class="tc ${best?'p1':''}">
-      <div class="tc-top"><span>${mgBadge(pid,rid)}${chBadge(pid,rid)}${rvBadge(pid)}</span></div>
+      <div class="tc-top"><span>${mgBadge(pid,rid)}${chBadge(pid,rid)}${rvBadge(pid)}${lgBadge(pid,S.tour)}</span></div>
       <div class="tc-nm">${esc(p.display_name)}</div>
-      <div class="tc-pts tnum" data-tip="Очки за Вікенд ${S.tour}: матчі ${roundPtsParts(pid).m}${roundPtsParts(pid).g?' + 💎 '+roundPtsParts(pid).g:''}${roundPtsParts(pid).c?' + 🎯 '+roundPtsParts(pid).c:''}${roundPtsParts(pid).r?' + ⚔️ '+roundPtsParts(pid).r:''}. Сума очок усіх вікендів — у Leaderboard">${rp[pid]}</div></div>`;
+      <div class="tc-pts tnum" data-tip="Очки за Вікенд ${S.tour}: матчі ${roundPtsParts(pid).m}${roundPtsParts(pid).g?' + 💎 '+roundPtsParts(pid).g:''}${roundPtsParts(pid).c?' + 🎯 '+roundPtsParts(pid).c:''}${roundPtsParts(pid).r?' + ⚔️ '+roundPtsParts(pid).r:''}${lgRoundPts(pid,S.tour)?'. 🐐 Club Legend цього вікенду '+(lgRoundPts(pid,S.tour)>0?'+':'')+lgRoundPts(pid,S.tour)+' — лише в General, у це число не входить':''}. Сума очок усіх вікендів — у Leaderboard">${rp[pid]}</div></div>`;
   }).join('');
 }
 // підсумок вікенду під таблицею (як «Boosts» у ЄвроСезоні): капітани, віце, хто який буст на кого поставив. Лише коли склади відкрито
@@ -2587,7 +2627,8 @@ function renderPts(){
       const row=S.scores.find(s=>s.participant_id===p.participant_id && s.round_id===r.id);
       const v=row? (row.points||0) : null;
       if(v!=null) sum+=v+(row.mgmt_points||0)+(row.challenge_points||0)+(row.rival_points||0);   // 💎, 🎯 і ⚔️ додаються до суми, але в клітинці показуються окремими значками
-      return `<td class="pn tnum">${v!=null? v : '·'}${boostChip(p.participant_id,r.id)}${mgChip(p.participant_id,r.id)}${chChip(p.participant_id,r.id)}${rvChip(p.participant_id,r.id)}</td>`;
+      sum+=lgRoundPts(p.participant_id,r.number);   // 🐐 05.12: Club Legend вікенду (лише General) — «Разом» = General
+      return `<td class="pn tnum">${v!=null? v : '·'}${boostChip(p.participant_id,r.id)}${mgChip(p.participant_id,r.id)}${chChip(p.participant_id,r.id)}${rvChip(p.participant_id,r.id)}${lgChip(p.participant_id,r.number)}</td>`;
     }).join('');
     const fp=finPts(p.participant_id); sum+=fp;
     return `<tr><td class="name-c">${esc(p.display_name)}${pfIc(p.participant_id)}</td>${cells}${hasFin?`<td class="pn tnum">${fp>0?'+'+fp:'·'}</td>`:''}<td class="total tnum">${sum}</td></tr>`;
@@ -2611,7 +2652,7 @@ function renderPts(){
   }).join('');
   host.innerHTML=`<div class="head2"><h2>📊 Points by weekend</h2><span class="sub">очки кожного учасника за кожен вікенд</span></div>
     <div class="board"><div class="f1-scroll"><table class="f1 grid nocl">${head}<tbody>${body}</tbody></table></div></div>
-    <div class="hint">Очки за вікенд — лише 5 гравців: основа + запасні, що замінили незіграних основних (All-in — усі 8) · «·» — вікенд ще без результатів · значок біля очок — буст вікенду${mgShown()?' · 💎+N — бонус «Менеджер вікенду», додається до очок матчів · Разом = очки матчів + 💎 бонуси'+(hasFin?' + 💼 наскрізна':' (💼 наскрізна зʼявиться після закриття останнього вікенду)'):''} · рівні очки → ділять місце</div>
+    <div class="hint">Очки за вікенд — лише 5 гравців: основа + запасні, що замінили незіграних основних (All-in — усі 8) · «·» — вікенд ще без результатів · значок біля очок — буст вікенду${S.chReady?' · 🎯+N — челенджі вікенду (у Weekends і General)':''}${S.rvReady?' · ⚔️+N — Rivals вікенду (у Weekends і General)':''}${(S.lgReady && lgSum())?' · 🐐+N — Club Legend вікенду (лише в General) · Разом — те саме, що в General':''}${mgShown()?' · 💎+N — бонус «Менеджер вікенду», додається до очок матчів · Разом = очки матчів + 💎 бонуси'+(hasFin?' + 💼 наскрізна':' (💼 наскрізна зʼявиться після закриття останнього вікенду)'):''} · рівні очки → ділять місце</div>
     <div class="head2" style="margin-top:26px"><h2>💶 Squad Price by weekend</h2><span class="sub">вартість складу кожного вікенду: на старті → після вікенду</span></div>
     <div class="board"><div class="f1-scroll"><table class="f1 grid nocl"><thead><tr><th>Учасник</th>${rs.map(r=>`<th>Вікенд ${r.number}</th>`).join('')}<th>Зараз${tipBtn('Поточна вартість нинішнього складу')}</th></tr></thead><tbody>${spBody}</tbody></table></div></div>
     <div class="hint">Вартість складу вікенду — це 8 гравців його лайнапу: «на старті вікенду → після вікенду» (поки вікенд іде — друга цифра наживо) · під нею: «вікенд» — рух цін гравців цього вікенду, «склад» — зміна вартості через купівлі/продажі між вікендами (гроші переходять між Squad Price і бюджетом — це не збиток; усе разом дає Банк) · «—» — складу на вікенд не було або його ще приховано · «Зараз» — вартість нинішнього складу · суми округлено до 0,1M (різниця в арифметиці до 0,1M — округлення)</div>`;
@@ -2724,6 +2765,7 @@ function openSquad(pid){
       ${(mgShown() && mgRow(pid,rid) && mgRow(pid,rid).score!=null)? `<div class="m"><span>💎 Рахунок${tipBtn(mgScoreTxt(mgRow(pid,rid),mgZ(rid)))}</span><b class="tnum ${+mgRow(pid,rid).score>0.004?'up':+mgRow(pid,rid).score<-0.004?'down':'eq'}">${zS(+mgRow(pid,rid).score)}</b></div>` : ''}
       ${(()=>{ const x=S.rvReady && (S.rvBoard||[]).find(r=>r.chooser_participant===pid && r.round_id===rid); return x? `<div class="m"><span>⚔️ Rivals</span><b class="tnum">${x.is_nobody?'Нікого':esc(x.opponent_name||'—')}<small style="${x.is_nobody?'':'display:block;'}font-weight:500">${x.is_nobody?' · ':''}${x.scored?(x.status==='nobody'?'0':(RV_LBL[x.status]||x.status)+' +'+x.points):'очікує'}</small></b></div>` : ''; })()}
       <div class="m"><span>Очки вікенду ${S.tour}${tipBtn('Матчі '+roundPtsParts(pid).m+(roundPtsParts(pid).g?' + 💎 менеджмент '+roundPtsParts(pid).g:'')+(roundPtsParts(pid).c?' + 🎯 '+roundPtsParts(pid).c:'')+(roundPtsParts(pid).r?' + ⚔️ '+roundPtsParts(pid).r:''))}</span><b class="tnum">${roundPts(pid)}</b></div>
+      ${lgRoundPts(pid,S.tour)? `<div class="m"><span>🐐 Club Legend · вікенд${tipBtn('Очки Club Legend, зароблені в цьому вікенді: вони йдуть лише в General, в очки вікенду (Weekends) не входять')}</span><b class="tnum">${lgRoundPts(pid,S.tour)>0?'+':''}${lgRoundPts(pid,S.tour)}</b></div>` : ''}
       ${(()=>{ const bo=boostOf(pid,rid); if(!bo) return '';
         /* 23.10 (Богдан): буст — у тому ж рядку, що Очки й Рахунок; для All-in показуємо очки лавки, що зіграла (а не «лавка 0»), а внесок буста — у підказці */
         let fx=boostFx(bo), tip=BO[bo.boost].name+(fx?' · '+fx:'');
