@@ -1,0 +1,103 @@
+/* =====================================================================
+   Champions Night v1.1 — тема кабінету Ліги чемпіонів (04.12.2026)
+   Джерело: bobet/docs/design/champions-night-v1.1/ (tokens.css + README).
+   ЗАСТОСОВУЄТЬСЯ ЛИШЕ в межах [data-tournament-theme="champions-night"]
+   (кабінет tournament-test.html). НЕ чіпає :root, assets/common/tokens.css,
+   ЄвроСезон і Squad.
+
+   Два шари:
+   1) --cl-*  — сирі токени пакета (значення з tokens.css; одна правка:
+      --cl-text-muted #60739f → #7e8eb1, бо 3,64:1 на картці не проходить AA
+      для метаданих 12–13 px; нове значення 4,55:1 на surface, 5,21:1 на картці).
+   2) --t-*   — СМИСЛОВІ ролі (bg/card/surface/border/primary/accent/text/
+      success/award/danger). Сторінка пише CSS лише на ролях, тож інша тема
+      Турніру = інший файл із тими самими --t-* (бриф §12–14).
+   Золото (--t-award) — лише нагороди; активні елементи — синій (--t-accent).
+   Зелений (--t-success) — лише семантика успіху.
+   ===================================================================== */
+[data-tournament-theme="champions-night"]{
+  color-scheme:dark;
+
+  /* ── 1. сирі токени пакета ── */
+  --cl-bg:#060b20; --cl-bg-deep:#030614; --cl-card:#101a36; --cl-surface:#182644; --cl-surface-hover:#1d2e52;
+  --cl-overlay:rgba(5,10,30,.88);
+  --cl-border:#263b70; --cl-border-subtle:rgba(86,115,190,.24); --cl-border-strong:#4563aa;
+  --cl-primary:#2349b4; --cl-primary-hover:#2c56cd; --cl-accent:#648cff; --cl-accent-soft:#9db5ff;
+  --cl-ambient:#16388a; --cl-violet-glow:#5b2db7;
+  --cl-text:#e8eeff; --cl-text-secondary:#8d9ec4; --cl-text-muted:#7e8eb1; --cl-text-disabled:#4e5f86;
+  --cl-success:#38d6a0; --cl-success-surface:rgba(56,214,160,.10);
+  --cl-gold:#eac66d; --cl-danger:#f87171; --cl-danger-surface:rgba(248,113,113,.10); --cl-warning:#f5c84b;
+
+  /* ── 2. смислові ролі, на яких пише CSS сторінки ── */
+  --t-bg:var(--cl-bg);
+  --t-bg-deep:var(--cl-bg-deep);
+  --t-card:var(--cl-card);
+  --t-surface:var(--cl-surface);
+  --t-surface-hover:var(--cl-surface-hover);
+  --t-border:var(--cl-border);
+  --t-border-subtle:var(--cl-border-subtle);
+  --t-border-strong:var(--cl-border-strong);
+  --t-primary:var(--cl-primary);
+  --t-primary-hover:var(--cl-primary-hover);
+  --t-accent:var(--cl-accent);
+  --t-accent-soft:var(--cl-accent-soft);
+  --t-text:var(--cl-text);
+  --t-text-2:var(--cl-text-secondary);
+  --t-text-3:var(--cl-text-muted);
+  --t-disabled:var(--cl-text-disabled);
+  --t-success:var(--cl-success);
+  --t-success-bg:var(--cl-success-surface);
+  --t-award:var(--cl-gold);
+  --t-danger:var(--cl-danger);
+  --t-danger-bg:var(--cl-danger-surface);
+  --t-warning:var(--cl-warning);
+
+  --t-font-ui:Inter,Geist,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --t-font-mono:"Geist Mono","SFMono-Regular",Consolas,ui-monospace,monospace;
+
+  --t-radius-sm:.5rem; --t-radius-md:.75rem; --t-radius-lg:.875rem;
+  --t-shadow-active:0 0 0 1px rgba(100,140,255,.3),0 10px 28px rgba(24,62,161,.22);
+  --t-ring:0 0 0 3px rgba(100,140,255,.28);
+  --t-ease:160ms ease;
+
+  background:linear-gradient(180deg,var(--cl-bg) 0,#05091c 60%,var(--cl-bg-deep) 100%);
+  color:var(--t-text);
+  font-family:var(--t-font-ui);
+}
+
+/* ── Атмосфера: шари CSS, не картинка. Контент завжди переважає. ── */
+[data-tournament-theme="champions-night"] .t-atmosphere{
+  position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
+}
+[data-tournament-theme="champions-night"] .t-atmosphere::before{
+  content:'';position:absolute;inset:0;opacity:.22;
+  background-image:linear-gradient(rgba(112,143,226,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(112,143,226,.04) 1px,transparent 1px);
+  background-size:100% 102px,102px 100%;
+  -webkit-mask-image:linear-gradient(to bottom,#000,transparent 84%);mask-image:linear-gradient(to bottom,#000,transparent 84%);
+}
+[data-tournament-theme="champions-night"] .t-atmosphere i{position:absolute;border-radius:50%}
+[data-tournament-theme="champions-night"] .t-atmosphere i:nth-child(1){width:52vw;height:52vw;right:-16vw;top:-25vw;background:radial-gradient(circle,rgba(47,91,219,.23),transparent 68%)}
+[data-tournament-theme="champions-night"] .t-atmosphere i:nth-child(2){width:45vw;height:45vw;left:-22vw;top:18vh;background:radial-gradient(circle,rgba(87,47,175,.12),transparent 68%)}
+[data-tournament-theme="champions-night"] .t-atmosphere i:nth-child(3){width:36vw;height:36vw;left:33vw;bottom:-28vw;background:radial-gradient(circle,rgba(30,73,189,.11),transparent 68%)}
+
+/* ── Шапка-ідентичність: орбіти + абстрактна зірка (власна геометрія, не логотип UEFA) ── */
+[data-tournament-theme="champions-night"] .t-identity{
+  position:relative;overflow:hidden;
+  border-bottom:1px solid var(--t-border);
+  background:linear-gradient(105deg,rgba(10,21,58,.96),rgba(17,42,105,.83),rgba(31,65,143,.65));
+}
+[data-tournament-theme="champions-night"] .t-identity::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:repeating-radial-gradient(ellipse at 60% 32%,transparent 0 45px,rgba(112,150,255,.07) 46px 47px,transparent 48px 82px);
+}
+[data-tournament-theme="champions-night"] .t-starball{position:absolute;z-index:1;left:46%;top:6px;width:290px;opacity:.36;pointer-events:none}
+[data-tournament-theme="champions-night"] .t-starball svg{width:100%;height:auto;display:block}
+[data-tournament-theme="champions-night"] .t-starball circle,
+[data-tournament-theme="champions-night"] .t-starball path{stroke:#7198ff;stroke-width:1.3;fill:none}
+
+/* ── Видимий фокус клавіатури — завжди ── */
+[data-tournament-theme="champions-night"] :focus-visible{outline:2px solid var(--t-accent);outline-offset:2px;border-radius:4px}
+
+@media (prefers-reduced-motion:reduce){
+  [data-tournament-theme="champions-night"] *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
