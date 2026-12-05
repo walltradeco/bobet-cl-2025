@@ -11,7 +11,11 @@
  * ХТО «СВІЙ»: (1) адмін платформи (profiles.is_platform_admin) АБО (2) учасник тестового турніру squad_stage
  * (його склад = акаунти Бо, Тест, Тест 2). Жодних пошт у файлі нема (репо сайту публічний).
  *
- * ЩО НЕ БЛОКУЄ: гостя без входу (на сторінці нічого, чого нема на справжньому сайті); помилку мережі/бази (не знаємо →
+ * ГІСТЬ БЕЗ ВХОДУ (з 05.12.2026, рішення Богдана): бачить заслінку «Це тестовий сайт» з кнопкою на справжній сайт і дрібною кнопкою
+ * «Вхід для тестерів» — вона знімає заслінку на ЦІЄЇ вкладки (sessionStorage), далі звичайний вхід; після входу чужий акаунт
+ * блокується як і раніше. Вкладені фрейми (борда/кабінет у test.html) гостьову заслінку не показують — її малює батьківська сторінка.
+ *
+ * ЩО НЕ БЛОКУЄ: помилку мережі/бази (не знаємо →
  * не блокуємо, аби не замкнути Бо через збій); локальний стенд (localhost/127.0.0.1) і будь-яку сторінку, чия назва не
  * схожа на стейдж (test, *-test, *-stage). На PROD цей файл не їде: tools/promote.py знімає тег <script>, а назви
  * бойових сторінок (index, app, squad, profile…) під шаблон не підпадають.
@@ -84,12 +88,39 @@
     try { sessionStorage.setItem('stagegate:' + uid, JSON.stringify({ v: v, t: Date.now() })); } catch (e) { /* без кешу */ }
   }
 
+  var inFrame = window.top !== window;
   var madeInert = false;
-  function show() {
-    if (document.getElementById('stage-gate')) return;
-    var inFrame = window.top !== window;
+  var TESTER = 'stagegate:tester';
+  var testerMem = false;
+
+  function testerTab() {
+    if (testerMem) return true;
+    try { return sessionStorage.getItem(TESTER) === '1'; } catch (e) { return false; }
+  }
+  function setTester() {
+    testerMem = true;
+    try { sessionStorage.setItem(TESTER, '1'); } catch (e) { /* лишається в пам'яті сторінки */ }
+  }
+
+  function overlayMode() {
+    var d = document.getElementById('stage-gate');
+    return d ? d.getAttribute('data-mode') : null;
+  }
+  function hide() {
+    var d = document.getElementById('stage-gate');
+    if (d) d.parentNode.removeChild(d);
+    if (madeInert && document.body) { document.body.inert = false; madeInert = false; }
+    if (d) document.documentElement.style.overflow = '';
+  }
+
+  // mode: 'blocked' — чужий акаунт після входу; 'guest' — без входу
+  function mount(mode) {
+    if (overlayMode() === mode) return;
+    hide();
+    var guest = mode === 'guest';
     var d = document.createElement('div');
     d.id = 'stage-gate';
+    d.setAttribute('data-mode', mode);
     d.setAttribute('role', 'dialog');
     d.setAttribute('aria-modal', 'true');
     d.setAttribute('aria-labelledby', 'stage-gate-t');
@@ -99,24 +130,29 @@
     d.innerHTML =
       '<div style="max-width:460px;line-height:1.5">' +
       '<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#f2b84b;margin-bottom:10px">Тестова сторінка</div>' +
-      '<h1 id="stage-gate-t" style="font-size:24px;margin:0 0 12px;font-weight:700;color:#eef2f7">Ти потрапив на тестову версію</h1>' +
-      '<p style="font-size:16px;margin:0 0 20px;color:#c9d2de">Тут ми перевіряємо нове, воно може не працювати. Дані й дії тут ті самі, ' +
-      'що на справжньому сайті, тому легко наплутати. Твій справжній сайт — за кнопкою.</p>' +
+      '<h1 id="stage-gate-t" style="font-size:24px;margin:0 0 12px;font-weight:700;color:#eef2f7">' +
+      (guest ? 'Це тестовий сайт' : 'Ти потрапив на тестову версію') + '</h1>' +
+      '<p style="font-size:16px;margin:0 0 20px;color:#c9d2de">' +
+      (guest
+        ? 'Тут ми перевіряємо нове, воно може не працювати. Справжній сайт — за кнопкою.'
+        : 'Тут ми перевіряємо нове, воно може не працювати. Дані й дії тут ті самі, що на справжньому сайті, тому легко наплутати. Твій справжній сайт — за кнопкою.') +
+      '</p>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">' +
       '<a id="stage-gate-a" href="' + HOME + '"' + (inFrame ? ' target="_top"' : '') +
       ' style="display:inline-block;min-height:44px;line-height:44px;padding:0 22px;border-radius:10px;background:#f2b84b;' +
       'color:#111;font-weight:700;font-size:16px;text-decoration:none">Відкрити справжній сайт</a>' +
-      '</div>';
+      (guest
+        ? '<button id="stage-gate-tester" type="button" style="min-height:44px;padding:0 18px;border-radius:10px;' +
+          'background:transparent;color:#c9d2de;border:1px solid #55627a;font-size:15px;font-family:inherit;cursor:pointer">Вхід для тестерів</button>'
+        : '') +
+      '</div></div>';
     document.documentElement.appendChild(d);
     document.documentElement.style.overflow = 'hidden';
     if (document.body && !document.body.inert) { document.body.inert = true; madeInert = true; }
+    var tb = document.getElementById('stage-gate-tester');
+    if (tb) tb.onclick = function () { setTester(); hide(); };
     var a = document.getElementById('stage-gate-a');
     if (a && a.focus) a.focus();
-  }
-  function hide() {
-    var d = document.getElementById('stage-gate');
-    if (d) d.parentNode.removeChild(d);
-    if (madeInert && document.body) { document.body.inert = false; madeInert = false; }
-    if (d) document.documentElement.style.overflow = '';
   }
 
   var decided = null;  // uid, для якого рішення вже є
@@ -126,19 +162,25 @@
 
   function tick(force) {
     var s = readSession();
-    if (!s) { decided = null; hide(); return; }
+    if (!s) {
+      decided = null;
+      // гість: заслінка, якщо це не вкладка «для тестерів» і не вкладений фрейм (там її малює батько)
+      if (testerTab() || inFrame) hide(); else mount('guest');
+      return;
+    }
+    if (overlayMode() === 'guest') hide();   // з'явилась сесія (напр., вхід в іншій вкладці) — гостьова заслінка більше не потрібна
     if (!force && decided === s.uid) return;
     if (busy || Date.now() < nextTry) return;
     if (s.exp && Date.now() / 1000 > s.exp - 20) return;   // токен старий — чекаємо, поки сторінка сама його оновить
     var c = force ? null : cacheGet(s.uid);
-    if (c) { decided = s.uid; if (c === 'no') show(); else hide(); return; }
+    if (c) { decided = s.uid; if (c === 'no') mount('blocked'); else hide(); return; }
     busy = true;
     isOwn(s).then(function (ok) {
       busy = false; failures = 0;
       if (ok === null) return;
       decided = s.uid;
       cacheSet(s.uid, ok ? 'ok' : 'no');
-      if (ok) hide(); else show();
+      if (ok) hide(); else mount('blocked');
     }, function (e) {
       busy = false; failures++;
       nextTry = Date.now() + Math.min(60000, 2000 * Math.pow(2, failures));
