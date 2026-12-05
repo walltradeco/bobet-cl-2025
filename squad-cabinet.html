@@ -2182,6 +2182,35 @@ function rrMath(l){
   const inSum = l.role==='start' ? l.state==='played' : (!!l.counted || bonusOnly);
   return {raw, pts, bonusOnly, inSum};
 }
+// 05.12 (SQL 775, прохання Богдана): ХТО КОГО ЗАМІНИВ — ЛИШЕ підпис (той самий, що на борді). Сервер пар «хто кого» не веде (`_market_squad_resolve`: слотів стільки, скільки
+// основних зі станом dnp; запасні за порядком лавки, перший-зіграв береться, запасник з матчем попереду ставить чергу на паузу). Тут k-й зарахований запасник ↔ k-й незіграний
+// основний (у порядку показу). Чи ЗАРАХОВАНО — завжди каже сервер (`counted`) — тож таблиця тут і борда збігаються по кожному гравцеві. Змінив правило в SQL — онови й цей текст.
+function subPlan(rows,allin){
+  const out={repl:{},by:{},why:{}};
+  if(!rows || allin) return out;                                   // All-in: заміни нема — очки дають усі, хто зіграв
+  const starts=rows.filter(l=>l.role==='start'), bench=rows.filter(l=>l.role==='bench').slice().sort((a,b)=>(a.bench_order||0)-(b.bench_order||0));
+  const pk=l=>{ const p=S.players.find(x=>x.id===l.player_id)||{}; return ({G:0,D:1,M:2,F:3}[p.position]??9)+'|'+String(p.name||''); };   // однаковий порядок незіграних на борді й у кабінеті: позиція, далі ім'я
+  const dnp=starts.filter(l=>l.state==='dnp').sort((a,b)=>pk(a)<pk(b)?-1:pk(a)>pk(b)?1:0), nPend=starts.filter(l=>l.state==='pending').length;
+  bench.filter(l=>l.counted).forEach((b,i)=>{ const m=dnp[i]; if(m){ out.repl[b.player_id]=m.player_id; out.by[m.player_id]=b.player_id; } });
+  const fp=bench.findIndex(l=>l.state==='pending');
+  const elig=bench.filter((x,i)=>x.state==='played' && (fp<0 || i<fp));          // кандидати на заміну: зіграли й стоять до першого запасного з матчем попереду
+  bench.forEach((b,idx)=>{
+    if(b.state!=='played' || b.counted) return;
+    const k=elig.indexOf(b)+1;
+    out.why[b.player_id] = !dnp.length ? (nPend? 'не в сумі: усі основні ще грають — слота під заміну нема' : 'не в сумі: вся основа зіграла')
+      : (fp>=0 && idx>fp) ? 'не в сумі: чекає запасного №'+(bench[fp].bench_order||fp+1)+' (його матч ще попереду)'
+      : (k>dnp.length) ? 'не в сумі: слоти зайняті запасними вище в черзі'
+      : 'не в сумі: заміну ще не підтверджено';                                    // за SQL 775 так не буває; лишилось на випадок старої версії функції на сервері
+  });
+  return out;
+}
+function subNote(plan,l){
+  const nm=id=>lastName((S.players.find(x=>x.id===id)||{}).name||'');
+  if(plan.repl[l.player_id]) return {txt:'замінив '+nm(plan.repl[l.player_id]), in:true};
+  if(plan.by[l.player_id])   return {txt:'його замінив '+nm(plan.by[l.player_id]), in:true};
+  if(plan.why[l.player_id])  return {txt:plan.why[l.player_id], in:false};
+  return null;
+}
 const POSORD={G:0,D:1,M:2,F:3};
 async function viewRoundView(r, editRound){
   const started=new Date(r.deadline_at)<=new Date();
@@ -2236,6 +2265,7 @@ function viewRoundResult(r){
       return ((b.is_captain?2:b.is_vice?1:0)-(a.is_captain?2:a.is_vice?1:0)) || ((POSORD[pl(a.player_id).position]??9)-(POSORD[pl(b.player_id).position]??9)) || String(pl(a.player_id).name).localeCompare(String(pl(b.player_id).name));
     });
     let sum=0;
+    const plan=subPlan(sorted,!!(bo&&bo.boost==='squad_all_in'));
     const tr=sorted.map((l,i)=>{
       const p=pl(l.player_id), m=rrMath(l), pk=pbOf(l.player_id);
       if(m.inSum && m.pts!=null) sum+=m.pts;
@@ -2243,6 +2273,8 @@ function viewRoundResult(r){
       const mul = l.is_captain ? 'К'+(l.dbl?' ×2':'') : l.is_vice ? 'V'+(l.dbl?' ×2':'')
                 : isTgt ? '🤖 ×2' : m.bonusOnly ? '🤖 бонус' : pk ? '⚡ '+POSB[pk].name+(l.dbl?' ×2':'') : (l.dbl?'×2':'');
       const stIc = l.state==='played' ? '✓<span class="hm"> грав</span>' : l.state==='pending' ? '⏳<span class="hm"> чекає</span>' : '–<span class="hm"> не грав</span>';
+      const sn=subNote(plan,l);   // 05.12: «↔ замінив Hakimi» / «його замінив Malen» / чому запасний не в сумі
+      const snH=sn? `<small class="subn" style="display:block;line-height:1.3;color:${sn.in?'var(--gold)':'var(--text-dim)'}">${sn.in?'↔ ':''}${esc(sn.txt)}</small>` : '';
       const lg=plog[l.player_id], mv=lg? lg.mult-1 : null;
       const mvE = (lg && lg.value_after!=null && mv!=null) ? lg.value_after-Math.round(lg.value_after/lg.mult) : null;
       const mvH = (mv==null||Math.abs(mv)<0.0005) ? '<span class="dim">—</span>' : `<span class="vdelta ${mv>0?'up':'down'}">${fmtDelta({pct:mv,dir:mv>0?'up':'down'})}</span>${mvE!=null?`<small class="vd-eur ${mv>0?'up':'down'}">${eurSgn2(mvE)}</small>`:''}`;
@@ -2252,7 +2284,7 @@ function viewRoundResult(r){
       return `<tr class="${l.role==='bench'?'bn':''}${(l.state==='played' && !m.inSum)?' nosum':''}${firstBench?' sep':''}" data-p="${l.player_id}">
         <td class="hm">${role}</td>
         <td class="pn"><span class="bno">${l.role==='bench'?'Л'+(l.bench_order||'')+' · ':''}</span><b>${esc(p.name||'—')}</b> <span class="pos ${p.position}">${posCat(p.position)}</span><span class="cl">${esc(clubWithLeague(p.club_id))}</span></td>
-        <td>${stIc}</td><td class="r tnum hm">${l.avg_rating!=null?Number(l.avg_rating).toFixed(1):'—'}</td>
+        <td>${stIc}${snH}</td><td class="r tnum hm">${l.avg_rating!=null?Number(l.avg_rating).toFixed(1):'—'}</td>
         <td class="r tnum">${m.raw!=null?m.raw:'—'}</td><td class="c mul">${mul||''}</td>
         <td class="r tnum"><b>${(m.inSum && m.pts!=null)?m.pts:'—'}</b>${aiB?' <span class="aib" title="🔥 All-in: очки лавки зараховано в суму">🔥</span>':''}</td><td class="r">${mvH}</td></tr>`;
     }).join('');
@@ -2284,7 +2316,7 @@ function viewRoundResult(r){
       </div>
       <div class="rr-wrap"><table class="rrt${(bo&&bo.boost==='squad_all_in')?' allin':''}"><thead><tr><th class="hm">Роль</th><th>Гравець</th><th>Стан</th><th class="r hm">Оцінка</th><th class="r">Очки</th><th class="c">Множник</th><th class="r">В сумі очок</th><th class="r">Ціна</th></tr></thead>
         <tbody>${tr}<tr class="tot"><td colspan="6">Разом (за гравцями)</td><td class="r tnum">${sum}</td><td class="r" title="Сума % гравців і Ріст складу (€) за вікенд">${grow?`<span class="vdelta ${grow.eur>=0?'up':'down'}">${ppSgn(grow.pct)}</span><small class="vd-eur ${grow.eur>=0?'up':'down'}">${eurSgn(grow.eur)}</small>`:'<span class="dim">—</span>'}</td></tr></tbody></table></div>
-      <p class="rr-note">«В сумі очок»: основа — коли зіграв; лавка — коли визначена заміна${(bo&&bo.boost==='squad_all_in')?' (🔥 All-in — очки дають усі 8)':''}; ×2 — капітан/віце (кращий із пари), Автопілот чи позиційний буст. Ціна — зміна вартості гравця за цей вікенд: % і в €. Клік на гравця — детальна картка.</p>`;
+      <p class="rr-note">«В сумі очок» — лише за 5 гравців: основа, що зіграла, плюс запасні, які замінили незіграних основних (запасний зараховується, щойно його заміна точно відома; якщо вся основа зіграла — очки лавки не рахуються)${(bo&&bo.boost==='squad_all_in')?'. 🔥 All-in — очки дають усі 8':'. Усіх 8 рахує лише 🔥 All-in'}; ×2 — капітан/віце (кращий із пари), Автопілот чи позиційний буст. Ціна — зміна вартості гравця за цей вікенд: % і в €. Клік на гравця — детальна картка.</p>`;
   }
   if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + prog +
     `<div class="head2"><h2>Вікенд ${r.number}</h2><span class="sub">${closed?'результат вікенду':'вікенд у грі'} · ${OTHERS_IN_TOUR?'обери учасника, щоб подивитись його склад':'твій склад і очки'}</span></div>` + pick + body + challengesRoundBlock(r) + rivalBox(r);
@@ -2359,7 +2391,7 @@ async function viewSquad(){
 // ── 🚀 бусти вікенду: «Автопілот Squad» і «All-in» (501). Етапів два: межа = market_config.stage1_last_round ──
 const BOOSTS = {
   squad_autopilot:{ ico:'🤖', name:'Автопілот Squad', desc:'×2 отримає найкращий серед гравців, чиї очки зараховуються: основа, що зіграла, і запасний, що зайшов на заміну. Це завжди не гірше за капітана й віце: вони подвоюють лише одного з пари, а Автопілот — найкращого з усіх зарахованих. Капітана й віце обирати не треба.' },
-  squad_all_in:   { ico:'🔥', name:'All-in',          desc:'Очки дають усі гравці складу — основа і лавка. Найбільше дає з повною лавкою (5+3).' }
+  squad_all_in:   { ico:'🔥', name:'All-in',          desc:'Єдиний буст, що рахує всіх 8: очки дають усі гравці складу, що зіграли, — і основа, і лавка (без заміни, одразу). Найбільше дає з повною лавкою (5+3). Без нього очки йдуть лише за 5 гравців: лавка рахується тільки як заміна незіграного основного.' }
 };
 // ── ⚡ позиційні бусти (532): 2x FWD / 2x MID / 2x DEF-GK — одна ціль у основі (не капітан/віце), раз за турнір, до трьох в одному вікенді, не з Автопілотом/All-in ──
 const POSB = {
@@ -3089,7 +3121,7 @@ function renderLineup(mine, round){
        </div>
        <div class="panel">
          ${zoneBlock('Лавка (порядок заміни)', s.bn, 'bench', s.bn.length?'зверху — перший на заміну':'1 · 2 · 3')}
-         <p class="dim" style="margin:8px 2px 0">Незіграний основний → перший з лавки за порядком, хто зіграв (стрілки ↑/↓, <b>без звірки позиції</b>). Лавка очок не дає.</p>
+         <p class="dim" style="margin:8px 2px 0"><b>Очки дають лише 5 гравців.</b> Якщо вся основа зіграла — очки лавки <b>не зараховуються</b>. Якщо хтось з основи <b>не зіграв</b> — на його місце заходить перший із лавки за порядком, хто зіграв (№1; за другого незіграного — №2, і так далі; стрілки ↑/↓ міняють порядок, <b>позиція не звіряється</b>). Запасний зараховується одразу, щойно його заміна точно відома. Усіх 8 рахує лише буст 🔥 All-in.</p>
          ${zoneBlock('Поза складом', s.out, 'out')}
          ${challengesBlock(s, round)}
        </div>
@@ -3196,7 +3228,7 @@ function openLineupReview(mine, round){
     <div class="msec" style="margin-top:12px">Основа (${s.st.length})</div>${starters}
     ${(rolesOn() && s.st.some(p=>(p.role||'main')==='bench')) ? benchEarnedNote(s.st.filter(p=>(p.role||'main')==='bench').map(p=>p.name), 'margin:8px 0 0') : ''}
     <div class="msec" style="margin-top:14px">Лавка — порядок заміни ⚠️</div>
-    <p class="mnote">Незіграний основний → замінить ПЕРШИЙ зіграний з лавки за цим порядком (без звірки позиції). Перевір порядок!</p>
+    <p class="mnote"><b>Очки дають лише 5 гравців основи.</b> Лавка очок не додає: якщо вся основа зіграє — очки лавки не зарахуються. Незіграний основний → замінить ПЕРШИЙ зіграний із лавки за цим порядком (за двох незіграних — перші двоє; позиція не звіряється). Перевір порядок! Усіх 8 рахує лише 🔥 All-in.</p>
     ${bench}
     ${posPayload()?`<div class="msec" style="margin-top:14px">⚡ Позиційні бусти</div>${Object.entries(posPayload()).map(([k,id])=>{ const pl=s.st.find(p=>p.id===id); return `<p class="mnote">⚡ <b>${POSB[k].name}</b> → ${pl?esc(pl.name):'—'} · ×2, якщо зіграє (інакше згорає). Кожен буст — раз за турнір.</p>`; }).join('')}`:''}
     ${S.boost?`<div class="msec" style="margin-top:14px">Буст вікенду</div><p class="mnote">${BOOSTS[S.boost].ico} <b>${BOOSTS[S.boost].name}</b> — ${BOOSTS[S.boost].desc} Він фіксується разом із підтвердженням складу й спишеться назавжди (Автопілот і All-in — по одному разу за турнір).</p>`:''}

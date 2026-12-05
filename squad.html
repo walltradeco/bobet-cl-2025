@@ -691,7 +691,7 @@ table.grid{min-width:0}
     <section data-view="tbl" class="on">
       <div class="board"><div class="f1-scroll"><table class="f1" id="f1"></table></div></div>
       <div id="boostBoard"></div>
-      <div class="hint" id="tblHint" data-mg="1">Плитка гравця: оцінка SofaScore і очки за вікенд · «·» — матч ще попереду · «–» — не грав · лавка (цифра = порядок заміни) показує очки одразу, але приглушена з пунктиром, поки заміна не визначена; золота рамка — заміна вже в сумі · ▲▼ у куті плитки — зміна вартості гравця в ЦЬОМУ вікенді · К — капітан, V — віце: ×2 отримує той із двох, хто набрав більше очок (рівно — капітан); поки хтось із них ще не зіграв, біля нього лише К/V, а ×2 зʼявиться, коли стане відомо · ⚡ F/M/D-G — позиційний буст (×2 на одного гравця основи; не зіграв — згорає) · 🤖 — Автопілот: ×2 найкращому серед гравців, чиї очки йдуть у суму (основа, що зіграла, і запасний, що зайшов на заміну) · клік → повний склад · Squad Price = сума поточних вартостей складу · Ріст складу · вікенд = на скільки € змінилась вартість 8 гравців складу за цей вікенд · Сума % гравців · вікенд = сума відсотків руху ціни цих 8 гравців (ціна гравця не впливає; це не % складу); «–» — розстановка прихована або матчів ще не було<span class="hMg"> · 💎 Рахунок = рахунок «Менеджер вікенду»: z(Ріст складу €) + 0,5·z(Сума % гравців) + 0,25·z(склад) по учасниках вікенду, за ним 💎 +3/+2/+1 (зʼявляється, коли вікенд закрито; розклад — при наведенні) · 💎 на картці учасника — бонус «Менеджер вікенду» (топ-3: +3/+2/+1; склад подіуму — при наведенні), додається до очок</span><span class="hMg">; число в картках зверху й «Очки вікенду» у вікні складу = очки за матчі + 💎 бонус «Менеджер вікенду»</span><span class="hNoMg">; число в картках зверху й «Очки вікенду» у вікні складу = очки гравців складу за матчі</span></div>
+      <div class="hint" id="tblHint" data-mg="1">Плитка гравця: оцінка SofaScore і очки за вікенд · «·» — матч ще попереду · «–» — не грав · очки йдуть у суму лише за 5 гравців: якщо вся основа зіграла, лавка очок не дає (усіх 8 рахує лише 🔥 All-in) · запасний (цифра = порядок заміни) заходить, лише коли хтось з основи не зіграв: його очки показані завжди, але приглушено з пунктиром, поки заміна не визначена; золота рамка — заміна вже в сумі (наведи на плитку — побачиш, кого він замінив) · ▲▼ у куті плитки — зміна вартості гравця в ЦЬОМУ вікенді · К — капітан, V — віце: ×2 отримує той із двох, хто набрав більше очок (рівно — капітан); поки хтось із них ще не зіграв, біля нього лише К/V, а ×2 зʼявиться, коли стане відомо · ⚡ F/M/D-G — позиційний буст (×2 на одного гравця основи; не зіграв — згорає) · 🤖 — Автопілот: ×2 найкращому серед гравців, чиї очки йдуть у суму (основа, що зіграла, і запасний, що зайшов на заміну) · клік → повний склад · Squad Price = сума поточних вартостей складу · Ріст складу · вікенд = на скільки € змінилась вартість 8 гравців складу за цей вікенд · Сума % гравців · вікенд = сума відсотків руху ціни цих 8 гравців (ціна гравця не впливає; це не % складу); «–» — розстановка прихована або матчів ще не було<span class="hMg"> · 💎 Рахунок = рахунок «Менеджер вікенду»: z(Ріст складу €) + 0,5·z(Сума % гравців) + 0,25·z(склад) по учасниках вікенду, за ним 💎 +3/+2/+1 (зʼявляється, коли вікенд закрито; розклад — при наведенні) · 💎 на картці учасника — бонус «Менеджер вікенду» (топ-3: +3/+2/+1; склад подіуму — при наведенні), додається до очок</span><span class="hMg">; число в картках зверху й «Очки вікенду» у вікні складу = очки за матчі + 💎 бонус «Менеджер вікенду»</span><span class="hNoMg">; число в картках зверху й «Очки вікенду» у вікні складу = очки гравців складу за матчі</span></div>
     </section>
     <section data-view="mt">
       <div class="mtgrid" id="mtList"></div>
@@ -1806,7 +1806,8 @@ function renderRules(){
       <ul>
       <li>Гравець без оцінки вважається таким, що <b>не грав</b>: 0 очок, ціна не рухається (вихід на заміну без оцінки теж «не грав»).</li>
       <li>Очки рахуються <b>наживо</b>, по ходу вікенду. Основа — одразу, щойно є оцінка.</li>
-      <li><b>Лавка.</b> Запасний замінює основного, який не зіграв. Слотів для заміни стільки, скільки основних не зіграло; запасні заходять за порядком лавки (береться той, хто зіграв). Поки матч запасного вище в черзі ще попереду, нижчі чекають. Очки лавки входять у суму, коли всі основні вже відіграли (до того показуються приглушено).</li>
+      <li><b>Очки дають лише 5 гравців.</b> Лавка — це запасні, а не додаткові очки: якщо вся основа зіграла, очки лавки <b>не зараховуються</b>, скільки б запасні не набрали. Усіх 8 гравців рахує лише буст 🔥 All-in.</li>
+      <li><b>Заміни.</b> Якщо хтось з основи <b>не зіграв</b> (оцінки нема, а матч його клубу вже завершено, скасовано чи перенесено — або клуб у цьому вікенді не грає) — на його місце заходить запасний: за одного незіграного — перший із запасних за порядком лавки, хто зіграв (№1, далі №2, далі №3); за двох незіграних — перші двоє, і так далі. Позиція не звіряється. Запасний зараховується <b>одразу, щойно його заміна точно відома</b> — чекати, поки відіграють решта основних, не треба. Якщо запасний вище в черзі ще не грав, нижчі чекають на нього. До зарахування очки запасного показані приглушено (пунктиром), після — із золотою рамкою й підписом, кого він замінив.</li>
       <li><b>Капітан і віце: ×2 отримує найкращий із пари</b> (хто набрав більше очок). Рівні очки — ×2 капітану. Не зіграв один — ×2 має другий; не зіграли обоє — ×2 згорає. Капітана й віце обираєш обов’язково (з Автопілотом — не треба). Капітан і віце не поєднуються з позиційними бустами на одному гравці.</li>
       <li><b>Бусти</b> (безкоштовні для всіх):
         <ul>
@@ -2291,6 +2292,35 @@ function squadPriceTip(sp,n){
 
 // стан «наживо» (516): рядки market_squad_live учасника за вікенд; нема вьюхи/рядків → null (старий розрахунок плиток)
 function liveRowsOf(pid,rid){ const r=S.liveBy[rid+'|'+pid]; return (S.liveReady && r && r.length)? r : null; }
+// 05.12 (SQL 775, прохання Богдана): ХТО КОГО ЗАМІНИВ — ЛИШЕ підпис. Сервер пар «хто кого» не веде (`_market_squad_resolve`: слотів стільки, скільки основних зі станом
+// dnp; запасні за порядком лавки, перший-зіграв береться, запасник з матчем попереду ставить чергу на паузу). Тут k-й зарахований запасник ↔ k-й незіграний основний (у порядку
+// показу). Чи ЗАРАХОВАНО — завжди каже сервер (`counted`); тут лише пояснення, чому так. Змінив правило в SQL — онови й цей текст.
+function subPlan(rows,allin){
+  const out={repl:{},by:{},why:{}};
+  if(!rows || allin) return out;                                   // All-in: заміни нема — очки дають усі, хто зіграв
+  const starts=rows.filter(l=>l.role==='start'), bench=rows.filter(l=>l.role==='bench').slice().sort((a,b)=>(a.bench_order||0)-(b.bench_order||0));
+  const pk=l=>{ const p=plOf(l.player_id)||{}; return ({G:0,D:1,M:2,F:3}[p.position]??9)+'|'+String(p.name||''); };   // однаковий порядок незіграних на борді й у кабінеті: позиція, далі ім'я
+  const dnp=starts.filter(l=>l.state==='dnp').sort((a,b)=>pk(a)<pk(b)?-1:pk(a)>pk(b)?1:0), nPend=starts.filter(l=>l.state==='pending').length;
+  bench.filter(l=>l.counted).forEach((b,i)=>{ const m=dnp[i]; if(m){ out.repl[b.player_id]=m.player_id; out.by[m.player_id]=b.player_id; } });
+  const fp=bench.findIndex(l=>l.state==='pending');
+  const elig=bench.filter((x,i)=>x.state==='played' && (fp<0 || i<fp));          // кандидати на заміну: зіграли й стоять до першого запасного з матчем попереду
+  bench.forEach((b,idx)=>{
+    if(b.state!=='played' || b.counted) return;
+    const k=elig.indexOf(b)+1;
+    out.why[b.player_id] = !dnp.length ? (nPend? 'не в сумі: усі основні ще грають — слота під заміну нема' : 'не в сумі: вся основа зіграла')
+      : (fp>=0 && idx>fp) ? 'не в сумі: чекає запасного №'+(bench[fp].bench_order||fp+1)+' (його матч ще попереду)'
+      : (k>dnp.length) ? 'не в сумі: слоти зайняті запасними вище в черзі'
+      : 'не в сумі: заміну ще не підтверджено';                                    // за SQL 775 так не буває; лишилось на випадок старої версії функції на сервері
+  });
+  return out;
+}
+function subNote(plan,l){
+  const nm=id=>lastName(plOf(id).name);
+  if(plan.repl[l.player_id]) return {txt:'замінив '+nm(plan.repl[l.player_id]), in:true};
+  if(plan.by[l.player_id])   return {txt:'його замінив '+nm(plan.by[l.player_id]), in:true};
+  if(plan.why[l.player_id])  return {txt:plan.why[l.player_id], in:false};
+  return null;
+}
 const fmtR=v=>v==null? '' : (+v).toFixed(1);
 // найближчий НЕзавершений матч клубу в вікенді + як його показати (час Київ; «йде», якщо стартував; «⏳», якщо мав закінчитись, а оцінок ще нема)
 function nextFx(cid,rid){ return S.fix.find(f=>f.round_id===rid && f.status==='scheduled' && (f.home_club_id===cid||f.away_club_id===cid))||null; }
@@ -2326,7 +2356,8 @@ function tileOf(l){   // рядок market_squad_live → дані плитки
 function startFive(pid){
   const rid=(S.rounds.find(r=>r.number===S.tour)||{}).id;
   const lr=liveRowsOf(pid,rid);
-  if(lr) return lr.filter(l=>l.role==='start').map(tileOf);
+  if(lr){ const bo=boostOf(pid,rid), plan=subPlan(lr,!!(bo&&bo.boost==='squad_all_in'));
+    return lr.filter(l=>l.role==='start').map(l=>{ const x=tileOf(l), sn=subNote(plan,l); if(sn) x.sub=sn.txt; return x; }); }
   const line=S.lineup.filter(l=>l.participant_id===pid && l.round_id===rid && l.role==='start');
   if(line.length){
     const bo=boostOf(pid,rid), tgt=(bo&&bo.boost==='squad_autopilot')?bo.target_player:null;
@@ -2344,7 +2375,8 @@ function startFive(pid){
 function benchThree(pid){
   const rid=(S.rounds.find(r=>r.number===S.tour)||{}).id;
   const lr=liveRowsOf(pid,rid);
-  if(lr) return lr.filter(l=>l.role==='bench').sort((a,b)=>(a.bench_order||0)-(b.bench_order||0)).map(tileOf);
+  if(lr){ const bo=boostOf(pid,rid), plan=subPlan(lr,!!(bo&&bo.boost==='squad_all_in'));
+    return lr.filter(l=>l.role==='bench').sort((a,b)=>(a.bench_order||0)-(b.bench_order||0)).map(l=>{ const x=tileOf(l), sn=subNote(plan,l); if(sn) x.sub=sn.txt; return x; }); }
   const mine=S.lineup.filter(l=>l.participant_id===pid && l.round_id===rid);
   if(mine.some(l=>l.role==='start')){
     const bo=boostOf(pid,rid), allin=!!(bo&&bo.boost==='squad_all_in');   // 🔥 All-in: лавка рахується
@@ -2365,13 +2397,13 @@ function tileHtml(x,isBench){
     if(x.state==='played'){
       mid=`<span class="rt">${fmtR(x.rating)}</span><span class="pt">${x.pts}</span>`;
       tip+=` · оцінка ${fmtR(x.rating)} · ${x.pts} оч.`+(x.dbl?' (×2)':'');
-      if(isBench){ if(x.counted){ cls+=' in'; tip+=' · заміна визначена — очки в сумі'; } else { cls+=' nc'; tip+=' · очки НЕ в сумі: чекаємо, чи буде заміна'; } }
+      if(isBench){ if(x.counted){ cls+=' in'; tip+=' · '+(x.sub||'заміна визначена')+' — очки в сумі'; } else { cls+=' nc'; tip+=' · '+(x.sub||'очки НЕ в сумі: чекаємо, чи буде заміна'); } }
     }else if(x.state==='pending'){
       cls+=' pend';
       if(x.kick){ mid=`<span class="tm ${x.kick.cls}">${x.kick.txt}</span>`; tip+=' · '+x.kick.tip; }
       else{ mid=`<span class="pt">·</span>`; tip+=' · матч ще попереду'; }
     }
-    else{ mid=`<span class="pt">–</span>`; cls+=' dnp'; tip+=' · не грав'; }
+    else{ mid=`<span class="pt">–</span>`; cls+=' dnp'; tip+=' · не грав'+(x.sub?' · '+x.sub:''); }
   }else{
     mid=`<span class="pt">${x.pts!=null? x.pts : '·'}</span>`;   // очки лавки видно лише при All-in (старий режим); до матчів — крапка
   }
@@ -2576,7 +2608,7 @@ function renderPts(){
   }).join('');
   host.innerHTML=`<div class="head2"><h2>📊 Points by weekend</h2><span class="sub">очки кожного учасника за кожен вікенд</span></div>
     <div class="board"><div class="f1-scroll"><table class="f1 grid nocl">${head}<tbody>${body}</tbody></table></div></div>
-    <div class="hint">Очки за вікенд — основа + заміни (лавка лише коли заміна визначена) · «·» — вікенд ще без результатів · значок біля очок — буст вікенду${mgShown()?' · 💎+N — бонус «Менеджер вікенду», додається до очок матчів · Разом = очки матчів + 💎 бонуси'+(hasFin?' + 💼 наскрізна':' (💼 наскрізна зʼявиться після закриття останнього вікенду)'):''} · рівні очки → ділять місце</div>
+    <div class="hint">Очки за вікенд — лише 5 гравців: основа + запасні, що замінили незіграних основних (All-in — усі 8) · «·» — вікенд ще без результатів · значок біля очок — буст вікенду${mgShown()?' · 💎+N — бонус «Менеджер вікенду», додається до очок матчів · Разом = очки матчів + 💎 бонуси'+(hasFin?' + 💼 наскрізна':' (💼 наскрізна зʼявиться після закриття останнього вікенду)'):''} · рівні очки → ділять місце</div>
     <div class="head2" style="margin-top:26px"><h2>💶 Squad Price by weekend</h2><span class="sub">вартість складу кожного вікенду: на старті → після вікенду</span></div>
     <div class="board"><div class="f1-scroll"><table class="f1 grid nocl"><thead><tr><th>Учасник</th>${rs.map(r=>`<th>Вікенд ${r.number}</th>`).join('')}<th>Зараз${tipBtn('Поточна вартість нинішнього складу')}</th></tr></thead><tbody>${spBody}</tbody></table></div></div>
     <div class="hint">Вартість складу вікенду — це 8 гравців його лайнапу: «на старті вікенду → після вікенду» (поки вікенд іде — друга цифра наживо) · під нею: «вікенд» — рух цін гравців цього вікенду, «склад» — зміна вартості через купівлі/продажі між вікендами (гроші переходять між Squad Price і бюджетом — це не збиток; усе разом дає Банк) · «—» — складу на вікенд не було або його ще приховано · «Зараз» — вартість нинішнього складу · суми округлено до 0,1M (різниця в арифметиці до 0,1M — округлення)</div>`;
@@ -2653,11 +2685,11 @@ function openSquad(pid){
   if(rndM && !revealed(rndM)){
     bodyHtml=`<div class="lockbox">🔒 Склад на Вікенд ${S.tour} приховано: відкриється, коли підтвердять усі учасники (або на дедлайні).</div>`;
   }else if(lr){
-    const bo=boostOf(pid,rid);
-    const start=lr.filter(l=>l.role==='start').map(l=>pcardLive(l,bo));
-    const bench=lr.filter(l=>l.role==='bench').sort((a,b)=>(a.bench_order||0)-(b.bench_order||0)).map(l=>pcardLive(l,bo));
+    const bo=boostOf(pid,rid), plan=subPlan(lr,!!(bo&&bo.boost==='squad_all_in'));
+    const start=lr.filter(l=>l.role==='start').map(l=>pcardLive(l,bo,plan));
+    const bench=lr.filter(l=>l.role==='bench').sort((a,b)=>(a.bench_order||0)-(b.bench_order||0)).map(l=>pcardLive(l,bo,plan));
     bodyHtml=`<div class="sqcols"><div><div class="slot-h"><span>Основа</span><span>оцінка · очки за вікенд</span></div><div class="plist">${start.join('')||'<div class="meta">порожньо</div>'}</div></div>`
-      + `<div>${bench.length?`<div class="slot-h"><span>Лавка</span><span>порядок заміни · очки в суму — коли заміна визначена</span></div><div class="plist">${bench.join('')}</div>`:''}</div></div>`;
+      + `<div>${bench.length?`<div class="slot-h"><span>Лавка</span><span>порядок заміни · в суму — лише як заміна</span></div><div class="plist">${bench.join('')}</div>`:''}</div></div>`;
   }else if(line.length){
     const bo=boostOf(pid,rid), tgt=(bo&&bo.boost==='squad_autopilot')?bo.target_player:null, allin=!!(bo&&bo.boost==='squad_all_in');
     const start=line.filter(l=>l.role==='start').map(l=>pcard(l.player_id,rid,l.is_captain||l.player_id===tgt,l.is_vice,null,{auto:l.player_id===tgt}));
@@ -2704,7 +2736,7 @@ function openSquad(pid){
   document.getElementById('ovl').classList.add('on'); embedPlace();
 }
 // гравець лайнапу «наживо» (516): очки показуються завжди; лавка приглушена, поки очки не в сумі; К/В — чи вже діє ×2
-function pcardLive(l,bo){
+function pcardLive(l,bo,plan){
   const pl=plOf(l.player_id), bench=l.role==='bench';
   const auto=bo&&bo.boost==='squad_autopilot', allin=bo&&bo.boost==='squad_all_in';
   const bonusOnly = !!(l.dbl && bench && !l.counted), pbk = posBoostOf(l.participant_id,l.round_id,l.player_id);
@@ -2720,9 +2752,11 @@ function pcardLive(l,bo){
   const ki = l.state==='pending'? kickInfo(nextFx(pl.club_id,l.round_id)) : null;
   const sub = l.state==='pending'? (ki? (ki.txt==='йде'? 'матч іде' : ki.txt==='⏳'? 'чекаємо оцінки' : 'матч '+ki.txt) : 'матч попереду') : l.state==='dnp'? 'не грав' : (dim? 'не в сумі' : 'оч. вікенду');
   const rt = (l.state==='played' && l.avg_rating!=null)? ' · оцінка '+fmtR(l.avg_rating) : '';
+  const sn = plan? subNote(plan,l) : null;     // 05.12: «замінив Hakimi» / «його замінив Malen» / чому запасний не в сумі
+  const snH = sn? `<div class="meta" style="color:${sn.in?'var(--gold)':'var(--dim)'}">${sn.in?'↔ ':''}${esc(sn.txt)}</div>` : '';
   return `<div class="pcard" data-p="${l.player_id}" title="Картка гравця" style="--club:${clubCol(pl.club_id)}${dim||l.state==='dnp'?';opacity:.6':''}">
     <div><div class="nm">${lastName(pl.name)} ${tag}</div>
-    <div class="meta">${posShort[pl.position]||pl.position||''} · ${esc(clubLg(pl.club_id))}${bench&&l.bench_order!=null?' · лавка '+l.bench_order:''}${rt}</div>${priceLineRound(l.player_id,l.round_id)}</div>
+    <div class="meta">${posShort[pl.position]||pl.position||''} · ${esc(clubLg(pl.club_id))}${bench&&l.bench_order!=null?' · лавка '+l.bench_order:''}${rt}</div>${snH}${priceLineRound(l.player_id,l.round_id)}</div>
     <div class="rt"><div class="big tnum"${dim?' style="color:var(--dim)"':''}>${val}</div><div class="pr">${sub}</div></div></div>`;
 }
 function pcard(playerId,rid,cap,vice,benchOrder,opt){
