@@ -1866,6 +1866,11 @@
      чернетка складу Squad не губиться. У згорнутому стані ховаються обидва вікна. */
   #cabinet-frame.cab-off, #cabinet-frame-euro.cab-off,
   #cabinet-overlay.min #cabinet-frame-euro{display:none;}
+  /*UCL-TAB*/
+  /* 04.12.2026: вікно кабінету Ліги чемпіонів — ТІЛЬКИ STAGE (Богдан: «на прод це точно ніяк поки не буде йти»). Вирізається promote.py. */
+  #cabinet-frame-ucl{flex:1 1 auto; width:100%; border:0; display:block; background:var(--bg);}
+  #cabinet-frame-ucl.cab-off, #cabinet-overlay.min #cabinet-frame-ucl{display:none;}
+  /*/UCL-TAB*/
   #cabinet-bar .cab-tabs{display:flex; gap:6px; min-width:0; flex:1 1 auto; flex-wrap:wrap;}
   #cabinet-bar .cab-tabs[hidden]{display:none;}
   #cabinet-bar .cab-tab{
@@ -2186,6 +2191,8 @@
            інакше — старий заголовок `.t` (вмикає/вимикає JS блоку КАБІНЕТ). Кожна вкладка — своє iframe, src ставиться ліниво й не скидається. -->
       <div class="t" hidden>Bo<span>Bet</span> · Кабінет</div>
       <div class="cab-tabs" role="tablist" aria-label="Турнір кабінету">
+        <!--UCL-TAB--><button type="button" class="cab-tab" role="tab" data-tab="ucl" aria-selected="false" aria-controls="cabinet-frame-ucl" hidden>Ліга чемпіонів <span class="arc">stage</span></button>
+        <!--/UCL-TAB-->
         <button type="button" class="cab-tab" role="tab" data-tab="squad" aria-selected="true" aria-controls="cabinet-frame">Squad Mode</button>
         <button type="button" class="cab-tab" role="tab" data-tab="euro" aria-selected="false" aria-controls="cabinet-frame-euro">ЄвроСезон 2026 <span class="arc">архів</span></button>
       </div>
@@ -2196,6 +2203,8 @@
     </div>
     <iframe id="cabinet-frame" title="Кабінет учасника" allow="clipboard-write"></iframe>
     <iframe id="cabinet-frame-euro" class="cab-off" title="Кабінет ЄвроСезону 2026 (архів)" allow="clipboard-write"></iframe>
+    <!--UCL-TAB--><iframe id="cabinet-frame-ucl" class="cab-off" title="Кабінет Ліги чемпіонів (STAGE)" allow="clipboard-write"></iframe>
+    <!--/UCL-TAB-->
   </div>
 </div>
 
@@ -6025,6 +6034,9 @@ async function refreshAll(){
   const tabsBox  = bar.querySelector('.cab-tabs');
   const titleOld = bar.querySelector('.t');
   const FRAMES   = { squad: frame, euro: document.getElementById('cabinet-frame-euro') };
+  /*UCL-TAB*/
+  { const u = document.getElementById('cabinet-frame-ucl'); if (u) FRAMES.ucl = u; }   // вікно ЛЧ (STAGE); саму вкладку показує uclTabInit()
+  /*/UCL-TAB*/
   let activeTab  = 'squad';
   if (TABS_ON){ tabsBox.hidden = false; titleOld.hidden = true; }
   else        { tabsBox.hidden = true;  titleOld.hidden = false; }
@@ -6078,6 +6090,9 @@ async function refreshAll(){
     overlay.classList.add('wide');
     const f = FRAMES[t];
     if (f.getAttribute('src')) return;
+    /*UCL-TAB*/
+    if (t === 'ucl'){ f.setAttribute('src', 'tournament-test.html'); return; }
+    /*/UCL-TAB*/
     const stage = /(^|\/)test\.html$/.test(location.pathname);
     const want = t === 'squad' ? await desiredCabinetSrc() : await bobetCabinetSrc(stage);
     if (!f.getAttribute('src')) f.setAttribute('src', want);   // повторна перевірка: два швидкі кліки не вантажать двічі
@@ -6152,6 +6167,35 @@ async function refreshAll(){
   // #cabinet у посиланні одразу відкриває кабінет
   if (location.hash === '#cabinet') open();
 })();
+/*UCL-TAB*/
+
+/* ======== Вкладка «Ліга чемпіонів» (STAGE, 04.12.2026) ========
+   Видима лише платформенному адміну: до «Відкрити» Турніру (D2 конструктора) учасникам там нічого показувати.
+   Перевіряємо на сервері (is_platform_admin) токеном сесії з localStorage; нема сесії / відмова / збій → вкладка лишається схованою.
+   Вирізається promote.py: на PROD цього коду й вікна ЛЧ немає. */
+async function uclTabInit(){
+  const tab = document.querySelector('.cab-tab[data-tab="ucl"]');
+  if (!tab) return false;
+  let token = null;
+  try {
+    for (let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      if (k && k.startsWith('sb-') && k.endsWith('-auth-token')){ token = (JSON.parse(localStorage.getItem(k)) || {}).access_token || null; break; }
+    }
+  } catch(e) {}
+  if (!token) return false;
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/rpc/is_platform_admin', {
+      method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}'
+    });
+    if (!r.ok) return false;
+    const on = (await r.json()) === true;
+    tab.hidden = !on;
+    return on;
+  } catch(e) { return false; }
+}
+uclTabInit();
+/*/UCL-TAB*/
 
 /* ======== ВІКНО (Профіль / Спільноти / Крамниця) ========
    Відкривається з кнопок кабінету (ті постять сюди `boorbit:openwin`),

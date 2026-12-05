@@ -1,0 +1,2017 @@
+<!DOCTYPE html>
+<html lang="uk" data-tournament-theme="champions-night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Ліга чемпіонів · BoBet (STAGE)</title>
+<!-- ⚠️ ТІЛЬКИ STAGE (рішення Богдана 04.12.2026: «на прод це точно ніяк поки не буде йти»).
+     Цю сторінку, тему assets/themes/champions-night.css і вкладку ЛЧ в оболонці блокує tools/promote.py
+     (FORBID_IN_PROD). Нового кабінету Турніру (A6b, зріз 1): перемикач етапів із БАЗИ, Bonus,
+     Predictions & Results, Leaderboard & Prize. Boosts / All Games / Rivals / Manager Style — зріз 2,
+     Адмінка — зріз 3. Старий кабінет (app-test.html) і Squad не чіпає.
+     Бізнес-логіка: bobet/docs/БІЗНЕС-ЛОГІКА-Кабінет-Турніру-ЛЧ.md -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/themes/champions-night.css">
+<style>
+/* =====================================================================
+   Сторінка пишеться ЛИШЕ на смислових ролях --t-* (assets/themes/champions-night.css).
+   Інша тема Турніру = інший файл із тими самими --t-*; цей CSS не міняється.
+   Активне = синій (--t-accent); золото (--t-award) — лише нагороди; зелений — лише успіх.
+   ===================================================================== */
+html[data-tournament-theme]{background-attachment:fixed;min-height:100%}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:var(--t-font-ui);font-size:15px;line-height:1.5;color:var(--t-text);
+  -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.01em}
+h2{font-size:18px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono{font-family:var(--t-font-mono);font-variant-numeric:tabular-nums}
+.dim{color:var(--t-text-2)}
+.faint{color:var(--t-text-3)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 clamp(14px,3vw,28px)}
+
+/* ── шапка-ідентичність ── */
+.t-identity{padding:clamp(16px,2.6vw,26px) 0 clamp(14px,2vw,20px)}
+.t-identity .wrap{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.id-eyebrow{font-family:var(--t-font-mono);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--t-accent-soft)}
+.id-eyebrow i{font-style:normal;color:var(--t-text-3);margin:0 .4em}
+.id-title{font-size:clamp(26px,4.4vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.08;margin-top:4px}
+.id-sub{margin-top:6px;font-family:var(--t-font-mono);font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--t-text-2)}
+.id-user{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--t-text-2)}
+.id-user b{color:var(--t-text);font-weight:600}
+.stage-badge{font-family:var(--t-font-mono);font-size:11px;font-weight:700;letter-spacing:.12em;padding:3px 7px;border-radius:6px;
+  border:1px solid var(--t-border-strong);color:var(--t-accent-soft)}
+
+/* ── кнопки ── */
+.btn{min-height:44px;padding:0 18px;border-radius:var(--t-radius-md);border:1px solid var(--t-border);background:var(--t-surface);
+  color:var(--t-text);font-weight:600;transition:background var(--t-ease),border-color var(--t-ease),box-shadow var(--t-ease)}
+.btn:hover:not(:disabled){background:var(--t-surface-hover);border-color:var(--t-border-strong)}
+.btn.primary{background:var(--t-primary);border-color:var(--t-primary);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--t-primary-hover);border-color:var(--t-primary-hover);box-shadow:var(--t-shadow-active)}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn:disabled{background:var(--t-card);border-color:var(--t-border-subtle);color:var(--t-disabled);cursor:not-allowed}
+.btn.block{width:100%}
+
+/* ── навігація: Турнір → етап → розділ ── */
+.nav-row,.tabs{position:relative;scrollbar-width:thin;scrollbar-color:var(--t-border-strong) transparent}
+.nav-row::-webkit-scrollbar,.tabs::-webkit-scrollbar{height:6px}
+.nav-row::-webkit-scrollbar-thumb,.tabs::-webkit-scrollbar-thumb{background:var(--t-border-strong);border-radius:6px}
+.nav-row::-webkit-scrollbar-track,.tabs::-webkit-scrollbar-track{background:transparent}
+.nav-row{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;-webkit-overflow-scrolling:touch}
+.nav-row > *{flex:0 0 auto}
+.nav-cap{font-family:var(--t-font-mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--t-text-3);margin:14px 2px 4px}
+.chip{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--t-border);background:var(--t-card);
+  color:var(--t-text-2);font-weight:600;font-size:14px;white-space:nowrap;position:relative;
+  transition:background var(--t-ease),border-color var(--t-ease),color var(--t-ease)}
+.chip:hover{border-color:var(--t-border-strong);color:var(--t-text)}
+.chip[aria-current="true"]{background:color-mix(in srgb,var(--t-accent) 16%,var(--t-card));border-color:var(--t-accent);color:var(--t-text);box-shadow:var(--t-shadow-active)}
+.stage-chip{font-family:var(--t-font-mono);font-size:12.5px;letter-spacing:.1em;text-transform:uppercase}
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--t-border);margin-top:12px;scrollbar-width:thin}
+.tab{flex:0 0 auto;min-height:46px;padding:0 16px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;
+  color:var(--t-text-2);font-weight:600;font-size:15px;white-space:nowrap;position:relative}
+.tab:hover:not(:disabled){color:var(--t-text)}
+.tab[aria-current="true"]{color:var(--t-text);border-bottom-color:var(--t-accent)}
+.tab:disabled{color:var(--t-disabled);cursor:default}
+.tab .soon{font-family:var(--t-font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin-left:6px;padding:1px 5px;border-radius:5px;
+  border:1px solid var(--t-border);color:var(--t-text-3)}
+.new-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--t-accent);margin-left:7px;vertical-align:middle}
+
+/* ── картки й блоки ── */
+main{padding:18px 0 80px}
+.card{background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:clamp(14px,2.2vw,22px);margin-bottom:14px}
+.card.tight{padding:14px 16px}
+.card h2{margin-bottom:8px}
+.cap{font-family:var(--t-font-mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--t-text-3)}
+.msg{border-radius:var(--t-radius-md);padding:12px 14px;margin:0 0 14px;font-size:14.5px;border:1px solid var(--t-border);background:var(--t-surface);color:var(--t-text-2)}
+.msg.ok{border-color:color-mix(in srgb,var(--t-success) 45%,transparent);background:var(--t-success-bg);color:var(--t-text)}
+.msg.err{border-color:color-mix(in srgb,var(--t-danger) 50%,transparent);background:var(--t-danger-bg);color:var(--t-text)}
+#flash{position:sticky;top:8px;z-index:20}
+.spin{padding:44px 0;text-align:center;color:var(--t-text-3);font-family:var(--t-font-mono);font-size:13px;letter-spacing:.1em}
+
+.deadline{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--t-primary) 22%,var(--t-card)),var(--t-card));
+  border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:16px 20px;margin-bottom:14px}
+.deadline.closed{background:var(--t-card)}
+.deadline .t{font-family:var(--t-font-mono);font-size:clamp(22px,3.4vw,30px);font-weight:700;line-height:1.15;margin-top:2px}
+.deadline .when{font-size:13.5px;color:var(--t-text-2);margin-top:3px}
+.deadline .right{text-align:right}
+.deadline .done{color:var(--t-success)}
+.deadline .todo{color:var(--t-text)}
+
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.chk{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:14px;border:1px solid var(--t-border);color:var(--t-text-2)}
+.chk.yes{border-color:color-mix(in srgb,var(--t-success) 50%,transparent);color:var(--t-text);background:var(--t-success-bg)}
+.chk.yes b{color:var(--t-success)}
+
+/* ── картка матчу ── */
+.match{background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:14px clamp(14px,2.2vw,22px) 16px;margin-bottom:12px}
+.match-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--t-text-2)}
+.match-meta .tag{font-family:var(--t-font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:6px;border:1px solid var(--t-border);color:var(--t-text-3)}
+.match-body{display:grid;grid-template-columns:1fr auto auto auto 1fr;grid-template-areas:"home sch sep sca away";align-items:center;gap:12px}
+.team{font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.team.home{grid-area:home;text-align:right}
+.team.away{grid-area:away;text-align:left}
+.sc{width:62px;height:52px;border-radius:var(--t-radius-md);border:1px solid var(--t-border);background:var(--t-surface);color:var(--t-text);
+  font-family:var(--t-font-mono);font-size:24px;font-weight:700;text-align:center;-moz-appearance:textfield;appearance:textfield}
+.sc::-webkit-outer-spin-button,.sc::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.sc:focus{outline:none;border-color:var(--t-accent);box-shadow:var(--t-ring)}
+.sc:disabled{background:var(--t-card);color:var(--t-text-2);border-color:var(--t-border-subtle)}
+.sc-h{grid-area:sch}.sc-a{grid-area:sca}
+.sep{grid-area:sep;color:var(--t-text-3);font-family:var(--t-font-mono);font-size:22px}
+.dp-row{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--t-text-2)}
+.dp-row .sc{width:52px;height:44px;font-size:20px}
+.actual{margin-top:12px;padding-top:11px;border-top:1px solid var(--t-border-subtle);font-size:14px;color:var(--t-text-2)}
+.actual .pts{font-weight:700;color:var(--t-text)}
+.actual .note{font-size:13px;color:var(--t-text-3);margin-top:3px}
+.sum{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sum .v{font-family:var(--t-font-mono);font-size:24px;font-weight:700}
+
+/* ── бонус ── */
+.bq{background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:16px clamp(14px,2.2vw,22px);margin-bottom:12px}
+.bq.locked{border-color:var(--t-border-subtle)}
+.bq .q{font-weight:600;font-size:16px;margin-bottom:3px}
+.bq .meta{font-size:13.5px;color:var(--t-text-3);margin-bottom:12px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{min-height:44px;padding:0 18px;border-radius:var(--t-radius-md);border:1px solid var(--t-border);background:var(--t-surface);color:var(--t-text);font-weight:600;
+  transition:background var(--t-ease),border-color var(--t-ease)}
+.opt:hover:not(:disabled){border-color:var(--t-border-strong);background:var(--t-surface-hover)}
+.opt.on{background:color-mix(in srgb,var(--t-accent) 20%,var(--t-card));border-color:var(--t-accent);box-shadow:var(--t-shadow-active)}
+.opt:disabled{cursor:default;color:var(--t-text-2)}
+.opt.on:disabled{color:var(--t-text)}
+.txt{height:48px;width:100%;max-width:340px;padding:0 14px;border-radius:var(--t-radius-md);border:1px solid var(--t-border);background:var(--t-surface);color:var(--t-text);font-size:16px}
+.txt:focus{outline:none;border-color:var(--t-accent);box-shadow:var(--t-ring)}
+.txt:disabled{background:var(--t-card);color:var(--t-text-2)}
+.res{margin-top:12px;font-size:14px;padding:8px 12px;border-radius:var(--t-radius-sm);background:var(--t-surface);color:var(--t-text-2)}
+.res.ok{background:var(--t-success-bg);color:var(--t-text)}
+.res.ok b{color:var(--t-success)}
+.res.no{background:var(--t-danger-bg);color:var(--t-text)}
+
+/* ── борд ── */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.lb{width:100%;border-collapse:collapse;min-width:520px}
+table.lb th{font-family:var(--t-font-mono);font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t-text-3);
+  text-align:right;padding:8px 10px;border-bottom:1px solid var(--t-border)}
+table.lb th.l,table.lb td.l{text-align:left}
+table.lb td{padding:12px 10px;border-bottom:1px solid var(--t-border-subtle);text-align:right}
+table.lb td.n{font-family:var(--t-font-mono);font-variant-numeric:tabular-nums}
+table.lb tr.me td{background:color-mix(in srgb,var(--t-accent) 9%,transparent)}
+table.lb td.name{font-weight:600;text-align:left}
+table.lb td.total{font-size:17px;font-weight:700}
+.award{color:var(--t-award)}
+.up{color:var(--t-success)} .down{color:var(--t-danger)}
+.note-p{margin:12px 0 0;font-size:13.5px;color:var(--t-text-3);max-width:76ch}
+.note-p b{color:var(--t-text-2);font-weight:600}
+
+/* ── зріз 2: бусти, Rivals, Manager Style, Автопілот, All Games ── */
+.boost-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:11px;border-top:1px solid var(--t-border-subtle)}
+.boost-row .none{font-size:13px;color:var(--t-text-3);padding:8px 2px}
+.bchip{min-height:40px;padding:0 13px;border-radius:999px;border:1px solid var(--bc,var(--t-border-strong));background:transparent;color:var(--bc,var(--t-text));
+  font-weight:600;font-size:13.5px;white-space:nowrap;transition:background var(--t-ease)}
+.bchip:hover:not(:disabled):not(.out){background:color-mix(in srgb,var(--bc) 16%,transparent)}
+.bchip.on{background:var(--bc);color:#0b0b0f;font-weight:700}
+.bchip.out{border-color:var(--t-border);color:var(--t-text-3);cursor:not-allowed;opacity:.65}
+.bchip.static{cursor:default;background:color-mix(in srgb,var(--bc) 12%,transparent)}
+/* «використано» у запасі — це інформація, а не вимкнена кнопка: без прозорості (контраст ≥4,5:1), відрізняється штриховою рамкою й тоншим шрифтом */
+.bchip.static.out{opacity:1;border-style:dashed;font-weight:500;background:transparent}
+.match-meta .tag.btag{border-color:var(--bc);color:var(--bc)}
+.match.boosted{border-left:4px solid var(--bc);border-color:color-mix(in srgb,var(--bc) 42%,var(--t-border));background:color-mix(in srgb,var(--bc) 9%,var(--t-card))}
+.match.ap-pick{cursor:pointer;outline:1px dashed var(--t-accent);outline-offset:2px}
+.match.ap-pick.picked{outline:2px solid var(--bc)}
+.match.ap-blocked{opacity:.55;cursor:not-allowed}
+.mech-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.mech-h b{font-size:15px}
+.mech-score{font-family:var(--t-font-mono);font-weight:700;font-size:15px;color:var(--t-text-2)}
+.mech-score.got{color:var(--t-success)}
+.mech-note{margin:6px 0 10px;font-size:13.5px;color:var(--t-text-2);max-width:80ch}
+.mech-line{font-size:13.5px;color:var(--t-text-2);margin-top:8px}
+.mech-line b{color:var(--t-text);font-weight:600}
+.opt .ic{margin-right:6px}
+.opt .tiny{font-family:var(--t-font-mono);font-size:11.5px;color:var(--t-text-3);margin-left:6px}
+.opt:disabled .tiny{color:var(--t-text-3)}
+.pairs{margin-top:12px}
+.pair{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--t-border-subtle);font-size:14.5px}
+.pair .sub{font-size:12.5px;color:var(--t-text-3);margin-top:2px}
+.pair .res-w{color:var(--t-success);font-weight:600;white-space:nowrap}
+.pair .res-n{color:var(--t-text-2);white-space:nowrap}
+details.bex{margin-top:12px;border-top:1px solid var(--t-border-subtle);padding-top:10px}
+details.bex summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--t-accent-soft);min-height:32px;display:flex;align-items:center}
+details.bex > div{margin-top:8px;font-size:13.5px;color:var(--t-text-2);white-space:pre-line;max-width:82ch}
+.ap-card{border-color:color-mix(in srgb,var(--bc) 55%,var(--t-border));background:color-mix(in srgb,var(--bc) 8%,var(--t-card))}
+.ap-card .big{font-family:var(--t-font-mono);font-size:22px;font-weight:700;color:var(--bc)}
+.bcard{border-left:3px solid var(--bc)}
+.bcard .bt{font-weight:700;font-size:16px;color:var(--bc)}
+.bcard .bt .pr{font-family:var(--t-font-mono);font-size:14px;color:var(--t-award);margin-left:6px}
+.bcard-row{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.qty{display:flex;align-items:center;gap:8px}
+.qty button{width:44px;height:44px;border-radius:var(--t-radius-md);border:1px solid var(--t-border);background:var(--t-surface);font-size:20px;font-weight:700;line-height:1}
+.qty button:hover:not(:disabled){border-color:var(--t-border-strong);background:var(--t-surface-hover)}
+.qty button:disabled{color:var(--t-disabled);cursor:not-allowed}
+.qty .n{min-width:26px;text-align:center;font-family:var(--t-font-mono);font-size:19px;font-weight:700}
+.budget{background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:14px 18px;margin-bottom:14px}
+.budget .bar{height:8px;border-radius:8px;background:var(--t-surface);margin-top:8px;overflow:hidden}
+.budget .fill{height:100%;background:var(--t-accent);border-radius:8px}
+.budget .fill.over{background:var(--t-danger)}
+.stock-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.gm-who{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:center;margin-top:10px;font-size:14.5px}
+.gm-who .nm{font-weight:600;overflow-wrap:anywhere}
+.gm-who .nm.me{color:var(--t-accent-soft)}
+.gm-who .pr{font-family:var(--t-font-mono);font-weight:700;white-space:nowrap;text-align:right}
+.gm-who .pt{font-family:var(--t-font-mono);color:var(--t-text-2);white-space:nowrap;text-align:right;min-width:3.2em}
+.gm-who .bx{grid-column:1 / -1;margin:-2px 0 4px}
+
+/* ── вхід ── */
+.login{max-width:380px;margin:12vh auto 0;padding:26px;background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg)}
+.login h1{font-size:22px;margin-bottom:6px}
+.login .txt{max-width:none;margin:12px 0}
+.login .code{letter-spacing:.3em;text-align:center;font-family:var(--t-font-mono);font-size:22px}
+
+/* ── модалка ── */
+.modal-bg{position:fixed;inset:0;z-index:50;background:var(--cl-overlay);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{width:100%;max-width:480px;max-height:88vh;overflow:auto;background:var(--t-card);border:1px solid var(--t-border-strong);border-radius:var(--t-radius-lg);padding:22px}
+.modal h2{margin-bottom:12px}
+.rev-line{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--t-border-subtle);font-size:15px}
+.rev-line .s{font-family:var(--t-font-mono);font-weight:700;white-space:nowrap}
+.modal-actions{display:grid;gap:9px;margin-top:16px}
+#m-err{margin-top:10px}
+
+/* ── вузькі екрани ── */
+@media (max-width:720px){
+  body{font-size:15px}
+  .chip{min-height:44px}
+  .tab{min-height:48px}
+  .nav-row,.tabs{scrollbar-width:none}   /* на телефоні гортають пальцем; обрізаний край і так видно */
+  .nav-row::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
+  .match-body{grid-template-columns:1fr auto;grid-template-areas:"home sch" "away sca";gap:10px 14px}
+  .team.home,.team.away{text-align:left}
+  .sep{display:none}
+  .sc{width:68px;height:54px}
+  .deadline .right{text-align:left}
+  .id-user{width:100%}
+}
+@media (min-width:1200px){
+  /* Як у старому кабінеті (рішення Богдана 14.08.2026): блоки йдуть на ВСЮ ширину — звужувати вкладку він відхилив.
+     Центруємо лише саму пару «команда : рахунок : команда» й трохи збільшуємо текст, ширину блоків це не міняє. */
+  .match-body{max-width:780px;margin-left:auto;margin-right:auto}
+  .team{font-size:20px}
+  table.lb{font-size:16.5px}
+  .rev-line{font-size:16px}
+}
+@media (min-width:1500px){ .wrap{max-width:1280px} }
+</style>
+</head>
+<body>
+<div class="t-atmosphere" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- ============ ВХІД ============ -->
+<div id="screen-login" class="wrap" hidden>
+  <div class="login">
+    <h1>BoBet · Champions League <span class="stage-badge">STAGE</span></h1>
+    <div id="step-email">
+      <p class="dim" style="margin:6px 0 0">Вкажи пошту — надішлемо код</p>
+      <label class="sr" for="in-email">Пошта</label>
+      <input type="email" id="in-email" class="txt" placeholder="пошта" autocomplete="email" inputmode="email">
+      <button class="btn primary block" id="btn-send">Надіслати код</button>
+    </div>
+    <div id="step-code" hidden>
+      <p class="dim" style="margin:6px 0 0">Код із листа. Перевір і спам.</p>
+      <label class="sr" for="in-code">Код із листа</label>
+      <input type="text" id="in-code" class="txt code" placeholder="000000" maxlength="12" inputmode="numeric" autocomplete="one-time-code">
+      <button class="btn primary block" id="btn-verify">Увійти</button>
+      <button class="btn ghost block" id="btn-back" style="margin-top:9px">Інша пошта</button>
+    </div>
+    <div id="login-msg" role="status" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<!-- ============ КАБІНЕТ ============ -->
+<div id="screen-app" hidden>
+  <header class="t-identity">
+    <div class="t-starball" aria-hidden="true">
+      <svg viewBox="0 0 200 200" focusable="false">
+        <circle cx="100" cy="100" r="92"/><circle cx="100" cy="100" r="64"/><circle cx="100" cy="100" r="34"/>
+        <path d="M100 12 L121 79 L192 79 L134 121 L156 188 L100 147 L44 188 L66 121 L8 79 L79 79 Z"/>
+      </svg>
+    </div>
+    <div class="wrap">
+      <div>
+        <div class="id-eyebrow">BoBet<i>/</i>European Series</div>
+        <h1 class="id-title">Champions League</h1>
+        <div class="id-sub" id="id-sub">Champions Night</div>
+      </div>
+      <div class="id-user">
+        <span class="stage-badge">STAGE</span>
+        <span><b id="my-name">—</b></span>
+        <button class="btn ghost sm" id="btn-logout">вийти</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div id="roots-box" hidden>
+      <div class="nav-cap">Турнір</div>
+      <nav class="nav-row" id="roots" aria-label="Турніри"></nav>
+    </div>
+    <div class="nav-cap">Етап</div>
+    <nav class="nav-row" id="stages" aria-label="Етапи Турніру"></nav>
+    <nav class="tabs" id="tabs" aria-label="Розділи етапу"></nav>
+
+    <main>
+      <div id="flash" role="status" aria-live="polite" hidden></div>
+      <div id="view"><div class="spin">завантаження…</div></div>
+    </main>
+  </div>
+</div>
+
+<div id="modal-host"></div>
+
+<script type="module">
+// =====================================================================
+//  НАЛАШТУВАННЯ. anon key публічний: захист не в ключі, а в правилах доступу бази.
+//  service_role key сюди НЕ КЛАСТИ НІКОЛИ.
+// =====================================================================
+const SUPABASE_URL  = 'https://wsdamzcezumjmgxmvakw.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_bkXuSYswtmg4xCtecLb9cw_No0oCuSo';
+
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON);
+
+const TZ = 'Europe/Kyiv';           // час для людей — київський (у базі UTC)
+const ARCHIVE_ROOTS = ['euroseason2026'];   // ЄвроСезон — архів, у цьому кабінеті не показується
+
+// Підписи етапів за суфіксом ключа (у базі «ЛЧ 2027 · KPO» не міняємо). Невідомий ключ → title з бази.
+const STAGE_LABELS = [['_general', 'GENERAL'], ['_kpo', 'KNOCKOUT PHASE'], ['_playoff', 'PLAYOFF']];
+
+// =====================================================================
+//  Стан
+// =====================================================================
+const S = {
+  roots: [],       // [{key,title,sort_order,stages:[tournaments]}]
+  root: null,
+  stages: [],      // етапи поточного Турніру: General першим, далі за датою старту
+  stage: null,
+  me: null,        // {participant_id, display_name, is_admin, email} у поточному етапі; null — не в складі
+  tab: 'matches',
+  gameweeks: [],   // gameweek_status поточного етапу
+  gw: null,        // вибраний ігровий день
+  gwDots: {},      // gameweek_id -> {predictions_todo, predictions_new}
+  matches: [],
+  myPred: {},      // match_id -> {home,away,home2,away2,boost,points,base,note}
+  held: {},        // match_id -> юніт буста, уже прикріплений (щоб збереження його не знімало)
+  checks: [],      // хто підтвердив цей ігровий день
+  iConfirmed: false,
+  draft: {},       // gameweek_id -> {match_id:{home,away,home2,away2}} — набране, але не підтверджене
+  bonus: [],       // бонусні питання поточного етапу
+  bonusTodo: false,
+  // ── зріз 2 ──
+  boostTypes: [], prices: [], payouts: [],   // довідник бустів і ціни ЦЬОГО етапу (boost_prices)
+  stageDots: {},   // крапки рівня етапу (boosts_todo / boosts_draft_new)
+  hasRivals: false,            // tournament_modules.rivals Турніру
+  styleCfg: false,             // є manager_style_config етапу
+  styleCap: null,              // weekend_cap Style (null/≥99 — без стелі)
+  flags: {},       // gameweek_id -> {rivals_on, style_on} (660); немає колонок → усе увімкнено
+  mm: {},          // match_id -> {gw, et, fin} по всьому етапу (для Overtime, фіналу, гейта «використати всі бусти»)
+  stock: [],       // мої юніти бустів (my_boost_stock)
+  rivalPairs: [], myRivalsStage: [],
+  styleRows: [], styleOptions: [], myStylesStage: [],
+  apDraft: {},     // gameweek_id -> {picks:[match_id], on:boolean} — Автопілот до підтвердження
+  ap: { unit: null, picks: [], on: false },
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+
+function stageLabel(t){
+  for (const [suf, l] of STAGE_LABELS) if (t.key.endsWith(suf)) return l;
+  return t.title;
+}
+function stageKind(t){
+  if (t.is_general) return 'general';
+  if (t.key.endsWith('_kpo')) return 'kpo';
+  if (t.key.endsWith('_playoff')) return 'playoff';
+  return 'other';
+}
+
+// Зворотний відлік, не абсолютний час
+function countdown(iso){
+  const ms = new Date(iso) - new Date();
+  if (!(ms > 0)) return null;
+  const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), d = Math.floor(h / 24);
+  if (d >= 1) return `${d} дн ${h % 24} год`;
+  if (h >= 1) return `${h} год ${m} хв`;
+  return `${m} хв`;
+}
+function matchWhen(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('uk-UA', { weekday: 'short', timeZone: TZ })}, ${d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short', timeZone: TZ })} · ${d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: TZ })}`;
+}
+function fmtDeadline(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'long', timeZone: TZ })}, ${d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: TZ })}`;
+}
+function ptsWord(n){
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return `${n} очок`;
+  if (b === 1) return `${n} очко`;
+  if (b >= 2 && b <= 4) return `${n} очки`;
+  return `${n} очок`;
+}
+function fmtWhen(iso){
+  try { return new Date(iso).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: TZ }); }
+  catch (e) { return ''; }
+}
+const money = (v) => (v === null || v === undefined) ? '<span class="faint">—</span>' : Math.round(v).toLocaleString('uk-UA') + ' ₴';
+
+let flashTimer = null;
+function flash(kind, text){
+  const h = $('flash');
+  h.innerHTML = `<div class="msg ${kind}">${esc(text)}</div>`;
+  h.hidden = false;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { h.hidden = true; }, 7000);
+}
+
+// =====================================================================
+//  ВХІД
+// =====================================================================
+function loginMsg(t, kind = 'err'){ $('login-msg').innerHTML = t ? `<div class="msg ${kind}">${esc(t)}</div>` : ''; }
+
+$('btn-send').onclick = async () => {
+  const email = $('in-email').value.trim().toLowerCase();
+  if (!email) return loginMsg('Вкажи пошту');
+  $('btn-send').disabled = true; $('btn-send').textContent = 'надсилаю…';
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  $('btn-send').disabled = false; $('btn-send').textContent = 'Надіслати код';
+  if (error) {
+    console.error('signInWithOtp:', error);
+    return loginMsg(/не.*доступ|not allowed|Database error/i.test(error.message)
+      ? 'Немає доступу — ця пошта не в списку учасників' : error.message);
+  }
+  window.__email = email;
+  $('step-email').hidden = true; $('step-code').hidden = false; loginMsg('');
+  $('in-code').focus();
+};
+$('btn-verify').onclick = async () => {
+  const token = $('in-code').value.trim();
+  if (token.length < 4) return loginMsg('Код закороткий');
+  $('btn-verify').disabled = true;
+  let error = null;
+  for (const type of ['email', 'signup', 'magiclink']) {   // ззовні не видно, який саме випадок
+    const res = await sb.auth.verifyOtp({ email: window.__email, token, type });
+    if (!res.error) { error = null; break; }
+    error = res.error;
+  }
+  $('btn-verify').disabled = false;
+  if (error) { console.error('verifyOtp:', error); return loginMsg('Не вийшло: ' + (error.message || 'невідома помилка')); }
+  boot();
+};
+$('btn-back').onclick = () => { $('step-code').hidden = true; $('step-email').hidden = false; loginMsg(''); };
+$('in-code').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
+$('in-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-verify').click(); });
+$('btn-logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+// =====================================================================
+//  ЗАПУСК
+// =====================================================================
+async function boot(){
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('screen-login').hidden = false; $('screen-app').hidden = true; return; }
+
+  // Самолікування прив'язки за поштою (файл 43); помилку ковтаємо — гірше не стане.
+  try { const { error } = await sb.rpc('bind_me'); if (error) console.warn('bind_me:', error.message); } catch (e) { console.warn('bind_me:', e); }
+
+  $('screen-login').hidden = true; $('screen-app').hidden = false;
+  await loadRoots();
+  if (!S.roots.length) {
+    $('stages').innerHTML = ''; $('tabs').innerHTML = '';
+    $('view').innerHTML = `<div class="card"><h2>Поки нічого немає</h2>
+      <p class="dim" style="margin:0">Турнір Ліги чемпіонів для тебе ще не відкрито, або тебе немає в його складі.
+      Коли відкриють — він з'явиться тут.</p></div>`;
+    return;
+  }
+  const q = new URLSearchParams(location.search);
+  const root = S.roots.find(r => r.key === q.get('root')) || S.roots[0];
+  await setRoot(root.key, { stage: q.get('stage'), tab: q.get('tab') });
+}
+
+// Турніри з бази (D2: чернетки не видно нікому; тестовий відкритий, але is_public=false — його бачать лише учасники).
+async function loadRoots(){
+  const [rr, tt] = await Promise.all([
+    sb.from('tournament_root').select('*').eq('mode', 'bobet').order('sort_order'),
+    sb.from('tournaments').select('id,key,title,status,starts_at,root_key,is_general,is_public,boosts_on_final,mode,draft_deadline,budget').eq('mode', 'bobet'),
+  ]);
+  const stages = (tt.data || []).filter(t => t.root_key && !ARCHIVE_ROOTS.includes(t.root_key) && t.status !== 'draft');
+  S.roots = (rr.data || [])
+    .filter(r => !ARCHIVE_ROOTS.includes(r.key))
+    .map(r => ({
+      ...r,
+      stages: stages.filter(t => t.root_key === r.key).sort((a, b) =>
+        (b.is_general - a.is_general) || String(a.starts_at).localeCompare(String(b.starts_at)) || a.key.localeCompare(b.key)),
+    }))
+    .filter(r => r.stages.length);
+}
+
+function renderRoots(){
+  $('roots-box').hidden = S.roots.length < 2;   // перемикач Турнірів — лише коли їх хоч два
+  $('roots').innerHTML = S.roots.map(r =>
+    `<button class="chip" data-root="${esc(r.key)}" aria-current="${r === S.root}">${esc(r.title)}</button>`).join('');
+  $('roots').querySelectorAll('button').forEach(b => { b.onclick = () => setRoot(b.dataset.root); });
+}
+
+async function setRoot(key, pick = {}){
+  const r = S.roots.find(x => x.key === key);
+  if (!r) return;
+  S.root = r; S.stages = r.stages; S.draft = {};
+  $('id-sub').textContent = 'Champions Night · ' + r.title;
+  document.title = r.title + ' · BoBet (STAGE)';
+  renderRoots();
+  await setStage((S.stages.find(s => s.key === pick.stage) || defaultStage()).key, pick.tab);
+}
+
+// Дефолт — найближчий незакритий етап (не General); немає такого — General, далі перший.
+function defaultStage(){
+  return S.stages.find(s => !s.is_general && s.status === 'active')
+      || S.stages.find(s => s.is_general) || S.stages[0];
+}
+
+// Вузький екран: рядок гортається, тож активний елемент підтягуємо в видиму зону (без вертикальних стрибків сторінки).
+function centerActive(row){
+  const el = row && row.querySelector('[aria-current="true"]');
+  if (!el) return;
+  row.scrollLeft = Math.max(0, el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2);
+}
+
+function renderStages(){
+  $('stages').innerHTML = S.stages.map(s =>
+    `<button class="chip stage-chip" data-stage="${esc(s.key)}" aria-current="${s === S.stage}">${esc(stageLabel(s))}</button>`).join('');
+  $('stages').querySelectorAll('button').forEach(b => { b.onclick = () => { if (b.dataset.stage !== S.stage.key) setStage(b.dataset.stage); }; });
+  centerActive($('stages'));
+}
+
+async function setStage(key, tab){
+  const st = S.stages.find(s => s.key === key);
+  if (!st) return;
+  S.stage = st; S.gw = null; S.myPred = {}; S.me = null;
+  $('view').innerHTML = '<div class="spin">завантаження…</div>';
+  renderStages();
+  await loadMe(st);
+  $('my-name').textContent = S.me ? S.me.display_name : '—';
+  await loadRefs();
+  await go(tabsFor(st).some(t => t.key === tab) ? tab : defaultTab());
+}
+
+// Профіль у межах етапу. null — учасника в цьому етапі немає (напр. адмін поза складом).
+async function loadMe(stage){
+  const { data, error } = await sb.rpc('me', { p_tournament: stage.id });
+  S.me = (!error && data && data.length) ? data[0] : null;
+}
+
+async function loadRefs(){
+  const sid = S.stage.id;
+  const [gw, gwd, bq, bt, bp, pay, gws, sd, mod, cfg] = await Promise.all([
+    sb.from('gameweek_status').select('*').eq('tournament_id', sid).order('number'),
+    sb.from('gameweek_dots').select('*').eq('tournament_id', sid),
+    sb.from('my_bonus_questions').select('*'),
+    sb.from('boost_types').select('*').order('sort_order'),
+    sb.from('boost_prices').select('*').eq('tournament_id', sid),
+    // Виплата Under 2.5 — на етап (boost_payouts, 231): рядок етапу перекриває дефолтний (tournament_id null).
+    sb.from('boost_payouts').select('*').or(`tournament_id.eq.${sid},tournament_id.is.null`),
+    // select('*'): прапори днів rivals_on/style_on зʼявились у 660 — без них сторінка має жити (усе увімкнено).
+    sb.from('gameweeks').select('*').eq('tournament_id', sid),
+    sb.from('stage_dots').select('*').eq('tournament_id', sid).maybeSingle(),
+    sb.from('tournament_modules').select('rivals').eq('root_key', S.root.key).maybeSingle(),
+    sb.from('manager_style_config').select('weekend_cap').eq('tournament_id', sid).maybeSingle(),
+  ]);
+  S.gameweeks = gw.data || [];
+  S.gwDots = {};
+  for (const d of (gwd.data || [])) S.gwDots[d.gameweek_id] = d;
+  S.stageDots = sd.data || {};
+  S.bonus = (bq.data || []).filter(q => q['етап'] === S.stage.key).sort((a, b) => a['поз'] - b['поз']);
+  S.bonusTodo = S.bonus.some(q => !q['зафіксовано'] && countdown(q['дедлайн']));
+  S.boostTypes = bt.data || [];
+  S.prices = bp.data || [];
+  S.payouts = pay.data || [];
+  S.hasRivals = !!(mod.data && mod.data.rivals);
+  S.styleCfg = !!cfg.data;
+  S.styleCap = cfg.data ? cfg.data.weekend_cap : null;
+  S.flags = {};
+  for (const g of (gws.data || [])) S.flags[g.id] = { rivals_on: g.rivals_on !== false, style_on: g.style_on !== false };
+  // Матчі всього етапу — потрібні для Overtime (et_possible), фіналу (is_final) і гейта «використати всі бусти».
+  S.mm = {};
+  const ids = (gws.data || []).map(g => g.id);
+  if (ids.length) {
+    const { data: ms } = await sb.from('matches').select('id,gameweek_id,et_possible,is_final').in('gameweek_id', ids);
+    for (const m of (ms || [])) S.mm[m.id] = { gw: m.gameweek_id, et: !!m.et_possible, fin: !!m.is_final };
+  }
+  // Нечіпаний вікенд: найближчий незакритий (прогнози ще не відкриті всім), інакше останній.
+  S.gw = S.gameweeks.find(g => !g.is_open) || S.gameweeks[S.gameweeks.length - 1] || null;
+}
+
+// =====================================================================
+//  РОЗДІЛИ ЕТАПУ
+// =====================================================================
+// D3: Bonus · Boosts · Predictions & Results · All Games · Leaderboard & Prize. General — Bonus + Leaderboard & Prize.
+// Bonus показуємо, лише коли в етапі є бонусні питання; Boosts — коли в етапі є ціни бустів.
+function tabsFor(st){
+  if (st.is_general) return [{ key: 'bonus', label: 'Bonus' }, { key: 'board', label: 'Leaderboard & Prize' }];
+  const tabs = [];
+  if (S.bonus.length) tabs.push({ key: 'bonus', label: 'Bonus' });
+  if (S.prices.length) tabs.push({ key: 'boosts', label: 'Boosts' });
+  tabs.push({ key: 'matches', label: 'Predictions & Results' }, { key: 'games', label: 'All Games' }, { key: 'board', label: 'Leaderboard & Prize' });
+  return tabs;
+}
+function defaultTab(){
+  if (S.stage.is_general) return S.bonus.length ? 'bonus' : 'board';
+  return 'matches';
+}
+function renderTabs(){
+  const gwDots = Object.values(S.gwDots || {});
+  const sd = S.stageDots || {};
+  const dot = {
+    bonus: S.bonusTodo,
+    matches: gwDots.some(d => d.predictions_todo || d.predictions_new),
+    boosts: !!(sd.boosts_todo || sd.boosts_draft_new || gwDots.some(d => d.boosts_new)),
+  };
+  $('tabs').innerHTML = tabsFor(S.stage).map(t => t.soon
+    ? `<button class="tab" disabled aria-disabled="true">${esc(t.label)}<span class="soon">скоро</span></button>`
+    : `<button class="tab" data-tab="${t.key}" aria-current="${S.tab === t.key}">${esc(t.label)}${dot[t.key] ? '<span class="new-dot" title="є що зробити"></span><span class="sr"> — є що зробити</span>' : ''}</button>`
+  ).join('');
+  $('tabs').querySelectorAll('button[data-tab]').forEach(b => { b.onclick = () => go(b.dataset.tab); });
+  centerActive($('tabs'));
+}
+
+async function go(tab){
+  // Перемальовування того самого екрана не має скидати прокрутку (скарга 12.08.2026 у старому кабінеті).
+  const same = S.tab === tab;
+  const keepY = window.scrollY;
+  S.tab = tab;
+  renderTabs();
+  if (!same) $('view').innerHTML = '<div class="spin">завантаження…</div>';
+  try {
+    if (tab === 'matches') await viewMatches();
+    else if (tab === 'bonus') await viewBonus();
+    else if (tab === 'boosts') await viewBoosts();
+    else if (tab === 'games') await viewGames();
+    else if (tab === 'board') await viewBoard();
+  } catch (e) {
+    console.error(e);
+    $('view').innerHTML = `<div class="msg err">${esc(e.message || e)}</div>`;
+  }
+  if (same) window.scrollTo(0, keepY);
+}
+
+function notMember(){
+  $('view').innerHTML = `<div class="card"><h2>Тебе немає у складі цього етапу</h2>
+    <p class="dim" style="margin:0">«${esc(stageLabel(S.stage))}» ти можеш лише переглядати в розділі Leaderboard &amp; Prize.</p></div>`;
+}
+
+// =====================================================================
+//  ПРОГНОЗИ: чіпи раундів
+//
+//  Назви ігрових днів у базі — «KPO · матч 1», «1/8 · матч 2», «Фінал» (шаблон ucl2027, SQL 619).
+//  Групуємо за частиною до «·». KPO (одна «голова», кілька днів) → чіпи «Матч 1», «Матч 2».
+//  Play-off → чіпи раундів 1/8 · 1/4 · 1/2 · Фінал, усередині — «Матч 1/Матч 2». Дедлайн і підтвердження —
+//  завжди свої в кожного ігрового дня; групування лише в інтерфейсі, правил і дедлайнів не міняє.
+// =====================================================================
+function splitTitle(t){
+  const i = t.indexOf('·');
+  return i < 0 ? [t.trim(), ''] : [t.slice(0, i).trim(), t.slice(i + 1).trim()];
+}
+function buildRounds(){
+  const parsed = S.gameweeks.map(g => {
+    const [head, sub] = splitTitle(g.title || ('Вікенд ' + g.number));
+    return { g, head, sub };
+  });
+  const heads = [...new Set(parsed.map(p => p.head))];
+  if (parsed.length > 1 && heads.length === 1 && parsed.every(p => p.sub))
+    return { mode: 'flat', chips: parsed.map(p => ({ label: cap(p.sub), gw: p.g })) };
+  return { mode: 'grouped', rounds: heads.map(h => ({ head: h, items: parsed.filter(p => p.head === h) })) };
+}
+let showDots = true;   // крапки «є що зробити» — лише на екрані прогнозів
+const gwDot = (g) => { const d = S.gwDots[g.gameweek_id]; return showDots && d && (d.predictions_todo || d.predictions_new); };
+const dotMark = '<span class="new-dot" title="є що зробити"></span><span class="sr"> — є що зробити</span>';
+
+function chipsHtml(dots = true){
+  showDots = dots;
+  const R = buildRounds();
+  const cur = S.gw.gameweek_id;
+  if (R.mode === 'flat') {
+    return `<nav class="nav-row" aria-label="Матчі етапу">${R.chips.map(c =>
+      `<button class="chip" data-gw="${c.gw.gameweek_id}" aria-current="${c.gw.gameweek_id === cur}">${esc(c.label)}${gwDot(c.gw) ? dotMark : ''}</button>`).join('')}</nav>`;
+  }
+  let html = '';
+  if (R.rounds.length > 1) {
+    html += `<nav class="nav-row" aria-label="Раунд">${R.rounds.map(r => {
+      const on = r.items.some(i => i.g.gameweek_id === cur);
+      const target = (r.items.find(i => !i.g.is_open) || r.items[0]).g.gameweek_id;
+      return `<button class="chip" data-gw="${target}" aria-current="${on}">${esc(r.head)}${r.items.some(i => gwDot(i.g)) ? dotMark : ''}</button>`;
+    }).join('')}</nav>`;
+  }
+  const round = R.rounds.find(r => r.items.some(i => i.g.gameweek_id === cur));
+  if (round && round.items.length > 1 && round.items.every(i => i.sub)) {
+    html += `<nav class="nav-row" aria-label="Матч раунду">${round.items.map(i =>
+      `<button class="chip" data-gw="${i.g.gameweek_id}" aria-current="${i.g.gameweek_id === cur}">${esc(cap(i.sub))}${gwDot(i.g) ? dotMark : ''}</button>`).join('')}</nav>`;
+  }
+  return html;
+}
+
+// =====================================================================
+//  ПРОГНОЗИ: дані
+// =====================================================================
+// Прапори дня (660): Rivals діє, коли він увімкнений на Турнірі (tournament_modules.rivals) і в самому дні;
+// Style — коли в етапі є manager_style_config і день не вимкнено. Немає прапорів у базі → усе увімкнено.
+const dayFlag = (g, k) => !g || ((S.flags[g.gameweek_id] || {})[k] !== false);
+const dayRivals = (g) => S.hasRivals && dayFlag(g, 'rivals_on');
+const dayStyle  = (g) => S.styleCfg && dayFlag(g, 'style_on');
+
+async function loadGameweek(gwId){
+  const gw = S.gameweeks.find(g => g.gameweek_id === gwId) || S.gw;
+  const rOn = dayRivals(gw), sOn = dayStyle(gw), none = Promise.resolve({ data: [] });
+  const me = S.me.participant_id;
+  const [mb, cf, st, rp, rs, sbd, sop, sst] = await Promise.all([
+    sb.from('match_board').select('*').eq('gameweek_id', gwId),
+    sb.from('confirmation_board').select('*').eq('gameweek_id', gwId),
+    sb.from('my_boost_stock').select('*').eq('participant_id', me),
+    // Дуелі дня. RLS: свою пару бачу завжди, чужі — коли підтвердили всі (день відкрито).
+    rOn ? sb.from('rival_board').select('*').eq('gameweek_id', gwId) : none,
+    // Усі мої суперники в цьому етапі — щоб не пропонувати того самого двічі.
+    rOn ? sb.from('rival_board').select('*').eq('tournament_id', S.stage.id).eq('chooser_id', me) : none,
+    sOn ? sb.from('style_board').select('*').eq('gameweek_id', gwId) : none,
+    // Стилі етапу з позначкою, у якому дні кожен уже витрачено.
+    sOn ? sb.rpc('style_options', { p_gameweek_id: gwId }) : none,
+    sOn ? sb.from('style_board').select('*').eq('tournament_id', S.stage.id).eq('participant_id', me) : none,
+  ]);
+  S.rivalPairs = rp.data || [];
+  S.myRivalsStage = rs.data || [];
+  S.styleRows = sbd.data || [];
+  S.styleOptions = sop.data || [];
+  S.myStylesStage = sst.data || [];
+
+  const rows = mb.data || [];
+  S.checks = cf.data || [];
+  S.iConfirmed = S.checks.some(c => c.participant_id === me && c.confirmed);
+  S.myPred = {};
+  S.stock = st.data || [];
+
+  const seen = new Map();
+  for (const r of rows) {
+    if (!seen.has(r.match_id)) {
+      seen.set(r.match_id, {
+        match_id: r.match_id, position: r.position, home_team: r.home_team, away_team: r.away_team,
+        competition: r.competition, kickoff_at: r.kickoff_at, status: r.status,
+        home_score: r.home_score, away_score: r.away_score, others: [],
+      });
+    }
+    if (r.participant_id === me) {
+      S.myPred[r.match_id] = {
+        home: r.pred_home, away: r.pred_away, home2: r.pred_home_2, away2: r.pred_away_2,
+        boost: r.boost_code, points: r.total_points, base: r.base_points, note: r.breakdown?.note,
+      };
+    } else if (r.participant_id) {
+      seen.get(r.match_id).others.push(r);
+    }
+  }
+  S.matches = [...seen.values()].sort((a, b) => a.position - b.position);
+
+  // Юніти (не Автопілот), що вже стоять на матчах цього дня: збереження не має їх мовчки знімати.
+  S.held = {};
+  for (const u of S.stock) {
+    if (u.match_id && u.boost_code !== 'autopilot' && S.matches.some(m => m.match_id === u.match_id)) S.held[u.match_id] = u;
+  }
+  apInit(gwId);
+
+  // Набране, але не підтверджене, пережиє перемикання чіпів і перемальовування (до підтвердження в базі нічого нема).
+  const dr = S.draft[gwId];
+  if (dr && !S.iConfirmed) {
+    for (const [id, v] of Object.entries(dr)) {
+      S.myPred[id] = { ...(S.myPred[id] || {}), home: v.home, away: v.away, home2: v.home2, away2: v.away2, ...('boost' in v ? { boost: v.boost } : {}) };
+    }
+  }
+}
+
+const isFilled = (m) => { const p = S.myPred[m.match_id]; return !!p && p.home != null && p.away != null; };
+
+// ── бусти: довідник, склад, правила матчу ──
+const BOOST_COLORS = {
+  double_predict: '#40c4ff', goal_diff: '#b388ff', x2: '#ffd740', total35: '#69f0ae',
+  under25: '#78909c', autopilot: '#ff9100', btts: '#ff4081', x3: '#ff5252', overtime: '#2dd4bf',
+};
+const boostColor = (c) => BOOST_COLORS[c] || '#9fb0e6';
+const typeOf = (c) => S.boostTypes.find(x => x.code === c) || { code: c, title: c, description: '' };
+const priceOf = (c) => { const p = S.prices.find(x => x.boost_code === c); return p ? p.price : 0; };
+const maxUnitsOf = (c) => { const p = S.prices.find(x => x.boost_code === c); return p && p.max_units != null ? p.max_units : null; };
+function payoutOf(code){
+  const rows = S.payouts.filter(x => x.boost_code === code);
+  const r = rows.find(x => x.tournament_id === S.stage.id) || rows.find(x => x.tournament_id == null);
+  return r ? r.payout : null;
+}
+// Бусти ЦЬОГО етапу — лише ті, що мають ціну; від найдешевшого до найдорожчого.
+const activeBoosts = () => S.boostTypes.filter(b => S.prices.some(p => p.boost_code === b.code)).sort((a, b) => priceOf(a.code) - priceOf(b.code));
+const boostOrder = (codes) => [...codes].sort((a, b) => priceOf(a) - priceOf(b));
+
+const mmOf = (id) => S.mm[id] || {};
+// Фінал без бустів (tournaments.boosts_on_final=false): на ньому ні буста, ні Overtime, ні кандидата Автопілота.
+const boostSlotOk = (id) => !(mmOf(id).fin && S.stage.boosts_on_final === false);
+// Останній день етапу, де бусти ще можливі (не просто останній — у Play-off це фінал без бустів).
+function lastBoostGw(){
+  let best = 0;
+  for (const g of S.gameweeks) {
+    if (Object.entries(S.mm).some(([id, m]) => m.gw === g.gameweek_id && boostSlotOk(id))) best = Math.max(best, g.number);
+  }
+  return best;
+}
+
+// Склад у розрізі цього дня: free — код → вільні юніти; heldBy — match_id → юніт, уже прикріплений до матчу цього дня.
+function boostPool(){
+  const free = {}, heldBy = {};
+  for (const u of S.stock) {
+    if (u.boost_code === 'autopilot') continue;
+    if (u.match_id && S.matches.some(m => m.match_id === u.match_id)) heldBy[u.match_id] = u;
+    else if (u.status === 'in_stock') (free[u.boost_code] ||= []).push(u);
+  }
+  return { free, heldBy };
+}
+// Скільки юнітів кожного коду розкладено по матчах прямо зараз (без тих, що вже прикріплені в базі).
+function boostUsedNow(){
+  const { heldBy } = boostPool();
+  const used = {};
+  for (const m of S.matches) {
+    const b = (S.myPred[m.match_id] || {}).boost;
+    if (!b || b === 'autopilot') continue;
+    if (heldBy[m.match_id] && heldBy[m.match_id].boost_code === b) continue;
+    used[b] = (used[b] || 0) + 1;
+  }
+  return used;
+}
+// На останньому «бустовому» дні всі куплені бусти мають бути використані — інакше драфт закривається з невитраченим.
+// Рахуємо лише те, що РЕАЛЬНО можна покласти (Overtime — тільки на вільний матч із можливим ET; Автопілот — якщо є 2 вільні
+// матчі), і не більше, ніж вільних матчів: інакше гейт вимагав би неможливого й день не підтвердився б НІКОЛИ.
+function boostLeftover(){
+  if (!S.prices.length || !S.gw || S.gw.number !== lastBoostGw()) return 0;
+  const { free } = boostPool();
+  const used = boostUsedNow();
+  const slots = S.matches.filter(m => boostSlotOk(m.match_id) && !(S.myPred[m.match_id] || {}).boost && !S.ap.picks.includes(m.match_id));
+  const etSlots = slots.filter(m => mmOf(m.match_id).et).length;
+  let n = 0;
+  for (const code of Object.keys(free)) {
+    let k = Math.max(0, free[code].length - (used[code] || 0));
+    if (code === 'overtime') k = Math.min(k, etSlots);
+    n += k;
+  }
+  if (S.ap.unit && S.ap.unit.status === 'in_stock' && S.ap.picks.length < 2 && slots.length >= 2) n += 1;
+  return Math.min(n, slots.length);
+}
+
+// Автопілот: юніт цього дня, збережені кандидати, чернетка вибору (до підтвердження).
+function apInit(gwId){
+  const here = (id) => S.matches.some(m => m.match_id === id);
+  const mine = (u) => (u.autopilot_candidates || []).some(here);
+  const units = S.stock.filter(u => u.boost_code === 'autopilot' && (u.status === 'in_stock' || mine(u)));
+  const unit = units.find(mine) || units.find(u => u.status === 'in_stock') || null;
+  const saved = unit ? (unit.autopilot_candidates || []).filter(here) : [];
+  const d = S.apDraft[gwId];
+  S.ap = {
+    unit, saved,
+    picks: d ? d.picks.filter(here) : saved.slice(),
+    on: d ? d.on : false,
+    count: S.stock.filter(u => u.boost_code === 'autopilot').length,
+  };
+}
+const apStore = () => { if (S.gw) S.apDraft[S.gw.gameweek_id] = { picks: S.ap.picks.slice(), on: S.ap.on }; };
+
+// Гейти підтвердження: усе, що вимагає сервер або правила дня. Порожній масив — можна.
+function todo(){
+  collectScores();
+  const gaps = [];
+  const noScore = S.matches.filter(m => !isFilled(m)).length;
+  if (noScore) gaps.push(`${noScore} ${noScore === 1 ? 'матч' : (noScore < 5 ? 'матчі' : 'матчів')} без прогнозу`);
+  const dpGap = S.matches.filter(m => { const p = S.myPred[m.match_id]; return p && p.boost === 'double_predict' && (p.home2 == null || p.away2 == null); }).length;
+  if (dpGap) gaps.push(`другий рахунок для Double Predict${dpGap > 1 ? ` ×${dpGap}` : ''}`);
+  if (dayRivals(S.gw) && !S.rivalPairs.some(r => r.chooser_id === S.me.participant_id)) gaps.push('суперник у Rivals');
+  if (dayStyle(S.gw) && !S.styleOptions.some(o => o.is_current)) gaps.push('тренерський стиль');
+  const left = boostLeftover();
+  if (left) gaps.push(`використати всі бусти (${left} у запасі)`);
+  return gaps;
+}
+
+function collectScores(){
+  const v = $('view');
+  for (const m of S.matches) {
+    const card = v.querySelector(`[data-match="${m.match_id}"]`);
+    if (!card) continue;
+    const num = (sel) => { const x = card.querySelector(sel); return !x || x.value === '' ? null : Number(x.value); };
+    S.myPred[m.match_id] = { ...(S.myPred[m.match_id] || {}), home: num('.sc-h'), away: num('.sc-a'), home2: num('.sc-h2'), away2: num('.sc-a2') };
+  }
+  // Чернетку пишемо лише коли в DOM стоять картки ВСІХ матчів цього дня: під час перемальовування
+  // на інший день там ще старі картки, і тоді дані нових матчів не з чого зібрати.
+  if (S.gw && !S.iConfirmed && S.matches.length && S.matches.every(m => v.querySelector(`[data-match="${m.match_id}"]`))) {
+    S.draft[S.gw.gameweek_id] = Object.fromEntries(S.matches.map(m => {
+      const p = S.myPred[m.match_id];
+      return [m.match_id, { home: p.home, away: p.away, home2: p.home2, away2: p.away2, boost: p.boost ?? null }];
+    }));
+  }
+}
+
+function refreshConfirmState(){
+  const btn = $('btn-confirm');
+  if (!btn) return;
+  const gaps = todo();
+  btn.disabled = gaps.length > 0;
+  const note = $('confirm-note');
+  if (note) note.textContent = gaps.length ? `Щоб підтвердити, лишилось: ${gaps.join(', ')}.` : 'Перед збереженням покажемо, що саме ти обрав.';
+  const total = S.matches.length, filled = S.matches.filter(isFilled).length;
+  const cnt = $('pred-count');
+  if (cnt) { cnt.textContent = `${filled} з ${total}`; cnt.className = 't mono ' + (filled < total ? 'todo' : 'done'); }
+  const left = $('pred-left');
+  if (left) left.textContent = filled < total ? `лишилось заповнити ${total - filled}` : 'усе заповнено';
+}
+
+// =====================================================================
+//  ПРОГНОЗИ: екран
+// =====================================================================
+async function viewMatches(){
+  if (!S.me) return notMember();
+  if (!S.gameweeks.length) {
+    $('view').innerHTML = `<div class="card"><h2>Матчів ще немає</h2><p class="dim" style="margin:0">Адмін ще не завів розклад.</p></div>`;
+    return;
+  }
+  if (!S.gw) S.gw = S.gameweeks[0];
+  await loadGameweek(S.gw.gameweek_id);
+
+  // Переглянув — гасимо крапку одразу, не чекаючи сервера (файл 147).
+  const dots = S.gwDots[S.gw.gameweek_id];
+  if (dots && dots.predictions_new) { dots.predictions_new = false; renderTabs(); }
+  sb.rpc('mark_seen', { p_tournament: S.stage.id, p_gameweek: S.gw.gameweek_id, p_kind: 'predictions' }).then(() => {}, () => {});
+
+  const open = S.gw.is_open;                                   // підтвердили всі — видно чужі прогнози
+  const deadlinePassed = !countdown(S.gw.deadline_at);
+  const locked = open || S.iConfirmed || deadlinePassed;       // мої відповіді більше не редагуються
+  const total = S.matches.length, filled = S.matches.filter(isFilled).length, missing = total - filled;
+  const left = countdown(S.gw.deadline_at);
+  const rOn = dayRivals(S.gw), sOn = dayStyle(S.gw);
+  const boostsHere = S.prices.length > 0 && S.matches.some(m => boostSlotOk(m.match_id));
+
+  let html = chipsHtml();
+  html += `<div class="deadline ${open || deadlinePassed ? 'closed' : ''}">
+    <div>
+      <div class="cap">${esc(S.gw.title || ('Вікенд ' + S.gw.number))}</div>
+      <div class="t">${open ? 'прогнози відкрито' : (left || 'дедлайн минув')}</div>
+      <div class="when">${open ? 'усі підтвердили — чужі прогнози видно' : (left ? `прийом прогнозів до ${esc(fmtDeadline(S.gw.deadline_at))}` : 'прийом прогнозів закрито')}</div>
+    </div>
+    <div class="right">
+      <div class="cap">прогнози</div>
+      <div class="t mono ${missing ? 'todo' : 'done'}" id="pred-count">${filled} з ${total}</div>
+      <div class="when" id="pred-left">${missing ? `лишилось заповнити ${missing}` : 'усе заповнено'}</div>
+    </div>
+  </div>`;
+
+  if (S.gw.deadline_note) html += `<div class="msg ok">Дедлайн зсунуто: ${esc(S.gw.deadline_note)}</div>`;
+  if (S.iConfirmed && !open) html += `<div class="msg ok">Твої прогнози зафіксовано. Чекаємо решту — коли підтвердять усі, прогнози відкриються. Поправити їх тепер можна лише через адміна.</div>`;
+  else if (!S.iConfirmed && deadlinePassed && !open) html += `<div class="msg err">Дедлайн минув — прийом прогнозів закрито.</div>`;
+
+  html += `<div class="card tight">
+    <div class="cap" style="margin-bottom:8px">Підтвердили · ${S.gw.confirmed_count} з ${S.gw.participant_count}</div>
+    <div class="checks">${[...S.checks].sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(c =>
+      `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'підтвердив' : 'ще ні'}</span></span>`).join('')}</div>
+  </div>`;
+
+  if (!locked && boostsHere && S.ap.unit) html += `<div id="ap-bar"></div>`;
+
+  for (const m of S.matches) {
+    const p = S.myPred[m.match_id] || {};
+    const dis = locked ? 'disabled' : '';
+    const mx = mmOf(m.match_id);
+    const code = p.boost || null;
+    const canBoost = boostsHere && boostSlotOk(m.match_id);
+    html += `<article class="match ${code ? 'boosted' : ''}" ${code ? `style="--bc:${boostColor(code)}"` : ''} data-match="${m.match_id}" aria-label="${esc(m.home_team)} — ${esc(m.away_team)}">
+      <div class="match-meta">
+        <span>${esc(matchWhen(m.kickoff_at))}</span>
+        ${m.competition ? `<span class="tag">${esc(m.competition)}</span>` : ''}
+        ${mx.fin ? '<span class="tag">Фінал</span>' : ''}
+        ${mx.et && S.prices.some(x => x.boost_code === 'overtime') ? '<span class="tag" title="Може бути додатковий час — тут працює Overtime">можливий ET</span>' : ''}
+        ${locked && code ? `<span class="tag btag" style="--bc:${boostColor(code)}">${esc(typeOf(code).title)}</span>` : ''}
+      </div>
+      <div class="match-body">
+        <div class="team home">${esc(m.home_team)}</div>
+        <input class="sc sc-h" type="number" min="0" max="20" inputmode="numeric" pattern="[0-9]*" value="${p.home ?? ''}" ${dis} aria-label="${esc(m.home_team)}: рахунок прогнозу">
+        <span class="sep" aria-hidden="true">:</span>
+        <input class="sc sc-a" type="number" min="0" max="20" inputmode="numeric" pattern="[0-9]*" value="${p.away ?? ''}" ${dis} aria-label="${esc(m.away_team)}: рахунок прогнозу">
+        <div class="team away">${esc(m.away_team)}</div>
+      </div>
+      ${canBoost || p.home2 != null ? `<div class="dp-row" ${code === 'double_predict' || p.home2 != null ? '' : 'hidden'}>другий рахунок
+        <input class="sc sc-h2" type="number" min="0" max="20" inputmode="numeric" value="${p.home2 ?? ''}" ${dis} aria-label="${esc(m.home_team)}: другий рахунок">
+        <span aria-hidden="true">:</span>
+        <input class="sc sc-a2" type="number" min="0" max="20" inputmode="numeric" value="${p.away2 ?? ''}" ${dis} aria-label="${esc(m.away_team)}: другий рахунок"></div>` : ''}
+      ${!locked && canBoost ? `<div class="boost-row" data-boosts="${m.match_id}" role="group" aria-label="Бусти на матч"></div>` : ''}
+      ${m.status === 'played' ? breakdownHtml(m, p) : ''}
+    </article>`;
+  }
+
+  if (rOn) html += `<div id="rival-box"></div>`;
+  if (sOn) html += `<div id="style-box"></div>`;
+
+  // Сума очок дня — лише коли є що рахувати.
+  const played = S.matches.filter(m => m.status === 'played');
+  if (played.length) {
+    const matchSum = played.reduce((acc, m) => acc + ((S.myPred[m.match_id] || {}).points ?? 0), 0);
+    const myRiv = S.rivalPairs.find(r => r.chooser_id === S.me.participant_id);
+    const myStl = S.styleRows.find(r => r.participant_id === S.me.participant_id);
+    const rivPts = myRiv && myRiv.scored ? (myRiv.points || 0) : 0, stlPts = myStl && myStl.scored ? (myStl.points || 0) : 0;
+    html += `<div class="card tight">
+      <div class="sum"><span>Очки за матчі й бусти</span><span class="v">${matchSum}</span></div>
+      ${rOn && myRiv && myRiv.scored ? `<div class="sum" style="margin-top:6px"><span class="dim">⚔️ Rivals</span><span class="v" style="font-size:18px">+${rivPts}</span></div>` : ''}
+      ${sOn && myStl && myStl.scored ? `<div class="sum" style="margin-top:6px"><span class="dim">👔 Manager Style</span><span class="v" style="font-size:18px">+${stlPts}</span></div>` : ''}
+      ${(rivPts || stlPts) ? `<div class="sum" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--t-border-subtle)"><span>Усього за ігровий день</span><span class="v">${matchSum + rivPts + stlPts}</span></div>` : ''}
+    </div>`;
+  }
+
+  if (!locked) {
+    const gaps = todo();
+    html += `<button class="btn primary block" id="btn-confirm" ${gaps.length ? 'disabled' : ''}>Підтверджую</button>
+      <p class="dim" id="confirm-note" style="text-align:center;margin:10px 0 0;font-size:14px">${
+        gaps.length ? `Щоб підтвердити, лишилось: ${esc(gaps.join(', '))}.` : 'Перед збереженням покажемо, що саме ти обрав.'}</p>`;
+  }
+
+  $('view').innerHTML = html;
+
+  $('view').querySelectorAll('[data-gw]').forEach(b => {
+    b.onclick = () => { collectScores(); S.gw = S.gameweeks.find(g => g.gameweek_id === b.dataset.gw); go('matches'); };
+  });
+  $('view').querySelectorAll('nav.nav-row').forEach(centerActive);
+  if (rOn) renderRivalBox(open);
+  if (sOn) renderStyleBox(locked, open);
+  if (!locked && boostsHere) { renderBoostPickers(); renderApBar(); }
+  const cb = $('btn-confirm');
+  if (cb) cb.onclick = reviewAndSave;
+  if (!locked) {
+    $('view').querySelectorAll('.sc').forEach(i => i.addEventListener('input', refreshConfirmState));
+    // Колір картки під буст, що вже стоїть (з чернетки чи з бази).
+    S.matches.forEach(m => paintCard(m.match_id));
+  }
+}
+
+function breakdownHtml(m, p){
+  if (p.points == null) return `<div class="actual">факт ${m.home_score}:${m.away_score} · <span class="faint">прогнозу не було</span></div>`;
+  const base = p.base ?? p.points;
+  return `<div class="actual">факт ${m.home_score}:${m.away_score} · <span class="pts">${ptsWord(p.points)}</span>
+    <div class="note">рахунок → ${ptsWord(base)}${p.note ? ' · ' + esc(p.note) : ''}</div></div>`;
+}
+
+// =====================================================================
+//  БУСТИ НА МАТЧІ + АВТОПІЛОТ
+// =====================================================================
+// Колір і клас картки — ОДНА функція для всіх станів (клік по чіпу, вибір кандидата Автопілота, перший показ):
+// інакше смуга лишається від попереднього стану (баг старого кабінету, 2026).
+function paintCard(id){
+  const card = $('view').querySelector(`[data-match="${id}"]`);
+  if (!card) return;
+  const p = S.myPred[id] || {};
+  const ap = S.ap.picks.includes(id);
+  const code = ap ? 'autopilot' : (p.boost || null);
+  card.classList.toggle('boosted', !!code);
+  if (code) card.style.setProperty('--bc', boostColor(code)); else card.style.removeProperty('--bc');
+  card.classList.toggle('picked', ap);
+  const dp = card.querySelector('.dp-row');
+  if (dp) dp.hidden = !(p.boost === 'double_predict' || p.home2 != null);
+}
+
+function renderBoostPickers(){
+  const { free, heldBy } = boostPool();
+  const used = boostUsedNow();
+  const codes = new Set([...Object.keys(free), ...Object.values(heldBy).map(u => u.boost_code)]);
+  for (const m of S.matches) {
+    const host = $('view').querySelector(`[data-boosts="${m.match_id}"]`);
+    if (!host) continue;
+    const cur = (S.myPred[m.match_id] || {}).boost;
+    let chips = '';
+    for (const code of boostOrder(codes)) {
+      if (code === 'overtime' && !mmOf(m.match_id).et) continue;   // Overtime — лише на матч, де може бути ET
+      const t = typeOf(code), on = cur === code;
+      const leftN = (free[code] ? free[code].length : 0) - (used[code] || 0);
+      const out = !on && leftN <= 0;
+      chips += `<button type="button" class="bchip${on ? ' on' : ''}${out ? ' out' : ''}" style="--bc:${boostColor(code)}" aria-pressed="${on}" ${out ? 'disabled' : ''}
+        data-set-boost="${m.match_id}" data-code="${code}" title="${esc(t.description)}">${esc(t.title)}${on ? '' : ' ×' + Math.max(leftN, 0)}</button>`;
+    }
+    if (cur && cur !== 'autopilot') chips += `<button type="button" class="bchip" style="--bc:var(--t-text-3)" data-set-boost="${m.match_id}" data-code="">зняти</button>`;
+    host.innerHTML = chips || '<span class="none">вільних бустів немає</span>';
+  }
+  $('view').querySelectorAll('[data-set-boost]').forEach(b => { b.onclick = () => setBoost(b.dataset.setBoost, b.dataset.code); });
+}
+
+function setBoost(id, code){
+  const p = S.myPred[id] = S.myPred[id] || {};
+  p.boost = code || null;
+  // Матч з буста не може бути кандидатом Автопілота.
+  if (code) {
+    const i = S.ap.picks.indexOf(id);
+    if (i >= 0) { S.ap.picks.splice(i, 1); apStore(); }
+  }
+  collectScores();               // пише чернетку разом із бустом
+  renderBoostPickers();
+  renderApBar();
+  paintCard(id);
+  refreshConfirmState();
+}
+
+function renderApBar(){
+  const host = $('ap-bar');
+  if (!host) return;
+  const u = S.ap.unit;
+  if (!u) { host.innerHTML = ''; return; }
+  const n = S.ap.picks.length;
+  host.innerHTML = `<div class="card tight ap-card" style="--bc:${boostColor('autopilot')}">
+    <div class="bcard-row">
+      <div>
+        <b style="color:var(--bc)">Автопілот</b>
+        <div class="mech-note" style="margin:3px 0 0">Обери два матчі — система сама подвоїть той, де вийде більше очок.${
+          S.ap.count > 1 ? ` На один ігровий день працює лише <b>один</b> Автопілот — у тебе куплено ${S.ap.count}.` : ''}</div>
+      </div>
+      <div class="big" aria-label="обрано матчів">${n}/2</div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button type="button" class="btn sm" id="ap-toggle" aria-pressed="${S.ap.on}">${S.ap.on ? 'Готово' : (n ? 'Змінити матчі' : 'Обрати матчі')}</button>
+      ${n ? '<button type="button" class="btn ghost sm" id="ap-off">Зняти Автопілот</button>' : ''}
+    </div>
+  </div>`;
+  $('ap-toggle').onclick = () => { S.ap.on = !S.ap.on; apStore(); renderApBar(); refreshConfirmState(); };
+  if ($('ap-off')) $('ap-off').onclick = () => { S.ap.picks = []; S.ap.on = false; apStore(); renderApBar(); refreshConfirmState(); };
+  paintApTargets();
+}
+
+// У режимі вибору кандидатів картки матчів клікаються; матч, де вже стоїть інший буст (або фінал без бустів), — заблоковано.
+function paintApTargets(){
+  for (const m of S.matches) {
+    const card = $('view').querySelector(`[data-match="${m.match_id}"]`);
+    if (!card) continue;
+    paintCard(m.match_id);
+    card.onclick = null;
+    card.classList.toggle('ap-pick', S.ap.on);
+    const p = S.myPred[m.match_id] || {};
+    const busy = !boostSlotOk(m.match_id) || (p.boost && p.boost !== 'autopilot');
+    card.classList.toggle('ap-blocked', !!(S.ap.on && busy));
+    if (!S.ap.on || busy) continue;
+    card.onclick = (e) => {
+      if (e.target.closest('input,button')) return;
+      const i = S.ap.picks.indexOf(m.match_id);
+      if (i >= 0) S.ap.picks.splice(i, 1);
+      else if (S.ap.picks.length < 2) S.ap.picks.push(m.match_id);
+      else return flash('err', 'Уже обрано два матчі. Зніми один, щоб додати інший.');
+      apStore();
+      renderApBar();
+      refreshConfirmState();
+    };
+  }
+}
+
+// =====================================================================
+//  RIVALS ⚔️ — дуель дня (лише в днях, де механіку ввімкнено)
+// =====================================================================
+function rivalMark(status, points){
+  if (status === 'win')  return `<span class="res-w">⚔️ переміг +${points}</span>`;
+  if (status === 'draw') return `<span class="res-n">⚔️ нічия +${points}</span>`;
+  if (status === 'loss') return `<span class="res-n">⚔️ поразка +0</span>`;
+  return `<span class="res-n">⚔️ очікує</span>`;
+}
+// Очки, що вирішують дуелі: матчі + бусти + Manager Style (без самого Rivals — інакше вийшло б саме на себе).
+function duelTotals(){
+  const t = {};
+  const add = (n, v) => { t[n] = (t[n] || 0) + (v || 0); };
+  S.matches.forEach(m => {
+    const mine = S.myPred[m.match_id];
+    if (mine && mine.points != null) add(S.me.display_name, mine.points);
+    (m.others || []).forEach(o => { if (o.total_points != null) add(o.display_name, o.total_points); });
+  });
+  (S.styleRows || []).forEach(r => { if (r.points != null) add(r.display_name, r.points); });
+  return t;
+}
+
+function renderRivalBox(open){
+  const box = $('rival-box');
+  if (!box) return;
+  const myPick = S.rivalPairs.find(r => r.chooser_id === S.me.participant_id);
+  const scored = S.rivalPairs.some(r => r.scored);
+  const usedUp = !!(open && myPick && myPick.post_open_used);
+  const confirmedLock = S.iConfirmed && !open;
+  // Сервер тримає вибір суперника ще 2 год після дедлайну (rival_pick); дзеркалимо цю межу.
+  const windowPassed = Date.now() >= new Date(S.gw.deadline_at).getTime() + 2 * 3600 * 1000;
+  const locked = windowPassed || scored || usedUp || confirmedLock;
+
+  const rivalDays = S.gameweeks.filter(dayRivals).length;
+  const rivalMax = rivalDays * 2;
+  const rivalGot = (S.myRivalsStage || []).reduce((a, r) => a + (r.points || 0), 0);
+  const usedGw = {};
+  S.myRivalsStage.filter(r => r.gameweek_id !== S.gw.gameweek_id).forEach(r => { usedGw[r.rival_name] = r.gameweek_number; });
+  const candidates = (S.checks || []).filter(c => c.participant_id !== S.me.participant_id).map(c => c.display_name);
+  const dayNo = (n) => `д. ${n}`;
+
+  let inner = `<div class="mech-h"><b>⚔️ Rivals · дуель ігрового дня</b>
+      <span class="mech-score ${rivalGot ? 'got' : ''}" title="взято за етап із можливих">${rivalGot}/${rivalMax}</span></div>
+    <p class="mech-note">Порівнюються твої очки за цей день і суперникові: матчі, бусти й Manager Style, без самого Rivals. Виграв — +2, програв — 0; рівно — спершу точні рахунки, далі нічия (по +1 кожному).</p>`;
+
+  if (locked) {
+    const why = scored ? 'Результати дня внесені — дуель зіграна, суперник зафіксований.'
+      : usedUp ? 'Зміну після відкриття вже використано — суперник зафіксований до кінця дня.'
+      : confirmedLock ? 'День підтверджено — суперник зафіксований разом із прогнозами. Коли підтвердять усі й стануть видні чужі прогнози, його можна буде переобрати один раз.'
+      : 'Час вибору суперника минув.';
+    inner += myPick
+      ? `<div class="opts"><button class="opt on" disabled>${esc(myPick.rival_name)}</button></div>`
+      : `<p class="dim" style="margin:0">Суперника на цей день ти не обрав.</p>`;
+    inner += `<div class="mech-line">${esc(why)}</div>`;
+  } else {
+    const chips = candidates.map(n => {
+      const isMine = myPick && myPick.rival_name === n;
+      const used = !isMine ? usedGw[n] : null;
+      return `<button type="button" class="opt${isMine ? ' on' : ''}" data-rival="${esc(n)}" aria-pressed="${!!isMine}" ${used != null ? 'disabled' : ''}>${esc(n)}${used != null ? `<span class="tiny">${dayNo(used)}</span>` : ''}</button>`;
+    }).join('');
+    inner += `<p class="mech-note" style="margin-top:0">Обери одного суперника. Того самого двічі за етап брати не можна — вже використані сірі, з номером дня.</p>
+      <div class="opts" id="rival-pick" role="group" aria-label="Суперник">${chips}</div>
+      ${open ? `<button type="button" class="btn primary block" id="rival-confirm-change" disabled style="margin-top:12px">Підтвердити зміну суперника</button>` : ''}
+      <div class="mech-line">${myPick ? `Твій суперник: <b>${esc(myPick.rival_name)}</b>. ` : ''}${open
+        ? '<b>День відкрито.</b> Тепер видно чужі прогнози, і суперника можна переобрати <b>рівно один раз</b>: подивитись, у кого день складається краще. Після цього — зафіксовано.'
+        : 'Поки не підтвердив день, суперника можна міняти скільки завгодно. Підтвердив — вибір фіксується разом із прогнозами. Коли підтвердять усі, буде ще одна, остання зміна.'}</div>
+      <div id="rival-msg" role="alert"></div>`;
+  }
+
+  if (open && S.rivalPairs.length) {
+    const tot = duelTotals();
+    inner += `<div class="pairs"><div class="cap">Дуелі дня</div>${S.rivalPairs.slice().sort((a, b) => a.chooser_name.localeCompare(b.chooser_name, 'uk')).map(r => {
+      const first = r.first_rival_name;
+      const hist = first ? (first !== r.rival_name ? `↪ спочатку обрав ${esc(first)}, змінив на ${esc(r.rival_name)}` : `↪ обрав ${esc(first)} одразу, без змін`) : '';
+      return `<div class="pair"><div><b>${esc(r.chooser_name)}</b> <span class="faint">${tot[r.chooser_name] ?? 0}</span> <span class="faint">проти</span> ${esc(r.rival_name)} <span class="faint">${tot[r.rival_name] ?? 0}</span>${hist ? `<div class="sub">${hist}</div>` : ''}</div><div>${rivalMark(r.status, r.points)}</div></div>`;
+    }).join('')}</div>`;
+  }
+
+  inner += `<details class="bex"><summary>Як це рахується — приклади</summary><div>${esc(
+`Дуель дня рахується від очок за цей день — матчі, бусти, Manager Style, без самого Rivals. При рівності суми — вгадані точні рахунки.
+
+• у тебе 7, у суперника 4 — тобі +2, йому 0
+• у вас по 5 за прогнозами, але в тебе +1 за стиль, а в нього стилю нема — тобі +2 завдяки стилю
+• порівну і за прогнозами, і за стилем, але в тебе 1 точний рахунок, у нього жодного — тобі +2
+• рівно все, включно з точними — по +1 обом
+
+⚠️ Дуель — це твої власні очки, а не відібрані в суперника: обидва можете виграти свої дуелі в одному дні.
+⚠️ Нічия дає по одному очку кожному — зовсім без очок дуель лишає тільки програного.
+⚠️ Одного суперника двічі за етап брати не можна.
+
+За етап дуелі дають щонайбільше ${rivalMax} очок — по 2 за кожен із ${rivalDays} днів із Rivals.
+
+Коли міняти:
+• поки не підтвердив день — скільки завгодно
+• підтвердив — зафіксовано разом із прогнозами
+• коли підтвердять усі й стануть видні чужі прогнози — ще рівно одна зміна`)}</div></details>`;
+
+  box.innerHTML = `<div class="card tight">${inner}</div>`;
+
+  if (locked) return;
+  if (open) {
+    // Після відкриття зміна ОСТАННЯ: клік лише позначає вибір, зберігає кнопка через модалку.
+    let pending = myPick ? myPick.rival_name : null;
+    const cbtn = $('rival-confirm-change');
+    box.querySelectorAll('[data-rival]').forEach(b => {
+      b.onclick = () => {
+        pending = b.dataset.rival;
+        box.querySelectorAll('[data-rival]').forEach(x => { const on = x.dataset.rival === pending; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+        cbtn.disabled = pending === (myPick && myPick.rival_name);
+      };
+    });
+    cbtn.onclick = () => showModal('Підтвердити зміну суперника',
+      `<p style="margin:0 0 8px">Новий суперник: <b>${esc(pending)}</b>.</p><p class="dim" style="margin:0">Це остання зміна цього дня — після підтвердження суперника більше не можна буде переобрати.</p>`,
+      'Так, міняю', async () => {
+        const { error } = await sb.rpc('rival_pick', { p_gameweek_id: S.gw.gameweek_id, p_rival_name: pending });
+        if (error) throw new Error(error.message);
+        closeModal();
+        await go('matches');
+      });
+  } else {
+    // До підтвердження міняти можна вільно — зберігаємо одразу; набрані рахунки лишаються в чернетці.
+    box.querySelectorAll('[data-rival]').forEach(b => {
+      b.onclick = async () => {
+        b.disabled = true;
+        collectScores();
+        const { error } = await sb.rpc('rival_pick', { p_gameweek_id: S.gw.gameweek_id, p_rival_name: b.dataset.rival });
+        if (error) { b.disabled = false; $('rival-msg').innerHTML = `<div class="msg err" style="margin:10px 0 0">${esc(error.message)}</div>`; return; }
+        await go('matches');
+      };
+    });
+  }
+}
+
+// =====================================================================
+//  MANAGER STYLE 👔 — стиль дня (лише в днях, де механіку ввімкнено)
+//  Поводиться як прогнози: фіксується підтвердженням. Нараховується за ФІНАЛЬНИМИ рахунками матчів дня —
+//  твої прогнози на нього не впливають. Не обрав сам — підтвердити день не можна (гейт у todo()).
+// =====================================================================
+function styleFace(o, px){
+  return o.photo_url
+    ? `<img src="${esc(o.photo_url)}" alt="" width="${px}" height="${px}" style="border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px">`
+    : `<span class="ic" aria-hidden="true">${esc(o.icon || o.style_icon || '👔')}</span>`;
+}
+
+function renderStyleBox(locked, open){
+  const box = $('style-box');
+  if (!box) return;
+  const opts = S.styleOptions || [];
+  if (!opts.length) { box.innerHTML = ''; return; }
+  const mine = (S.styleRows || []).find(r => r.participant_id === S.me.participant_id);
+  const cur = opts.find(o => o.is_current);
+  const cap = S.styleCap;
+  const noCap = !(cap && cap < 99);                // 99+ = «стелю знято» (колонка NOT NULL > 0)
+  const days = S.gameweeks.filter(dayStyle).length;
+  const styleMax = noCap ? 0 : cap * days;
+  const got = (S.myStylesStage || []).reduce((a, r) => a + (r.points || 0), 0);
+  const free = opts.filter(o => o.used_gameweek == null && !o.is_current).length;
+  const dayNoOf = (n) => { const g = S.gameweeks.find(x => x.number === n); return g ? g.number : n; };
+
+  let inner = `<div class="mech-h"><b>👔 Manager Style · один стиль на ігровий день</b>
+      ${styleMax ? `<span class="mech-score ${got ? 'got' : ''}" title="взято за етап із можливих">${got}/${styleMax}</span>` : (got ? `<span class="mech-score got">${got}</span>` : '')}</div>
+    <p class="mech-note">Очки за стиль нараховуються за <b>фінальними рахунками матчів</b> дня — твої прогнози тут не враховуються${
+      noCap ? ', без стелі' : `, максимум ${ptsWord(cap)} за день`}. Той самий стиль двічі за етап узяти не можна.</p>`;
+
+  if (locked) {
+    inner += cur
+      ? `<div>Твій стиль на цей день: <b>${styleFace(cur, 22)}${esc(cur.title)}</b>${mine && mine.auto_assigned ? ' <span class="faint">· кинуто системою</span>' : ''}</div>
+         <div class="mech-line">${esc(cur.description)}</div>`
+      : `<p class="dim" style="margin:0">Стиль на цей день не обрано — система кине випадковий, коли підтвердиш.</p>`;
+  } else {
+    inner += `<div class="opts" role="group" aria-label="Тренерський стиль">${opts.map(o => {
+      const used = o.used_gameweek != null;
+      return `<button type="button" class="opt${o.is_current ? ' on' : ''}" data-style="${esc(o.code)}" aria-pressed="${!!o.is_current}" ${used ? 'disabled' : ''} title="${esc(o.description)}">${styleFace(o, 18)}${esc(o.title)}${used ? `<span class="tiny">д. ${dayNoOf(o.used_gameweek)}</span>` : ''}</button>`;
+    }).join('')}</div>
+    <div class="mech-line">${cur ? `Обрано: <b>${esc(cur.title)}</b> — ${esc(cur.description)}` : 'Натисни на тренера — під списком з’явиться, за що саме він дає очки. Стиль обовʼязковий: без нього день не підтвердити.'}</div>
+    <div class="mech-line">Вільних стилів на решту етапу: ${free}.</div>
+    <div id="style-msg" role="alert"></div>`;
+  }
+
+  inner += `<details class="bex"><summary>Як це рахується — приклади</summary><div>${esc(
+`Стиль — це ставка на те, ЯК складеться день, а не на конкретні рахунки. Нараховується за фінальними результатами матчів; твої прогнози на нього не впливають ніяк.
+
+Найпростіше запамʼятати так: поставив 3:0, матч закінчився 0:3 — за прогноз нуль, а стиль Flick усе одно дасть очко, бо хтось забив три.
+
+${noCap ? `Стилі рахуються за кожен із ${days} днів без стелі — скільки набереш, стільки й піде в залік.`
+  : `За етап стилі дають щонайбільше ${styleMax} очок — по ${cap} за кожен із ${days} днів зі стилем.
+
+⚠️ Стеля ${cap} діє на день: якщо умова спрацювала більше разів, зайве зрізається.`}
+
+⚠️ Один стиль на день, і той самий стиль двічі за етап узяти не можна — витрачені лишаються в списку сірими, з номером дня.
+⚠️ Не обрав до дедлайну — система кине випадковий із вільних.`
+    + '\n\n— — —\n\n' + opts.map(o => {
+      let ex = o.examples || o.description || '';
+      if (noCap) ex = ex.replace(/\s*\([^)]*(?:стел|зріз)[^)]*\)/gi, '');
+      return (o.icon || '👔') + ' ' + o.title + '\n' + ex;
+    }).join('\n\n'))}</div></details>`;
+
+  if (open && (S.styleRows || []).length) {
+    inner += `<div class="pairs"><div class="cap">Стилі дня</div>${S.styleRows.slice().sort((a, b) => a.display_name.localeCompare(b.display_name, 'uk')).map(r =>
+      `<div class="pair"><div><b>${esc(r.display_name)}</b> <span class="faint">·</span> ${styleFace(r, 18)}${esc(r.style_title)}</div>
+        <div class="${r.points > 0 ? 'res-w' : 'res-n'}">${r.scored ? '+' + r.points : 'очікує'}${r.capped ? ` <span class="faint">(зі ${r.raw_points})</span>` : ''}</div></div>`).join('')}</div>`;
+  }
+
+  box.innerHTML = `<div class="card tight">${inner}</div>`;
+
+  box.querySelectorAll('[data-style]').forEach(b => {
+    b.onclick = async () => {
+      b.disabled = true;
+      collectScores();   // набране в полях, але ще не підтверджене, переживе перемальовування
+      const { error } = await sb.rpc('style_pick', { p_gameweek_id: S.gw.gameweek_id, p_style_code: b.dataset.style });
+      if (error) { b.disabled = false; $('style-msg').innerHTML = `<div class="msg err" style="margin:10px 0 0">${esc(error.message)}</div>`; return; }
+      await go('matches');
+    };
+  });
+}
+
+// =====================================================================
+//  ПІДТВЕРДЖЕННЯ: екран перевірки і запис
+// =====================================================================
+function reviewAndSave(){
+  const gaps = todo();
+  if (gaps.length) return flash('err', 'Ігровий день ще не готовий. Лишилось: ' + gaps.join(', ') + '.');
+  const filled = S.matches.filter(isFilled);
+  const apPicks = S.ap.picks.slice();
+  let body = filled.map(m => {
+    const p = S.myPred[m.match_id];
+    const apHere = apPicks.includes(m.match_id);
+    const mark = apHere
+      ? `<span style="color:${boostColor('autopilot')}">· Автопілот · кандидат</span>`
+      : (p.boost ? `<span style="color:${boostColor(p.boost)}">· ${esc(typeOf(p.boost).title)}</span>` : '');
+    return `<div class="rev-line"><span>${esc(m.home_team)} — ${esc(m.away_team)} ${mark}</span>
+      <span class="s">${p.home}:${p.away}${p.boost === 'double_predict' && p.home2 != null ? ` / ${p.home2}:${p.away2}` : ''}</span></div>`;
+  }).join('');
+
+  if (dayRivals(S.gw)) {
+    const r = S.rivalPairs.find(x => x.chooser_id === S.me.participant_id);
+    body += `<div class="rev-line" style="margin-top:12px"><span>⚔️ Суперник</span><span class="s">${r ? esc(r.rival_name) : '—'}</span></div>`;
+  }
+  // На відміну від суперника, стиль ФІКСУЄТЬСЯ цим підтвердженням — тут остання нагода передумати.
+  const stl = (S.styleOptions || []).find(o => o.is_current);
+  if (stl) body += `<div class="rev-line"><span>👔 Стиль</span><span class="s">${esc(stl.title)}</span></div>`;
+  if (apPicks.length === 1) body += `<div class="msg err" style="margin:12px 0 0">Автопілот обрано лише на один матч — йому потрібні два. Якщо підтвердиш так, Автопілот не спрацює, а юніт лишиться вільним для іншого дня.</div>`;
+  const apNoScore = apPicks.filter(id => !filled.some(m => m.match_id === id));
+  if (apNoScore.length) body += `<div class="msg err" style="margin:12px 0 0">Кандидат Автопілота без прогнозу — подвоювати буде нічого.</div>`;
+
+  showModal('Перевір, що обрав', body, 'Так, зберігаю', async () => {
+    // Автопілот вирішується тут: рівно два матчі — заявляємо; не два — юніт лишається вільним.
+    // Стару заявку знімаємо ДО збереження прогнозів: звільнений матч може одразу отримати звичайний буст.
+    const apUnit = S.ap.unit;
+    const wantsTwo = apPicks.length === 2;
+    const same = wantsTwo && S.ap.saved.length === 2 && S.ap.saved.every(id => apPicks.includes(id));
+    if (apUnit && S.ap.saved.length && !same) {
+      const { error } = await sb.rpc('clear_autopilot', { p_boost_unit: apUnit.boost_unit_id });
+      if (error) throw new Error(error.message);
+    }
+    // Кожному матчу — власний юніт (база не пускає один юніт двічі).
+    const { free, heldBy } = boostPool();
+    const pool = {};
+    for (const code of Object.keys(free)) pool[code] = free[code].slice();
+    for (const m of filled) {
+      const p = S.myPred[m.match_id];
+      let unit = null;
+      if (p.boost && p.boost !== 'autopilot') {
+        const held = heldBy[m.match_id];
+        unit = (held && held.boost_code === p.boost) ? held : ((pool[p.boost] || []).shift() || null);
+        if (!unit) throw new Error('Не вистачає буста «' + typeOf(p.boost).title + '» серед куплених — зніми його з якогось матчу');
+      }
+      const { error } = await sb.rpc('save_prediction', {
+        p_match: m.match_id, p_home: p.home, p_away: p.away,
+        p_home_2: p.boost === 'double_predict' ? (p.home2 ?? null) : null,
+        p_away_2: p.boost === 'double_predict' ? (p.away2 ?? null) : null,
+        p_boost_unit: unit ? unit.boost_unit_id : null,
+      });
+      if (error) throw new Error(error.message);
+    }
+    // Заявка Автопілота — після прогнозів, щоб бусти вже стояли на своїх матчах.
+    if (apUnit && wantsTwo && !same) {
+      const { error } = await sb.rpc('set_autopilot', { p_boost_unit: apUnit.boost_unit_id, p_match_a: apPicks[0], p_match_b: apPicks[1] });
+      if (error) throw new Error(error.message);
+    }
+    const { data, error } = await sb.rpc('confirm_gameweek', { p_gameweek: S.gw.gameweek_id });
+    if (error) throw new Error(error.message);
+    closeModal();
+    const gwId = S.gw.gameweek_id;   // loadRefs() перебирає S.gw на «найближчий незакритий» — лишаємось на підтвердженому дні
+    delete S.draft[gwId];
+    delete S.apDraft[gwId];
+    await loadRefs();
+    S.gw = S.gameweeks.find(g => g.gameweek_id === gwId) || S.gw;
+    await go('matches');
+    flash('ok', data && data.opened ? 'Збережено. Усі підтвердили — прогнози відкрились!' : `Збережено. Підтвердили ${data ? data.confirmed : '?'} з ${data ? data.total : '?'}.`);
+  });
+}
+
+// =====================================================================
+//  BONUS (у т.ч. «Хто пройде далі» в KPO — звичайні питання типу choice)
+// =====================================================================
+async function viewBonus(){
+  if (!S.me) return notMember();
+  const { data, error } = await sb.from('my_bonus_questions').select('*');
+  if (error) throw error;
+  S.bonus = (data || []).filter(q => q['етап'] === S.stage.key).sort((a, b) => a['поз'] - b['поз']);
+
+  if (!S.bonus.length) {
+    $('view').innerHTML = `<div class="card"><h2>Bonus</h2><p class="dim" style="margin:0">Для етапу «${esc(stageLabel(S.stage))}» бонусних питань ще немає.</p></div>`;
+    return;
+  }
+  // Фіксація поштучна: питання, додане адміном ПІСЛЯ мого підтвердження, лишається відкритим.
+  const isRO = (q) => q['зафіксовано'] || !countdown(q['дедлайн']);
+  const openQ = S.bonus.filter(q => !isRO(q));
+  const allLocked = S.bonus.every(q => q['зафіксовано']);
+  const dl = openQ.length ? openQ.map(q => q['дедлайн']).sort()[0] : S.bonus[0]['дедлайн'];
+
+  let html = `<div class="card"><h2>Bonus · ${esc(stageLabel(S.stage))}</h2>
+    <p class="dim" style="margin:0;font-size:14px">${S.stage.key.endsWith('_kpo')
+      ? '«Хто пройде далі» — по кожній парі обираєш команду, що пройде в наступний етап.'
+      : 'Відповіді на бонусні питання етапу.'}</p></div>`;
+
+  if (!openQ.length && allLocked) html += `<div class="deadline closed"><div><div class="cap">Бонуси</div><div class="t">зафіксовано</div></div></div>`;
+  else if (!openQ.length) html += `<div class="deadline closed"><div><div class="cap">Бонуси</div><div class="t">дедлайн минув</div></div></div>`;
+  else html += `<div class="deadline"><div><div class="cap">До дедлайну</div><div class="t">${esc(countdown(dl))}</div>
+    <div class="when">приймаємо до ${esc(fmtDeadline(dl))}</div></div></div>`;
+
+  // Хто вже здав (видно лише факт; відповіді закриті, доки не здадуть усі).
+  try {
+    const [stRes, cbRes] = await Promise.all([
+      sb.from('special_status').select('*').eq('tournament_id', S.stage.id).maybeSingle(),
+      sb.from('special_confirmation_board').select('*').eq('tournament_id', S.stage.id),
+    ]);
+    const bChecks = (cbRes && cbRes.data) || [];
+    if (bChecks.length) {
+      const bs = stRes && stRes.data;
+      const done = bs ? bs.confirmed_count : bChecks.filter(c => c.confirmed).length;
+      const total = bs ? bs.participant_count : bChecks.length;
+      html += `<div class="card tight"><div class="cap" style="margin-bottom:8px">Відповіли · ${done} з ${total}</div>
+        <div class="checks">${bChecks.sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(c =>
+          `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'здав' : 'ще ні'}</span></span>`).join('')}</div>
+        <p class="note-p">Видно лише, хто вже здав. Чужі відповіді відкриються всім, коли відповідять усі.</p></div>`;
+    }
+  } catch (e) { /* блок необовʼязковий */ }
+
+  html += S.bonus.map(q => {
+    const ro = isRO(q), id = q['питання_id'], type = q['тип'], mine = q['моя_відповідь'], correct = q['правильна'], pts = q['мої_бали'], max = q['максимум'];
+    let control;
+    if (type === 'yesno') {
+      const on = (v) => String(mine || '').toLowerCase() === v ? ' on' : '';
+      control = `<div class="opts" role="group" aria-label="Відповідь">
+        <button class="opt${on('yes')}" data-ans="yes" data-bet="${id}" ${ro ? 'disabled' : ''} aria-pressed="${on('yes') !== ''}">YES</button>
+        <button class="opt${on('no')}" data-ans="no" data-bet="${id}" ${ro ? 'disabled' : ''} aria-pressed="${on('no') !== ''}">NO</button></div>`;
+    } else if (type === 'choice') {
+      control = `<div class="opts" role="group" aria-label="Відповідь">${(q['варіанти'] || []).map(o =>
+        `<button class="opt${String(mine || '') === o ? ' on' : ''}" data-ans="${esc(o)}" data-bet="${id}" ${ro ? 'disabled' : ''} aria-pressed="${String(mine || '') === o}">${esc(o)}</button>`).join('')}</div>`;
+    } else if (type === 'number') {
+      control = `<input class="txt" data-num="${id}" inputmode="numeric" value="${esc(mine || '')}" placeholder="число" aria-label="${esc(q['питання'])}" ${ro ? 'disabled' : ''}>`;
+    } else {
+      control = `<input class="txt" data-txt="${id}" value="${esc(mine || '')}" placeholder="назва команди або гравця" aria-label="${esc(q['питання'])}" ${ro ? 'disabled' : ''}>`;
+    }
+    let res = '';
+    if (ro) {
+      if (correct == null || correct === '') res = `<div class="res">результат ще не внесено</div>`;
+      else {
+        const hit = String(mine || '').trim().toLowerCase() === String(correct).trim().toLowerCase();
+        res = `<div class="res ${hit ? 'ok' : 'no'}">правильно: <b>${esc(correct)}</b> · ${hit ? 'влучив' : 'мимо'}${pts == null ? '' : ' · +' + pts}</div>`;
+      }
+    }
+    const cost = type === 'yesno' ? `YES +${q['очок_за_yes']} · NO +${q['очок_за_no']}`
+      : type === 'number' ? (q['очок_за_близько'] != null ? `точно +${max} · помилка на 1 — +${q['очок_за_близько']}` : `+${max} за точне число`)
+      : type === 'choice' ? `+${max} за правильний вибір` : `+${max} за влучну назву`;
+    return `<div class="bq${ro ? ' locked' : ''}">
+      <div class="q">${q['нове'] ? '<span class="faint">нове · </span>' : ''}${esc(q['питання'])}</div>
+      <div class="meta">${cost}</div>${control}${res}</div>`;
+  }).join('');
+
+  if (openQ.length) {
+    const some = openQ.length < S.bonus.length;
+    html += `<button class="btn primary block" id="b-confirm">${some ? 'Зафіксувати нові відповіді' : 'Зафіксувати відповіді'}</button>
+      <p class="dim" style="margin:10px 0 0;font-size:14px;text-align:center">${some ? 'Фіксуються лише відкриті питання. Раніше підтверджені лишаються як є.' : 'Після фіксації змінити не вийде.'}</p>`;
+  }
+  $('view').innerHTML = html;
+  if (!openQ.length) return;
+
+  const save = async (bet, val, q) => {
+    const { error } = await sb.rpc('save_special_answer', { p_bet: bet, p_answer: val });
+    if (error) { flash('err', 'Не збереглось: ' + error.message); await viewBonus(); }
+    else if (q) q['моя_відповідь'] = val;
+  };
+  $('view').querySelectorAll('[data-ans]').forEach(b => {
+    b.onclick = async () => {
+      const bet = b.dataset.bet, val = b.dataset.ans;
+      b.parentElement.querySelectorAll('button').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); });
+      b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
+      await save(bet, val, S.bonus.find(x => x['питання_id'] === bet));
+    };
+  });
+  $('view').querySelectorAll('[data-num]').forEach(inp => {
+    inp.oninput = () => { inp.value = inp.value.replace(/[^\d]/g, ''); };
+    inp.onblur = async () => {
+      const bet = inp.dataset.num, val = inp.value.trim(), q = S.bonus.find(x => x['питання_id'] === bet);
+      if (!val || (q && String(q['моя_відповідь'] || '') === val)) return;
+      await save(bet, val, q);
+    };
+  });
+  $('view').querySelectorAll('[data-txt]').forEach(inp => {
+    inp.onblur = async () => {
+      const bet = inp.dataset.txt, val = inp.value.trim(), q = S.bonus.find(x => x['питання_id'] === bet);
+      if (!val || (q && String(q['моя_відповідь'] || '') === val)) return;
+      await save(bet, val, q);
+    };
+  });
+
+  $('b-confirm').onclick = async () => {
+    const act = document.activeElement;   // дозберегти те, що в полі, але фокус ще не втрачено
+    if (act && act.dataset && (act.dataset.txt || act.dataset.num)) { act.blur(); await new Promise(r => setTimeout(r, 250)); }
+    const missing = openQ.filter(q => !String(q['моя_відповідь'] || '').trim());
+    const body = openQ.map(q => `<div class="rev-line"><span>${esc(q['питання'])}</span><span class="s">${esc(q['моя_відповідь'] || '—')}</span></div>`).join('')
+      + (missing.length ? `<div class="msg err" style="margin:12px 0 0">Без відповіді: ${missing.length}. Ці питання підуть як пропущені. Точно фіксуєш?</div>` : '');
+    showModal('Фіксуємо відповіді', body, 'Так, фіксую', async () => {
+      const { error } = await sb.rpc('confirm_special', { p_month: S.stage.key });
+      if (error) throw new Error(error.message);
+      closeModal();
+      await loadRefs();
+      await go('bonus');
+      flash('ok', 'Відповіді зафіксовано.');
+    });
+  };
+}
+
+// =====================================================================
+//  BOOSTS — драфт (один раз на етап) і склади всіх
+//  Драфт: калькулятор за бюджетом етапу (tournaments.budget) і лімітами одиниць (boost_prices.max_units),
+//  дві дії — submit_draft (склад) і confirm_draft (замок). Склади чужих — boost_board, RLS відкриває їх,
+//  коли драфт підтвердили всі (drafts_all_confirmed). Club Legend у ЛЧ немає.
+// =====================================================================
+function boostCard(b, owned, controlHtml){
+  const c = boostColor(b.code);
+  // Under 2.5: виплата — на етап (boost_payouts, 231), а опис у boost_types глобальний — тому текст будуємо з реальної виплати етапу.
+  let desc = b.description, examples = b.examples;
+  if (b.code === 'under25') {
+    const P = payoutOf('under25');
+    if (P != null) {
+      const t = 3 + P;   // очки на точному рахунку: базові 3 + виплата
+      desc = `Ставка «в матчі буде 2 голи або менше». +${ptsWord(P)} зверху, незалежно від основного прогнозу. Не зайшло — 0, мінусів немає.`;
+      examples = `Окрема ставка на кількість голів, дзеркало Total 3.5+ — лише навпаки: ставка на те, що голів буде МАЛО. З твоїм прогнозом на рахунок ніяк не пов'язана: +${P} йдуть ЗВЕРХУ до того, що прогноз заробив сам.
+
+Поставив 1:0:
+• факт 1:0 — ${ptsWord(t)}: точний рахунок (3) плюс тотал ≤2 (${P})
+• факт 0:0 — ${ptsWord(P)}: рахунок мимо, але в матчі менше трьох голів
+• факт 2:1 — 1 очко: перемогу господаря вгадано, але три голи — тотал мимо
+• факт 0:3 — 0: і результат мимо, і голів забагато
+
+⚠️ Рахуються голи ОБОХ команд разом, і треба рівно два або менше. Три голи — вже мимо.
+
+Найкорисніший на в'язких низових матчах, де чекаєш 0:0, 1:0 чи 1:1: очки можна взяти навіть коли точний рахунок не вгадав.`;
+    }
+  }
+  const right = controlHtml != null ? controlHtml
+    : `<div class="mono" style="font-size:16px;font-weight:700;white-space:nowrap;color:${owned ? c : 'var(--t-text-3)'}">${owned ? '×' + owned : '—'}</div>`;
+  return `<div class="card tight bcard" style="--bc:${c}">
+    <div class="bcard-row">
+      <div style="flex:1;min-width:0">
+        <div class="bt">${esc(b.title)}<span class="pr">${priceOf(b.code)}</span></div>
+        <div class="dim" style="margin-top:4px;font-size:14.5px">${esc(desc)}</div>
+      </div>
+      ${right}
+    </div>
+    ${examples ? `<details class="bex"><summary>Як це рахується — приклади</summary><div>${esc(examples)}</div></details>` : ''}
+  </div>`;
+}
+
+async function viewBoosts(){
+  if (!S.me) return notMember();
+  const me = S.me.participant_id;
+  const [dsr, stk] = await Promise.all([
+    sb.from('draft_submissions').select('confirmed_at,total_spent').eq('tournament_id', S.stage.id).eq('participant_id', me).maybeSingle(),
+    sb.from('my_boost_stock').select('*').eq('participant_id', me),
+  ]);
+  const ds = dsr.data;
+  const locked = !!(ds && ds.confirmed_at);
+  // Обидва блоки готуємо ДО показу й вставляємо разом: інакше сторінка стрибає, поки вантажиться другий.
+  const stockHtml = await stockPaneHtml();
+  $('view').innerHTML = locked
+    ? `<div id="pane-stock">${stockHtml}</div><div id="pane-draft"></div>`
+    : `<div id="pane-draft"></div><div id="pane-stock">${stockHtml}</div>`;
+  drawDraft($('pane-draft'), ds, stk.data || []);
+
+  // Крапка «є оновлення» (147): у Boosts нема чіпів по днях — перегляд гасить крапки етапу й «результати відомі».
+  const sd = S.stageDots || (S.stageDots = {});
+  const hadDot = sd.boosts_draft_new || Object.values(S.gwDots).some(d => d.boosts_new);
+  sd.boosts_draft_new = false;
+  for (const k in S.gwDots) S.gwDots[k].boosts_new = false;
+  if (hadDot) renderTabs();
+  sb.rpc('mark_seen', { p_tournament: S.stage.id, p_gameweek: null, p_kind: 'boosts_draft' }).then(() => {}, () => {});
+  for (const g of S.gameweeks) sb.rpc('mark_seen', { p_tournament: S.stage.id, p_gameweek: g.gameweek_id, p_kind: 'boosts' }).then(() => {}, () => {});
+}
+
+function drawDraft(host, ds, stock){
+  const lockedAt = ds && ds.confirmed_at ? ds.confirmed_at : null;
+  const budget = S.stage.budget;
+  const closed = !!lockedAt || (S.stage.draft_deadline && new Date(S.stage.draft_deadline) <= new Date());
+  const cur = {};
+  for (const u of stock) cur[u.boost_code] = (cur[u.boost_code] || 0) + 1;
+  const state = { ...cur };
+  const spent = () => Object.entries(state).reduce((s, [c, q]) => s + priceOf(c) * q, 0);
+
+  function draw(){
+    if (lockedAt) {
+      // Після фіксації калькулятор зникає, але довідник правил лишається — розкладати куплене по матчах ще попереду.
+      host.innerHTML = `<div class="msg ok">Boosts зафіксовано ${esc(fmtWhen(lockedAt))} · витрачено <b class="mono">${ds.total_spent}</b> з <b class="mono">${budget}</b>.
+        Змінити вже не можна — якщо це помилка, потрібен адмін.</div>
+        <div class="dim" style="margin:14px 0 10px">Що саме куплено і як воно рахується:</div>
+        ${activeBoosts().map(b => boostCard(b, cur[b.code] || 0)).join('')}`;
+      return;
+    }
+    const sp = spent(), left = budget - sp, pct = Math.min(100, sp / budget * 100);
+    host.innerHTML = `
+      ${closed ? '<div class="msg err">Драфт закрито — Boosts більше не змінити.</div>' : `<div class="deadline">
+        <div><div class="cap">До дедлайну драфту</div><div class="when">приймаємо до ${esc(fmtDeadline(S.stage.draft_deadline))}</div></div>
+        <div class="t mono">${esc(countdown(S.stage.draft_deadline) || 'закрито')}</div></div>`}
+      <div class="budget">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <span class="dim">Витрачено</span>
+          <span class="mono" style="font-size:20px;font-weight:700;color:${left < 0 ? 'var(--t-danger)' : 'var(--t-text)'}">${sp} / ${budget}</span>
+        </div>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${sp}" aria-label="Витрачено з бюджету"><div class="fill ${left < 0 ? 'over' : ''}" style="width:${pct}%"></div></div>
+        <div class="dim" style="margin-top:6px">Залишок: <b class="mono">${left}</b></div>
+      </div>
+      ${activeBoosts().map(b => {
+        const mx = maxUnitsOf(b.code), q = state[b.code] || 0, atMax = mx != null && q >= mx;
+        return boostCard(b, null, `<div style="text-align:right"><div class="qty">
+            <button type="button" data-m="${b.code}" aria-label="Менше: ${esc(b.title)}" ${closed ? 'disabled' : ''}>−</button>
+            <span class="n" aria-live="polite">${q}</span>
+            <button type="button" data-p="${b.code}" aria-label="Більше: ${esc(b.title)}" ${closed || atMax ? 'disabled' : ''}>+</button></div>
+            ${mx != null ? `<div class="faint" style="font-size:12.5px;margin-top:4px">макс ${mx}</div>` : ''}</div>`);
+      }).join('')}
+      <button class="btn primary block" id="btn-draft" ${closed || left < 0 || sp === 0 ? 'disabled' : ''}>${left < 0 ? 'Перевитрата' : 'Підтвердити Boosts'}</button>
+      <p class="dim" style="text-align:center;margin-top:10px">Підтвердити можна один раз. Після цього Boosts не змінюються.</p>`;
+
+    host.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+      const code = b.dataset.p, mx = maxUnitsOf(code), q = state[code] || 0;
+      if (mx != null && q >= mx) return;
+      state[code] = q + 1; draw();
+    });
+    host.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { state[b.dataset.m] = Math.max(0, (state[b.dataset.m] || 0) - 1); draw(); });
+    const db = $('btn-draft');
+    if (db) db.onclick = () => {
+      const items = Object.entries(state).filter(([, q]) => q > 0);
+      const body = items.map(([c, q]) => `<div class="rev-line"><span>${esc(typeOf(c).title)} × ${q}</span><span class="s">${priceOf(c) * q}</span></div>`).join('')
+        + `<div class="rev-line" style="border:none;margin-top:8px"><span><b>Разом</b></span><span class="s">${spent()} з ${budget}</span></div>`;
+      showModal('Підтвердити Boosts', body + `<p style="margin:12px 0 0;color:var(--t-danger)">Це остаточно. Після підтвердження змінити Boosts не можна — тільки через адміна.</p>`, 'Так, фіксую', async () => {
+        const { error } = await sb.rpc('submit_draft', { p_tournament: S.stage.id, p_items: items.map(([code, qty]) => ({ code, qty })) });
+        if (error) throw new Error(error.message);
+        const { data: msg, error: e2 } = await sb.rpc('confirm_draft', { p_tournament: S.stage.id });   // друга дія — власне замок (45)
+        if (e2) throw new Error(e2.message);
+        if (S.stageDots) S.stageDots.boosts_todo = false;
+        closeModal();
+        await go('boosts');
+        flash('ok', msg || 'Boosts зафіксовано.');
+      });
+    };
+  }
+  draw();
+}
+
+// Склади всіх: boost_board (використаний береться з призначення на матч; RLS вирішує, чиє видно).
+async function stockPaneHtml(){
+  const [board, parts, allRes] = await Promise.all([
+    sb.from('boost_board').select('*').eq('tournament_id', S.stage.id),
+    sb.from('participants').select('id,display_name').eq('tournament_id', S.stage.id),
+    sb.rpc('drafts_all_confirmed', { p_tournament: S.stage.id }),
+  ]);
+  const allOk = allRes && allRes.data === true;
+  const byP = {};
+  for (const u of (board.data || [])) (byP[u.participant_id] ||= []).push(u);
+  let html = allOk
+    ? `<div class="msg ok" style="margin-top:14px">Підтвердили всі — чужі Boosts відкриті. Використані бусти зʼявляються, щойно відкривається ігровий день.</div>`
+    : `<div class="msg" style="margin-top:14px">Чужі Boosts закриті, доки їх не підтвердять усі.</div>`;
+  for (const p of (parts.data || []).sort((a, b) => a.display_name.localeCompare(b.display_name, 'uk'))) {
+    const units = byP[p.id] || [];
+    const isMe = S.me && p.id === S.me.participant_id;
+    if (!units.length) {
+      html += `<div class="card tight"><b>${esc(p.display_name)}</b> <span class="dim">— Boosts ще закриті</span></div>`;
+      continue;
+    }
+    const counts = {};
+    for (const u of units) { const k = u.boost_code + '|' + (u.used ? '1' : '0'); counts[k] = (counts[k] || 0) + 1; }
+    let chips = '';
+    for (const code of boostOrder([...new Set(units.map(u => u.boost_code))])) {
+      for (const used of ['0', '1']) {
+        const k = counts[code + '|' + used];
+        if (k) chips += `<span class="bchip static${used === '1' ? ' out' : ''}" style="--bc:${boostColor(code)}">${esc(typeOf(code).title)} ×${k}${used === '1' ? ' — використано' : ''}</span>`;
+      }
+    }
+    html += `<div class="card tight"><b style="${isMe ? 'color:var(--t-accent-soft)' : ''}">${esc(p.display_name)}</b><div class="stock-row">${chips}</div></div>`;
+  }
+  return html;
+}
+
+// =====================================================================
+//  ALL GAMES — усі прогнози дня в одній таблиці (після відкриття дня; до того RLS не віддає чужого)
+// =====================================================================
+async function viewGames(){
+  if (!S.me) return notMember();
+  if (!S.gameweeks.length) {
+    $('view').innerHTML = `<div class="card"><h2>Матчів ще немає</h2><p class="dim" style="margin:0">Адмін ще не завів розклад.</p></div>`;
+    return;
+  }
+  if (!S.gw) S.gw = S.gameweeks[0];
+  const gw = S.gw, gwId = gw.gameweek_id, rOn = dayRivals(gw), sOn = dayStyle(gw), none = Promise.resolve({ data: [] });
+  const [mb, cf, rp, sbd] = await Promise.all([
+    sb.from('match_board').select('*').eq('gameweek_id', gwId),
+    sb.from('confirmation_board').select('*').eq('gameweek_id', gwId),
+    rOn ? sb.from('rival_board').select('*').eq('gameweek_id', gwId) : none,
+    sOn ? sb.from('style_board').select('*').eq('gameweek_id', gwId) : none,
+  ]);
+  const rows = mb.data || [], checks = cf.data || [];
+  const open = gw.is_open;
+  const me = S.me.participant_id;
+
+  let html = chipsHtml(false);
+  html += `<div class="deadline ${open ? 'closed' : ''}"><div>
+      <div class="cap">${esc(gw.title || ('Вікенд ' + gw.number))}</div>
+      <div class="t">${open ? 'прогнози відкрито' : (countdown(gw.deadline_at) || 'дедлайн минув')}</div>
+      <div class="when">${open ? 'усі підтвердили — прогнози всіх учасників нижче' : 'чужі прогнози зʼявляться, коли підтвердять усі'}</div></div></div>`;
+
+  if (!open) {
+    html += `<div class="card tight"><div class="cap" style="margin-bottom:8px">Підтвердили · ${gw.confirmed_count} з ${gw.participant_count}</div>
+      <div class="checks">${[...checks].sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(c =>
+        `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'підтвердив' : 'ще ні'}</span></span>`).join('')}</div></div>`;
+  }
+
+  // Матчі → рядки учасників.
+  const byMatch = new Map();
+  for (const r of rows) {
+    if (!byMatch.has(r.match_id)) byMatch.set(r.match_id, { m: r, who: [] });
+    if (r.participant_id) byMatch.get(r.match_id).who.push(r);
+  }
+  const list = [...byMatch.values()].sort((a, b) => a.m.position - b.m.position);
+  for (const { m, who } of list) {
+    const played = m.status === 'played';
+    const sorted = who.slice().sort((a, b) => ((b.total_points ?? -1) - (a.total_points ?? -1)) || a.display_name.localeCompare(b.display_name, 'uk'));
+    html += `<article class="match" aria-label="${esc(m.home_team)} — ${esc(m.away_team)}">
+      <div class="match-meta"><span>${esc(matchWhen(m.kickoff_at))}</span>${m.competition ? `<span class="tag">${esc(m.competition)}</span>` : ''}</div>
+      <div class="match-body" style="grid-template-areas:'home sch sep sca away'">
+        <div class="team home">${esc(m.home_team)}</div>
+        <div class="mono" style="grid-area:sch;font-size:24px;font-weight:700;text-align:center;min-width:44px">${played ? m.home_score : '–'}</div>
+        <span class="sep" aria-hidden="true">:</span>
+        <div class="mono" style="grid-area:sca;font-size:24px;font-weight:700;text-align:center;min-width:44px">${played ? m.away_score : '–'}</div>
+        <div class="team away">${esc(m.away_team)}</div>
+      </div>
+      ${sorted.length ? `<div class="gm-who">${sorted.map(r => {
+        const mine = r.participant_id === me;
+        const has = r.pred_home != null && r.pred_away != null;
+        const sc = has ? `${r.pred_home}:${r.pred_away}${r.boost_code === 'double_predict' && r.pred_home_2 != null ? ` / ${r.pred_home_2}:${r.pred_away_2}` : ''}` : '—';
+        return `<div class="nm${mine ? ' me' : ''}">${esc(r.display_name)}${r.boost_code ? ` <span class="bchip static" style="--bc:${boostColor(r.boost_code)};min-height:28px;padding:0 9px;font-size:12px;margin-left:6px">${esc(typeOf(r.boost_code).title)}</span>` : ''}</div>
+          <div class="pr">${sc}</div><div class="pt">${played && r.total_points != null ? '+' + r.total_points : ''}</div>
+          ${played && r.breakdown && r.breakdown.note ? `<div class="bx faint" style="font-size:12.5px">${esc(r.breakdown.note)}</div>` : ''}`;
+      }).join('')}</div>` : `<div class="faint" style="margin-top:10px;font-size:13.5px">Прогнози цього матчу поки закриті.</div>`}
+    </article>`;
+  }
+
+  // Підсумок дня: матчі + Rivals + Style по кожному учаснику (лише коли день відкрито й є що рахувати).
+  const anyPlayed = list.some(x => x.m.status === 'played');
+  if (open && anyPlayed) {
+    const names = {};
+    const add = (id, name, k, v) => { const o = names[id] || (names[id] = { name, m: 0, r: 0, s: 0 }); o.name = name; o[k] += (v || 0); };
+    for (const r of rows) if (r.participant_id && r.total_points != null) add(r.participant_id, r.display_name, 'm', r.total_points);
+    for (const r of (rp.data || [])) if (r.points != null) add(r.chooser_id, r.chooser_name, 'r', r.points);
+    for (const r of (sbd.data || [])) if (r.points != null) add(r.participant_id, r.display_name, 's', r.points);
+    const tab = Object.entries(names).map(([id, o]) => ({ id, ...o, t: o.m + o.r + o.s })).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'uk'));
+    const rank = competitionRank(tab, x => x.t);
+    html += `<div class="card"><h2>Підсумок ігрового дня</h2><div class="tbl-wrap"><table class="lb" style="min-width:380px"><caption class="sr">Підсумок дня</caption>
+      <thead><tr><th class="l">№</th><th class="l">Учасник</th><th>Матчі</th>${rOn ? '<th>⚔️</th>' : ''}${sOn ? '<th>👔</th>' : ''}<th>Разом</th></tr></thead>
+      <tbody>${tab.map((x, i) => `<tr class="${x.id === me ? 'me' : ''}"><td class="n l">${rank[i]}</td><td class="name">${esc(x.name)}</td><td class="n">${x.m}</td>${rOn ? `<td class="n">${x.r}</td>` : ''}${sOn ? `<td class="n">${x.s}</td>` : ''}<td class="n total">${x.t}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note-p">Матчі — разом із бустами. ${rOn ? '⚔️ — очки Rivals. ' : ''}${sOn ? '👔 — очки Manager Style.' : ''}</p></div>`;
+  }
+
+  // Rivals і Style дня окремими списками.
+  if (open && rOn && (rp.data || []).length) {
+    html += `<div class="card tight"><div class="cap">⚔️ Дуелі дня</div><div class="pairs">${rp.data.slice().sort((a, b) => a.chooser_name.localeCompare(b.chooser_name, 'uk')).map(r =>
+      `<div class="pair"><div><b>${esc(r.chooser_name)}</b> <span class="faint">проти</span> ${esc(r.rival_name)}</div><div>${rivalMark(r.status, r.points)}</div></div>`).join('')}</div></div>`;
+  }
+  if (open && sOn && (sbd.data || []).length) {
+    html += `<div class="card tight"><div class="cap">👔 Стилі дня</div><div class="pairs">${sbd.data.slice().sort((a, b) => a.display_name.localeCompare(b.display_name, 'uk')).map(r =>
+      `<div class="pair"><div><b>${esc(r.display_name)}</b> <span class="faint">·</span> ${styleFace(r, 18)}${esc(r.style_title)}</div><div class="${r.points > 0 ? 'res-w' : 'res-n'}">${r.scored ? '+' + r.points : 'очікує'}</div></div>`).join('')}</div></div>`;
+  }
+
+  $('view').innerHTML = html;
+  $('view').querySelectorAll('[data-gw]').forEach(b => { b.onclick = () => { S.gw = S.gameweeks.find(g => g.gameweek_id === b.dataset.gw); go('games'); }; });
+  $('view').querySelectorAll('nav.nav-row').forEach(centerActive);
+}
+
+// =====================================================================
+//  LEADERBOARD & PRIZE
+//    · етап  — leaderboard + root_prize_stage_board
+//    · General — root_leaderboard (+ очки етапів з leaderboard) + root_prize_money.
+//  Корінь Турніру, а не season_* (ті — ЄвроСезон). Дельти місць ▲▼ у General немає (root-аналога нема).
+// =====================================================================
+const lbDelta = (d) => d === null || d === undefined ? '' : d > 0 ? `<span class="up" title="піднявся на ${d}">▲${d}</span>` : d < 0 ? `<span class="down" title="опустився на ${-d}">▼${-d}</span>` : '<span class="faint">=</span>';
+const medal = (p, isGeneral) => p === 1 ? '🥇' + (isGeneral ? '🏆' : '') : p === 2 ? '🥈' : p === 3 ? '🥉' : '';
+
+// Закрито → місця фінальні, ▲▼ більше нічого не кажуть. stageKey=null — весь Турнір.
+const boardClosed = (stageKey) => stageKey
+  ? S.stage.status === 'finished'
+  : S.stages.filter(s => !s.is_general).every(s => s.status === 'finished');
+
+function competitionRank(rows, getPts){   // 1,1,3,3,5 — як на публічному борді (не dense_rank)
+  const out = []; let pos = 1;
+  rows.forEach((r, i) => { if (i > 0 && getPts(r) !== getPts(rows[i - 1])) pos = i + 1; out[i] = pos; });
+  return out;
+}
+
+async function viewBoard(){
+  const general = S.stage.is_general;
+  const myName = S.me ? S.me.display_name : null;
+  let rows, cols, prize = {}, prizeOk = false, delta = {};
+
+  if (general) {
+    const stageIds = S.stages.filter(s => !s.is_general).map(s => s.id);
+    const [lb, per, pm] = await Promise.all([
+      sb.from('root_leaderboard').select('*').eq('root_key', S.root.key).order('place'),
+      sb.from('leaderboard').select('display_name,tournament_id,total_points,bonus_points').in('tournament_id', stageIds),
+      sb.from('root_prize_money').select('*').eq('root_key', S.root.key),
+    ]);
+    rows = lb.data || [];
+    const byName = {};
+    (per.data || []).forEach(r => { (byName[r.display_name] = byName[r.display_name] || {})[r.tournament_id] = r; });
+    const stageCols = S.stages.filter(s => !s.is_general);
+    // Bonus General = усі бонуси людини мінус ті, що вже враховані всередині сум етапів (інакше цифра рахувалась би двічі).
+    const generalBonus = (r) => (r.bonus_points ?? 0) - stageCols.reduce((a, s) => a + ((byName[r.display_name] || {})[s.id] || {}).bonus_points || 0, 0);
+    const stagePts = (r, s) => ((byName[r.display_name] || {})[s.id] || {}).total_points ?? 0;
+    (pm.data || []).forEach(r => { prize[r.display_name] = r; });
+    prizeOk = !!(pm.data && pm.data.length);
+    cols = {
+      head: `<th>Точних</th>${stageCols.map(s => `<th>${esc(stageLabel(s))}</th>`).join('')}<th>Bonus</th>`,
+      cells: (r) => `<td class="n">${r.exact_count}</td>${stageCols.map(s => `<td class="n">${stagePts(r, s)}</td>`).join('')}<td class="n">${generalBonus(r)}</td>`,
+      id: (r) => r.person_key,
+    };
+  } else {
+    const [lb, pr, dl] = await Promise.all([
+      sb.from('leaderboard').select('*').eq('tournament_id', S.stage.id).order('place'),
+      // root_prize_stage_board, а не prize_stage_board: той — тонка вьюха лише для ЄвроСезону (SQL 606).
+      sb.from('root_prize_stage_board').select('participant_id,amount_uah').eq('root_key', S.root.key).eq('tournament_id', S.stage.id),
+      boardClosed(S.stage.key) ? Promise.resolve({ data: [] }) : sb.from('leaderboard_rank_delta').select('participant_id,delta,tournament_key').eq('tournament_key', S.stage.key),
+    ]);
+    rows = lb.data || [];
+    (pr.data || []).forEach(r => { prize[r.participant_id] = r.amount_uah; });
+    prizeOk = !!(pr.data && pr.data.length);
+    (dl.data || []).forEach(d => { delta[d.participant_id] = d.delta; });
+    // Колонки механік, яких у цьому етапі нема (MVP — вимкнено; ⚔️ / 👔 — лише KPO у зрізі 2), не показуємо порожніми.
+    const has = (k) => rows.some(r => (r[k] ?? 0) !== 0);
+    const extra = [['rival_points', '⚔️'], ['mvp_points', 'MVP'], ['style_points', '👔']].filter(([k]) => has(k));
+    cols = {
+      head: `<th>Точних</th><th>Матчі</th><th>Бонуси</th>${extra.map(([, h]) => `<th>${h}</th>`).join('')}`,
+      cells: (r) => `<td class="n">${r.exact_count}</td><td class="n">${r.match_points ?? 0}</td><td class="n">${r.bonus_points ?? 0}</td>${extra.map(([k]) => `<td class="n">${r[k] ?? 0}</td>`).join('')}`,
+      id: (r) => r.participant_id,
+    };
+  }
+
+  const title = general ? 'General' : stageLabel(S.stage);
+  if (!rows.length) {
+    $('view').innerHTML = `<div class="card"><h2>${esc(title)}</h2><p class="dim" style="margin:0">Балів ще немає.</p></div>`;
+    return;
+  }
+  rows = [...rows].sort((a, b) => b.total_points - a.total_points);
+  const rank = competitionRank(rows, r => r.total_points);
+  const anyPoints = rows.some(r => r.total_points > 0);   // до першого результату всі на нулях: медалей ще ніхто не заслужив
+  const showMoneyCol = prizeOk && !general;   // у General гроші — окремою таблицею нижче (колонка повторювала б її «Разом»)
+  const hasDelta = !general && Object.values(delta).some(d => d !== null && d !== undefined);
+
+  let html = `<div class="card"><h2>${esc(title)}</h2>
+    <div class="tbl-wrap"><table class="lb"><caption class="sr">Залік: ${esc(title)}</caption>
+    <thead><tr><th class="l">№</th>${hasDelta ? '<th><span class="sr">Зміна місця</span></th>' : ''}<th class="l">Учасник</th>${cols.head}<th>Разом</th>${showMoneyCol ? '<th>₴</th>' : ''}</tr></thead>
+    <tbody>${rows.map((r, i) => `<tr class="${r.display_name === myName ? 'me' : ''}">
+      <td class="n l">${rank[i]} <span class="award">${anyPoints ? medal(rank[i], general) : ''}</span></td>
+      ${hasDelta ? `<td class="n">${lbDelta(delta[cols.id(r)])}</td>` : ''}
+      <td class="name">${esc(r.display_name)}</td>
+      ${cols.cells(r)}
+      <td class="n total">${r.total_points}</td>
+      ${showMoneyCol ? `<td class="n award">${money(prize[r.participant_id])}</td>` : ''}
+    </tr>`).join('')}</tbody></table></div>
+    <p class="note-p"><b>Точних</b> — вгадані точні рахунки. У «Разом» тайбрейків немає: однакові очки — спільне місце.</p>
+    ${showMoneyCol ? `<p class="note-p"><b>₴</b> на етапі — гроші лише за місце цього етапу. Наскрізні призи (за очки, за точні) видно в General.</p>` : ''}
+  </div>`;
+
+  // General: таблиця призових із розкладом за що зароблено.
+  if (general && prizeOk) {
+    const list = rows.map(r => prize[r.display_name]).filter(Boolean).sort((a, b) => (b.total_uah ?? 0) - (a.total_uah ?? 0));
+    const showMvp = list.some(m => (m.money_mvp ?? 0) > 0), showRiv = list.some(m => (m.money_rivals ?? 0) > 0);
+    const hasResults = list.some(m => m.has_results);
+    html += `<div class="card"><h2>Призові <span class="faint" style="font-weight:400;font-size:13px">за поточного розкладу</span></h2>
+      <div class="tbl-wrap"><table class="lb" style="min-width:480px"><caption class="sr">Призові</caption>
+      <thead><tr><th class="l">Учасник</th><th>Місця етапів</th><th>General</th><th>За очки</th><th>За точні</th>${showMvp ? '<th>MVP</th>' : ''}${showRiv ? '<th>⚔️</th>' : ''}<th>Разом ₴</th></tr></thead>
+      <tbody>${list.map(m => `<tr class="${m.display_name === myName ? 'me' : ''}"><td class="name">${esc(m.display_name)}</td>
+        <td class="n">${money(m.money_stages)}</td><td class="n">${money(m.money_general)}</td><td class="n">${money(m.money_points)}</td><td class="n">${money(m.money_exact)}</td>
+        ${showMvp ? `<td class="n">${money(m.money_mvp)}</td>` : ''}${showRiv ? `<td class="n">${money(m.money_rivals)}</td>` : ''}
+        <td class="n total award">${money(m.total_uah)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note-p">⚠️ Це <b>не</b> «вже зароблено», а «стільки вийшло б, якби турнір закінчився зараз»: місця ще змінюються, а ціна очка плаває —
+      важлива не кількість очок, а твоя частка від усіх.${hasResults ? '' : ' <b>Турнір ще не починався</b>, тож поки всі на нулях і ділять місця порівну — звідси однакові суми.'}</p></div>`;
+  }
+  $('view').innerHTML = html;
+}
+
+// =====================================================================
+//  Модальне вікно (role=dialog, Esc, фокус)
+// =====================================================================
+let modalReturn = null;
+function showModal(title, body, okLabel, onConfirm){
+  modalReturn = document.activeElement;
+  $('modal-host').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <h2 id="m-title">${esc(title)}</h2><div>${body}</div><div id="m-err" role="alert"></div>
+    <div class="modal-actions"><button class="btn primary" id="m-ok">${esc(okLabel)}</button><button class="btn ghost" id="m-no">Ще поправлю</button></div></div></div>`;
+  $('m-no').onclick = closeModal;
+  $('mbg').addEventListener('mousedown', (e) => { if (e.target.id === 'mbg') closeModal(); });
+  $('m-ok').onclick = async () => {
+    $('m-ok').disabled = true; $('m-ok').textContent = 'зберігаю…'; $('m-err').innerHTML = '';
+    try { await onConfirm(); }
+    catch (e) {
+      $('m-err').innerHTML = `<div class="msg err" style="margin:0">${esc(e.message || e)}</div>`;
+      $('m-ok').disabled = false; $('m-ok').textContent = okLabel;
+    }
+  };
+  $('m-ok').focus();
+}
+function closeModal(){
+  $('modal-host').innerHTML = '';
+  if (modalReturn && modalReturn.focus && document.contains(modalReturn)) modalReturn.focus();
+  modalReturn = null;
+}
+document.addEventListener('keydown', (e) => {
+  if (!$('mbg')) return;
+  if (e.key === 'Escape') return closeModal();
+  if (e.key === 'Tab') {   // фокус не виходить за межі модалки
+    const f = [...$('mbg').querySelectorAll('button:not(:disabled)')];
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+boot();
+</script>
+</body>
+</html>
