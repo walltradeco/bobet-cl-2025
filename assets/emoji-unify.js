@@ -100,13 +100,17 @@
   function activate(meta, url){
     MAP = meta.k; COLS = meta.cols;
     var st = document.createElement('style');
-    var em = '1.18em';
+    /* Розмір емодзі: --s = 1em + 0.18·min(1em, 12px). Для тексту (≤12–16 px) це ≈1.18em — як було; для великих
+       (медалі на полицях вітрини, ≈40+ px) — ≈1.05em, бо Noto заповнює клітинку щільніше за Apple і при 1.18em
+       виглядав на ≈20 % більшим (06.12.2026, Богдан). Міняти «.18» і «12px» — тут. */
+    var em = 'var(--s)', sz = 'calc(1em + .18 * min(1em, 12px))';
+    try { if (!(window.CSS && CSS.supports && CSS.supports('width', sz))) sz = '1.18em'; } catch (e) { sz = '1.18em'; }   // браузер без min() — старий множник
     st.textContent =
-      '.emj{--cols:' + meta.cols + ';--rows:' + meta.rows + ';display:inline-block;width:' + em + ';height:' + em + ';' +
+      '.emj{--cols:' + meta.cols + ';--rows:' + meta.rows + ';--s:' + sz + ';display:inline-block;width:' + em + ';height:' + em + ';' +
       'vertical-align:-.24em;margin:0 .03em;overflow:hidden;white-space:nowrap;text-indent:-100em;' +
       'background:url("' + url + '") no-repeat;' +
       'background-size:calc(var(--cols)*' + em + ') calc(var(--rows)*' + em + ');' +
-      'background-position:calc(var(--x)*-' + em + ') calc(var(--y)*-' + em + ')}';
+      'background-position:calc(var(--x)*-1*' + em + ') calc(var(--y)*-1*' + em + ')}';
     (document.head || document.documentElement).appendChild(st);
     scan(document.body); watch();
   }
