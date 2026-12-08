@@ -1,11 +1,14 @@
-// Пробний сезон: картка → матч → … → сезонний звіт. Матч поки в простому тимчасовому вигляді (№844).
+// Пробний сезон: картка → матч → … → сезонний звіт. Матч — «Тактична дошка», момент під тиском — «Трансляція» (№517, №850).
 // Класи сцен, матчу й звіту — з макета ChatGPT 26.11; на «Нормально» наслідки словами, без чисел показників.
 import * as game from './game/season.js';
 import { skillNames } from './game/match.js';
+import { MATCH } from './game/data-match.js';
+import { pitch, stadium } from './pitch.js';
 import * as trial from './trial.js';
 import { esc, shell } from './kit.js';
 
 const LETTERS = 'ABCD';
+const SITUATIONS = new Map(MATCH.situations.map((s) => [s.id, s]));
 const STAT_NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна', trust: 'Довіра тренера', rel: 'Стосунки в команді', pop: 'Популярність', rep: 'Репутація' };
 const OUTCOME = {
   'гол': ['good', 'Гол'], 'асист': ['good', 'Гол з твого пасу'], 'порятунок': ['good', 'Порятунок'], 'добре': ['good', 'Вдалося'],
@@ -66,31 +69,55 @@ function board(view, hero, note, score = view.score) {
 
 const matchBox = (view, hero, note, inner) => `<section class="match-stage play-box play-match">${board(view, hero, note)}<div class="match-focus">${inner}</div></section>`;
 
-function kickoff(view, hero) {
-  return matchBox(view, hero, `Епізод ${view.episode}/${view.episodes} · перед свистком`,
-    `<div class="coach-order"><span class="eyebrow">Настанова тренера</span><strong>${capital(view.plan)}</strong><p>${esc(view.instruction)}</p></div><p class="play-note">Твоїх моментів у матчі: ${view.total}. На кожен є обмежений час.</p>${nextButton('Почати матч')}`);
+// Права колонка матчу: настанова тренера й лічильник моментів (оцінка матчу — лише після свистка).
+function side(view, now, total) {
+  const line = Array.from({ length: total }, (_, i) => `<span class="${i + 1 === now ? 'active' : i + 1 < now ? 'done' : ''}">${i + 1}</span>`).join('');
+  return `<aside class="match-side"><div class="coach-order"><span class="eyebrow">Настанова тренера</span><strong>${capital(view.plan)}</strong><p>${esc(view.instruction)}</p></div><div class="moment-line" style="--moments:${total}" role="img" aria-label="${now ? `Момент ${now} з ${total}` : `Моментів у матчі: ${total}`}">${line}</div></aside>`;
 }
 
-function moment(view, hero) {
-  const choices = view.options.map((o, i) => `<button type="button" data-move="${o.kind}" class="${o.kind.startsWith('skill') || o.kind === 'self' ? 'signature' : ''}"><b>${LETTERS[i]}</b><span><strong>${esc(o.text)}</strong><small>${esc(o.hint)}</small></span><em>${o.sure ? 'Напевно' : `Шанс моменту · ${Math.round(o.chance * 100)}%`}</em></button>`).join('');
+// `big` — момент під тиском: «Трансляція» замість «Тактичної дошки», порядок елементів той самий.
+function stage(view, hero, note, { id, pos, big, scored, choosing, body, aside }) {
+  const minute = view.minute ? ` · ${view.minute}-а хвилина` : '';
+  const inside = big
+    ? `<div class="broadcast-layout"><article class="match-focus">${stadium(id, pos, `${capital(view.big || 'матч')}${minute}`)}<div class="match-body">${body}</div></article>${aside}</div>`
+    : `<div class="tactical-layout"><article class="tactical-board">${pitch(id, pos, scored)}<div class="match-body">${body}</div></article>${aside}</div>`;
+  return `<section class="match-stage play-box play-match ${big ? 'broadcast-match' : 'tactical-match'}${choosing ? ' choosing' : ''}">${board(view, hero, note)}${inside}</section>`;
+}
+
+function kickoff(view, hero, m) {
+  const body = `<span class="eyebrow">Перед матчем</span><h2 class="match-situation">Твоїх моментів у матчі: ${view.total}</h2><p class="play-note">На кожен є обмежений час.</p><p class="match-plan-short">Настанова: <b>${esc(view.plan)}</b>. ${esc(view.instruction)}</p>${nextButton('Почати матч')}`;
+  return stage(view, hero, `Епізод ${view.episode}/${view.episodes} · перед свистком`, { pos: m.pos, body, aside: side(view, 0, view.total) });
+}
+
+const chance = (o) => (o.sure
+  ? '<em class="moment-chance">Напевно</em>'
+  : `<em class="moment-chance ${o.chance < 0.5 ? 'risk' : ''}"><small>шанс</small>${Math.round(o.chance * 100)}%</em>`);
+
+function moment(view, hero, m) {
+  const big = Boolean(SITUATIONS.get(view.id)?.pressure);
+  const choices = view.options.map((o, i) => `<button type="button" data-move="${o.kind}" class="${o.kind.startsWith('skill') || o.kind === 'self' ? 'signature' : ''}"><b>${LETTERS[i]}</b><span><strong>${esc(o.text)}</strong><small>${esc(o.hint)}</small></span>${chance(o)}</button>`).join('');
   const locked = view.locked ? `<button type="button" class="locked" disabled><b>⌁</b><span><strong>Особливий хід</strong><small>${esc(view.locked)}</small></span><em>Закрито</em></button>` : '';
-  return matchBox(view, hero, `${view.minute}-а хвилина · момент ${view.number}/${view.total}`,
-    `<div class="play-order"><span>Настанова: <b>${esc(view.plan)}</b></span></div><div class="match-comment"><span>${esc(view.intro)}</span><h2>${esc(view.opening)}</h2></div><div class="play-order">${timerBox(view.seconds)}</div><div class="match-choices">${choices}${locked}</div>`);
+  const body = `<div class="match-head"><span class="eyebrow">${big ? 'Момент під тиском' : 'Тактичний момент'}</span><p class="match-plan-short">Настанова: <b>${esc(view.plan)}</b></p></div><p class="match-intro-line">${esc(view.intro)}</p><h2 class="match-situation">${esc(view.opening)}</h2>${timerBox(view.seconds)}<div class="match-choices">${choices}${locked}</div>`;
+  const half = view.minute <= 45 ? 'Перший тайм' : 'Другий тайм';
+  return stage(view, hero, `${half} · ${view.minute}-а хвилина · момент ${view.number}/${view.total}`, { id: view.id, pos: m.pos, big, choosing: true, body, aside: side(view, view.number, view.total) });
 }
 
-function momentResult(view, hero) {
+function momentResult(view, hero, m) {
   let head;
-  let body = '';
+  let text = '';
   if (view.missed) {
     head = tag('bad', 'Момент згас');
-    body = '<p class="play-text play-lead">Ти не встиг вирішити, і нагода минула.</p>';
+    text = '<p class="play-text play-lead">Ти не встиг вирішити, і нагода минула.</p>';
   } else {
     const [kind, label] = view.penalty ? (view.scored ? ['good', 'Гол партнера'] : ['bad', 'Пенальті не забито']) : OUTCOME[view.res];
     head = tag(kind, label);
-    body = `<p class="play-text play-lead">${esc(view.text)}</p><p class="play-reaction">${esc(view.reaction)}</p>`;
+    text = `<p class="play-text play-lead">${esc(view.text)}</p><p class="play-reaction">${esc(view.reaction)}</p>`;
   }
+  const id = m.sits[m.i - 1]; // щойно зіграний момент: лічильник уже перейшов далі
+  const scored = view.res === 'гол' || view.res === 'асист' || view.scored ? 'us' : view.res === 'пропустили' ? 'them' : '';
   const away = view.away ? `<div class="play-away">${tag(view.away.ours ? 'good' : 'bad', 'Гол без тебе')}<p>${esc(view.away.text)}</p></div>` : '';
-  return matchBox(view, hero, `Епізод ${view.episode}/${view.episodes} · після моменту`, `${head}${body}${away}${nextButton(view.last ? 'Фінальний свисток' : 'Наступний момент')}`);
+  const body = `${head}${text}${away}${nextButton(view.last ? 'Фінальний свисток' : 'Наступний момент')}`;
+  return stage(view, hero, `Епізод ${view.episode}/${view.episodes} · після моменту`, { id, pos: m.pos, big: Boolean(SITUATIONS.get(id)?.pressure), scored, body, aside: side(view, m.i, m.n) });
 }
 
 function whistle(view, hero) {
@@ -119,7 +146,7 @@ const SCREENS = { card: cardScreen, 'card-result': cardResult, 'match-intro': ma
 function inner(current) {
   const view = game.screen(current.game);
   if (view.type === 'summary') return summary(view, current);
-  return SCREENS[view.type](view, current.game.hero);
+  return SCREENS[view.type](view, current.game.hero, current.game.match);
 }
 
 const empty = (title, text) => shell(`<div class="content compact"><article class="card state-panel"><h2>${title}</h2><p>${text}</p><button type="button" class="button" data-go="#create/1">Створити героя</button></article></div>`);
