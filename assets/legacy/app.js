@@ -1,9 +1,11 @@
-// Переходи між екранами, стан і спільні дії Legacy Mode (тестова сторінка, лише приклад).
-import { DEMO_RUN, NEW_HERO } from './demo.js';
+// Переходи між екранами, стан і спільні дії Legacy Mode (тестова сторінка). Пробний сезон — справжній, решта екранів — приклад.
+import { NEW_HERO } from './demo.js';
 import * as career from './scr-career.js';
 import * as catalog from './scr-catalog.js';
 import * as create from './scr-create.js';
 import * as home from './scr-home.js';
+import * as play from './scr-play.js';
+import * as trial from './trial.js';
 import { mountTestMenu } from './testmenu.js';
 
 // «key» — мітка для кольорів екрана (як у макеті).
@@ -12,12 +14,13 @@ const SCREENS = {
   home: { key: 'hub', module: home },
   career: { key: 'mode', module: career },
   create: { key: 'create', module: create },
+  play: { key: 'mode', module: play },
 };
 
 const freshState = () => ({
   hero: { ...NEW_HERO },
-  run: { ...DEMO_RUN, realNames: true },
-  newcomer: false,
+  run: trial.runCard(),
+  newcomer: !trial.get(),
   view: 'ready', // ready | loading | error
   nameUncertain: false,
   nameError: false,
@@ -55,13 +58,20 @@ function focusSelector(el) {
   return null;
 }
 
-function render() {
+// `fresh` — той самий маршрут, але вже інший екран проби: вгору й фокус на вміст.
+function render({ fresh = false } = {}) {
+  play.stop();
+  const card = trial.runCard();
+  if (card) state.run = card;
   const route = parseRoute();
+  // Поки йде проба, «Кар’єра» веде в неї, а не в приклад.
+  if (route.name === 'career' && state.run?.trial) { location.replace('#play'); return; }
   const screen = SCREENS[route.name];
-  const sameRoute = route.id === shownRoute;
+  const sameRoute = !fresh && route.id === shownRoute;
   const keepFocus = sameRoute ? focusSelector(document.activeElement) : null;
   const keepScroll = window.scrollY;
   const context = { state, activeRun, step: route.step, go, rerender: render, startCareer };
+
 
   document.body.dataset.screen = screen.key;
   app.innerHTML = screen.module.render(context);
@@ -98,22 +108,15 @@ function toast(text) {
 }
 
 function startCareer() {
-  const h = state.hero;
-  state.run = {
-    firstName: h.firstName.trim(), lastName: h.lastName.trim(), position: h.position, subposition: h.subposition,
-    physicalAccent: h.physicalAccent, character: h.character, club: h.club, difficulty: h.difficulty,
-    realNames: h.realNames, age: 17, season: 1, rating: 56, status: 'Резерв', mentality: 'Добре', titles: 0,
-    chance: DEMO_RUN.chance,
-  };
+  trial.start(state.hero);
   state.newcomer = false;
-  go('#career');
-  // Тост — після переходу, бо перехід ховає попередній.
-  window.setTimeout(() => toast('Героя створено. Це приклад: нічого не зберігається, після перезавантаження сторінки все скинеться.'), 60);
+  go('#play');
 }
 
 function openDropDialog(trigger) {
   modalReturn = trigger;
-  modal.innerHTML = '<section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button type="button" class="icon-button modal-close" data-close-modal aria-label="Закрити">×</button><span class="eyebrow danger-text">Незворотна дія</span><h2 id="modalTitle">Точно кинути кар’єру?</h2><p>Активне проходження завершиться без фінальної кінцівки. Вже отримані ачівки лишаться у профілі.</p><div class="modal-actions"><button type="button" class="button danger" data-confirm-drop>Так, кинути</button><button type="button" class="button secondary" data-close-modal>Скасувати</button></div></section>';
+  const what = state.run?.trial ? 'Пробний сезон зітреться. Нова проба покаже інші рішення.' : 'Активне проходження завершиться без фінальної кінцівки. Вже отримані ачівки лишаться у профілі.';
+  modal.innerHTML = '<section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button type="button" class="icon-button modal-close" data-close-modal aria-label="Закрити">×</button><span class="eyebrow danger-text">Незворотна дія</span><h2 id="modalTitle">Точно кинути кар’єру?</h2><p>' + what + '</p><div class="modal-actions"><button type="button" class="button danger" data-confirm-drop>Так, кинути</button><button type="button" class="button secondary" data-close-modal>Скасувати</button></div></section>';
   modal.hidden = false;
   app.inert = true;
   modal.querySelector('.modal-actions [data-close-modal]').focus();
@@ -143,10 +146,12 @@ document.addEventListener('click', (event) => {
   else if (data.closeModal !== undefined) closeDialog();
   else if (data.confirmDrop !== undefined) {
     closeDialog();
+    trial.drop();
     state.run = null;
+    state.newcomer = true;
     state.hero = { ...NEW_HERO };
-    render();
-    toast('Кар’єру кинуто. Тепер можна почати нову.');
+    go('#home');
+    window.setTimeout(() => toast('Кар’єру кинуто. Тепер можна почати нову.'), 60);
   }
 });
 
@@ -161,7 +166,7 @@ const menu = mountTestMenu(document.getElementById('testMenu'), {
   go,
   rerender: render,
   steps: create.STEPS,
-  reset() { Object.assign(state, freshState()); closeDialog(); go('#catalog'); },
+  reset() { trial.wipe(); Object.assign(state, freshState()); closeDialog(); go('#catalog'); },
 });
 
 window.addEventListener('hashchange', () => { closeDialog(); render(); });

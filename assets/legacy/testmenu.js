@@ -1,8 +1,9 @@
 // Меню «Тест»: лише для тестової сторінки. Перед перенесенням на звичайний сайт прибрати цей файл і виклик в app.js.
 import { DEMO_RUN, REAL_PLAYER_EXAMPLE } from './demo.js';
+import * as trial from './trial.js';
 
 const DIFFICULTY_NAMES = ['Легко', 'Нормально', 'Складно'];
-const SCREEN_LINKS = [['#catalog', 'Каталог'], ['#home', 'Головна'], ['#career', 'Кар’єра']];
+const SCREEN_LINKS = [['#catalog', 'Каталог'], ['#home', 'Головна'], ['#career', 'Кар’єра'], ['#play', 'Проба']];
 const VIEWS = [['ready', 'Звичайний'], ['loading', 'Завантаження'], ['error', 'Помилка']];
 
 export function mountTestMenu(box, { state, activeRun, go, rerender, reset, steps }) {
@@ -22,14 +23,16 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
     const difficulty = activeRun()?.difficulty ?? state.hero.difficulty;
     const here = location.hash || '#catalog';
     panel.innerHTML = `
+      <h4>Проба: сильніший герой</h4><div>${button('boost', 'main', 'В основі', trial.get()?.boost === 'main')}${button('boost', 'star', 'Зірка', trial.get()?.boost === 'star')}</div>
+      <h4>Проба: таймер</h4><div>${button('timer', '', trial.timerOff() ? 'Вимкнений' : 'Увімкнений', !trial.timerOff())}</div>
       <h4>Екрани</h4><div>${SCREEN_LINKS.map(([hash, label]) => button('go', hash, label, here === hash)).join('')}</div>
       <h4>Кроки створення</h4><div>${Array.from({ length: steps }, (_, i) => button('go', `#create/${i + 1}`, i + 1, here === `#create/${i + 1}`)).join('')}</div>
       <h4>Складність</h4><div>${DIFFICULTY_NAMES.map((name) => button('difficulty', name, name, difficulty === name)).join('')}</div>
       <h4>Гравець</h4><div>${button('player', 'run', 'Є кар’єра', Boolean(activeRun()))}${button('player', 'new', 'Новий гравець', state.newcomer)}</div>
       <h4>Стан (головна й кар’єра)</h4><div>${VIEWS.map(([id, label]) => button('view', id, label, state.view === id)).join('')}</div>
       <h4>Крок «Ім’я»</h4><div>${button('collision', '', 'Збіг із реальним')}${button('uncertain', '', 'Невпевнені форми', state.nameUncertain)}</div>
-      <h4>Усе</h4><div>${button('reset', '', 'Скинути приклад')}</div>
-      <p>Меню лише для тестової сторінки. Дані вигадані й не зберігаються.</p>`;
+      <h4>Усе</h4><div>${button('reset', '', 'Стерти пробу й почати з нуля')}</div>
+      <p>Меню лише для тестової сторінки. Дані вигадані; проба зберігається лише в цьому браузері.</p>`;
   }
 
   toggle.addEventListener('click', () => setOpen(panel.hidden));
@@ -51,6 +54,11 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
       go('#create/1');
       return;
     }
+    if (test === 'boost') {
+      if (!trial.get()) return;
+      trial.boost(value);
+    }
+    if (test === 'timer') trial.toggleTimer();
     if (test === 'difficulty') {
       state.hero.difficulty = value;
       if (state.run) state.run.difficulty = value;

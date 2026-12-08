@@ -16,17 +16,21 @@ export function render({ state, activeRun }) {
   const run = activeRun();
   const name = run ? esc(fullName(run)) : '';
   const heroButtons = run
-    ? '<button type="button" class="button" data-go="#career">Продовжити кар’єру</button>'
+    ? `<button type="button" class="button" data-go="#career">${run.done ? 'Підсумок проби' : 'Продовжити кар’єру'}</button>`
     : '<button type="button" class="button" data-go="#create/1">Нова кар’єра</button>';
+  const where = run?.done ? 'пройдено' : `епізод ${run?.episode} з 5`;
+  const progress = run?.trial
+    ? `<span class="mono tiny">${where}</span><div class="progress-track"><div class="progress-fill" style="width:${run.done ? 100 : (run.episode - 1) * 20}%"></div></div><span class="tag">Проба</span>`
+    : `<span class="mono tiny">${run?.rating} OVR</span><div class="progress-track"><div class="progress-fill" style="width:${run?.rating}%"></div></div><span class="tag">${run?.status}</span>`;
   const activeCard = run
-    ? `<article class="card lift"><p class="card-kicker">Активна кар’єра · ${run.difficulty} · сезон ${run.season}</p><div class="active-run"><div class="avatar">${esc(initials(run))}</div><div class="run-meta"><strong>${name}</strong><span>${run.position} · ${run.club} · ${run.age} років</span></div></div><div class="progress-row"><span class="mono tiny">${run.rating} OVR</span><div class="progress-track"><div class="progress-fill" style="width:${run.rating}%"></div></div><span class="tag">${run.status}</span></div></article>`
+    ? `<article class="card lift"><p class="card-kicker">Активна кар’єра · ${run.difficulty} · сезон ${run.season}</p><div class="active-run"><div class="avatar">${esc(initials(run))}</div><div class="run-meta"><strong>${name}</strong><span>${run.position} · ${run.club} · ${run.age} років</span></div></div><div class="progress-row">${progress}</div></article>`
     : `<article class="card newcomer-card">${heroSvg()}<div><span class="eyebrow">Немає активної кар’єри</span><h2>Почни нову історію</h2><p>Клуб, позиція, характер і складність — перед стартом.</p></div></article>`;
   const modeRun = run
-    ? `<div class="active-run"><div class="avatar">${esc(initials(run))}</div><div class="run-meta"><strong>Продовжити сезон ${run.season}</strong><span>${run.club} · ${run.difficulty} · ${run.rating} OVR</span></div></div><button type="button" class="button" data-go="#career">Відкрити режим</button>`
+    ? `<div class="active-run"><div class="avatar">${esc(initials(run))}</div><div class="run-meta"><strong>${run.done ? 'Пробний сезон пройдено' : `Продовжити сезон ${run.season}`}</strong><span>${run.club} · ${run.difficulty} · ${run.trial ? where : `${run.rating} OVR`}</span></div></div><button type="button" class="button" data-go="#career">Відкрити режим</button>`
     : '<button type="button" class="button" data-go="#create/1">Нова кар’єра</button>';
   const difficulty = run ? run.difficulty : state.hero.difficulty;
   const activeRow = run
-    ? `<div class="list-row"><div><strong>${name}</strong><small>${run.position} · сезон ${run.season}</small></div><span class="tag">У грі</span><button type="button" class="button secondary" data-go="#career">Продовжити</button></div>`
+    ? `<div class="list-row"><div><strong>${name}</strong><small>${run.position} · сезон ${run.season}</small></div><span class="tag">${run.done ? 'Пройдено' : 'У грі'}</span><button type="button" class="button secondary" data-go="#career">${run.done ? 'Підсумок' : 'Продовжити'}</button></div>`
     : '';
 
   return shell(`<div class="content">
