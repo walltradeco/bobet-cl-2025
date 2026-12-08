@@ -24,7 +24,6 @@ const freshState = () => ({
   view: 'ready', // ready | loading | error
   nameUncertain: false,
   nameError: false,
-  extraOpen: false,
 });
 
 const state = freshState();
@@ -51,10 +50,11 @@ function parseRoute() {
 function focusSelector(el) {
   if (!el || !app.contains(el)) return null;
   if (el.id) return `#${CSS.escape(el.id)}`;
-  const { choice, value, clubMode, flag } = el.dataset;
+  const { choice, value, clubMode, flag, extra } = el.dataset;
   if (choice) return `[data-choice="${CSS.escape(choice)}"][data-value="${CSS.escape(value)}"]`;
   if (clubMode) return `[data-club-mode="${CSS.escape(clubMode)}"]`;
   if (flag) return `[data-flag="${CSS.escape(flag)}"]`;
+  if (extra) return `[data-extra="${CSS.escape(extra)}"]`;
   return null;
 }
 

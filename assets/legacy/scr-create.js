@@ -1,6 +1,6 @@
 // Створення героя: 9 кроків (№447–452, №432, №434, №501, №517).
 import { CHARACTERS, CLUBS, DIFFICULTIES, DURATIONS, EVENT_RATES, PEOPLE, PHYSICAL_COPY, POSITIONS, POSITION_ROLES, REAL_PLAYER_EXAMPLE, SUBPOSITIONS, THREE_CLUBS, clubFit } from './demo.js';
-import { disclaimer, esc, fullName, heroSvg, shell } from './kit.js';
+import { disclaimer, disclaimerText, esc, fullName, heroSvg, shell } from './kit.js';
 import { OPEN } from './trial.js';
 
 const LABELS = ['Ім’я', 'Позиція', 'Підпозиція', 'Фізичний акцент', 'Характер', 'Клуб', 'Довжина', 'Складність', 'Налаштування'];
@@ -62,9 +62,10 @@ function body(step, state) {
     const current = DIFFICULTIES.find((d) => d[0] === h.difficulty);
     return `<div class="field"><div class="field-head"><h3>Складність</h3><small>рекомендовано: Нормально</small></div><div class="pick-grid three">${DIFFICULTIES.map(([v, sub]) => (v === OPEN.difficulty ? pick(h, 'difficulty', v, sub) : pick(h, 'difficulty', v, 'Після проби', true))).join('')}</div></div><article class="difficulty-note"><strong>${h.difficulty}</strong><span>${current[2]}</span></article>`;
   }
-  const flag = (key, title, text) => `<label class="rule-row"><input type="checkbox" data-flag="${key}" ${h[key] ? 'checked' : ''}><div><strong>${title}</strong><p>${text}</p></div></label>`;
+  // Три незалежні картки-вмикачі в стилі решти кроку (№848): вибрана підсвічена й з «✓».
+  const extra = (key, title, text) => `<button type="button" class="pick ${h[key] ? 'selected' : ''}" data-extra="${key}" aria-pressed="${h[key]}"><strong>${h[key] ? '✓ ' : ''}${title}</strong><span>${text}</span></button>`;
   const quickHard = h.tempo === 'Швидко' && h.difficulty === 'Складно';
-  return `<p class="field-hint">У пробному сезоні ці налаштування ще нічого не міняють.</p><div class="field"><div class="field-head"><h3>Близька людина</h3><small>впливає на особисті сцени</small></div><div class="pick-grid">${PEOPLE.map(([v, sub]) => pick(h, 'person', v, sub)).join('')}</div></div><div class="field"><div class="field-head"><h3>Події між матчами</h3><small>за замовчуванням: Помірно</small></div><div class="pick-grid">${EVENT_RATES.map(([v, sub]) => pick(h, 'events', v, sub)).join('')}</div></div><label class="switch-row"><input type="checkbox" data-flag="realNames" ${h.realNames ? 'checked' : ''}><span><strong>Реальні імена</strong><small>Увімкнено за замовчуванням; вимкнено — усі люди вигадані</small></span></label><details class="field" ${state.extraOpen ? 'open' : ''}><summary>Додатково</summary><div class="rules-list">${flag('personal', 'Особисте', 'Сцени поза футболом')}${flag('injuries', 'Травми', 'Вимкнено за замовчуванням')}${flag('scandals', 'Скандали-приколи', 'Легші випадкові події')}</div></details><article class="review-box"><span class="eyebrow">Перед стартом</span><strong>${esc(fullName(h) || 'Твій герой')} · ${h.subposition}</strong><p>${h.club} · ${h.character} · ${h.duration} · ${h.tempo} · ${h.difficulty}</p></article>${quickHard ? '<article class="quick-hard-warning"><span>Важливо перед стартом</span><strong>Швидко на Складно складніше, ніж здається: близько 1 з 3 кар’єр не складається.</strong></article>' : ''}`;
+  return `<p class="field-hint">У пробному сезоні ці налаштування ще нічого не міняють.</p><div class="field"><div class="field-head"><h3>Близька людина</h3><small>впливає на особисті сцени</small></div><div class="pick-grid">${PEOPLE.map(([v, sub]) => pick(h, 'person', v, sub)).join('')}</div></div><div class="field"><div class="field-head"><h3>Події між матчами</h3><small>за замовчуванням: Помірно</small></div><div class="pick-grid">${EVENT_RATES.map(([v, sub]) => pick(h, 'events', v, sub)).join('')}</div></div><div class="field"><div class="field-head"><h3>Що ще може траплятись</h3><small>можна кілька або нічого</small></div><div class="pick-grid three">${extra('personal', 'Особисте', 'Сцени поза футболом')}${extra('injuries', 'Травми', 'Пошкодження й пропуски матчів')}${extra('scandals', 'Скандали-приколи', 'Легші випадкові події')}</div></div><label class="switch-row"><input type="checkbox" data-flag="realNames" ${h.realNames ? 'checked' : ''}><span><strong>Реальні імена</strong><small>${disclaimerText(h.realNames)}</small></span></label><article class="review-box"><span class="eyebrow">Перед стартом</span><strong>${esc(fullName(h) || 'Твій герой')} · ${h.subposition}</strong><p>${h.club} · ${h.character} · ${h.duration} · ${h.tempo} · ${h.difficulty}</p></article>${quickHard ? '<article class="quick-hard-warning"><span>Важливо перед стартом</span><strong>Швидко на Складно складніше, ніж здається: близько 1 з 3 кар’єр не складається.</strong></article>' : ''}`;
 }
 
 export function render({ state, step }) {
@@ -73,7 +74,7 @@ export function render({ state, step }) {
   const back = step > 1
     ? `<button class="button secondary" type="button" data-go="#create/${step - 1}">Назад</button>`
     : '<button class="button ghost" type="button" data-go="#home">Скасувати</button>';
-  return shell(`<div class="content compact"><a class="breadcrumb" href="#career">Кар’єра гравця</a><div class="section-head"><div><span class="eyebrow">Нова кар’єра · крок ${step}/${STEPS}</span><h1 class="section-title create-title">${TITLES[step - 1]}</h1><p class="section-copy">${LEADS[step - 1]}</p></div></div><nav class="wizard-tabs nine" aria-label="9 кроків створення">${LABELS.map((label, i) => `<button type="button" class="wizard-tab ${step === i + 1 ? 'active' : step > i + 1 ? 'done' : ''}" data-go="#create/${i + 1}" ${step === i + 1 ? 'aria-current="step"' : ''}><span>${i + 1}</span>${label}</button>`).join('')}</nav><div class="create-layout"><form class="card form-card" id="heroForm" novalidate>${body(step, state)}<div class="wizard-actions">${back}<button class="button" type="submit">${step === STEPS ? 'Почати кар’єру' : 'Далі'}</button></div></form><aside class="card summary-card"><span class="eyebrow">Картка героя</span><div class="hero-silhouette">${heroSvg()}</div><h2 class="card-title" id="previewName">${esc(fullName(h) || 'Твій герой')}</h2><p class="muted tiny">17 років · молодіжна команда</p><div class="summary-list">${summary.map(([k, v]) => `<div class="summary-item"><span>${k}</span><b>${v}</b></div>`).join('')}</div><p class="tiny muted">Характер задає стиль, але не робить героя сильнішим або слабшим.</p></aside></div>${disclaimer(h.realNames)}</div>`);
+  return shell(`<div class="content compact"><a class="breadcrumb" href="#career">Кар’єра гравця</a><div class="section-head"><div><span class="eyebrow">Нова кар’єра · крок ${step}/${STEPS}</span><h1 class="section-title create-title">${TITLES[step - 1]}</h1><p class="section-copy">${LEADS[step - 1]}</p></div></div><nav class="wizard-tabs nine" aria-label="9 кроків створення">${LABELS.map((label, i) => `<button type="button" class="wizard-tab ${step === i + 1 ? 'active' : step > i + 1 ? 'done' : ''}" data-go="#create/${i + 1}" ${step === i + 1 ? 'aria-current="step"' : ''}><span>${i + 1}</span>${label}</button>`).join('')}</nav><div class="create-layout"><form class="card form-card" id="heroForm" novalidate>${body(step, state)}<div class="wizard-actions">${back}<button class="button" type="submit">${step === STEPS ? 'Почати кар’єру' : 'Далі'}</button></div></form><aside class="card summary-card"><span class="eyebrow">Картка героя</span><div class="hero-silhouette">${heroSvg()}</div><h2 class="card-title" id="previewName">${esc(fullName(h) || 'Твій герой')}</h2><p class="muted tiny">17 років · молодіжна команда</p><div class="summary-list">${summary.map(([k, v]) => `<div class="summary-item"><span>${k}</span><b>${v}</b></div>`).join('')}</div><p class="tiny muted">Характер задає стиль, але не робить героя сильнішим або слабшим.</p></aside></div>${step === STEPS ? '' : disclaimer(h.realNames)}</div>`);
 }
 
 export function bind(root, { state, step, go, rerender, startCareer }) {
@@ -113,10 +114,13 @@ export function bind(root, { state, step, go, rerender, startCareer }) {
 
   form.querySelectorAll('[data-flag]').forEach((box) => box.addEventListener('change', () => {
     h[box.dataset.flag] = box.checked;
-    state.extraOpen = Boolean(form.querySelector('details')?.open);
     rerender();
   }));
-  form.querySelector('details')?.addEventListener('toggle', (event) => { state.extraOpen = event.target.open; });
+
+  form.querySelectorAll('[data-extra]').forEach((button) => button.addEventListener('click', () => {
+    h[button.dataset.extra] = !h[button.dataset.extra];
+    rerender();
+  }));
 
   // Ім’я оновлюємо на місці, щоб не губити курсор.
   [['#heroFirstName', 'firstName'], ['#heroLastName', 'lastName']].forEach(([selector, key]) => {

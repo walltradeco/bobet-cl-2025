@@ -16,10 +16,14 @@ export function shell(content) {
 }
 
 // Формулювання залежить від перемикача «Реальні імена» (№265).
-export function disclaimer(realNames) {
-  return `<p class="disclaimer">${realNames
+export function disclaimerText(realNames) {
+  return realNames
     ? 'Вигадана історія: події й репліки вигадані, збіги випадкові. Клуби реальні; реальні люди з’являються лише в нейтральних і добрих сценах.'
-    : 'Вигадана історія: герої й події вигадані, збіги випадкові. Клуби — реальні, люди — ні.'}</p>`;
+    : 'Вигадана історія: герої й події вигадані, збіги випадкові. Клуби — реальні, люди — ні.';
+}
+
+export function disclaimer(realNames) {
+  return `<p class="disclaimer">${disclaimerText(realNames)}</p>`;
 }
 
 export function medal(icon = '★', level = 'gold', extra = '') {
