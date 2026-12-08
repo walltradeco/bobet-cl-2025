@@ -9,8 +9,8 @@ export function render({ activeRun }) {
   const last = run ? `<div class="lwf-last"><span>Моя остання історія</span><strong>${esc(fullName(run))} · ${run.club} · сезон ${run.season}</strong><button type="button" data-go="#career">Продовжити</button></div>` : '';
   return `<div id="legacy-worlds-featured"><div class="lwf-shell">
     <header class="lwf-topbar">
-      <div class="lwf-brand"><span>BO</span><b>Legacy Mode</b></div>
-      <nav aria-label="Режими BoOrbit"><div class="lwf-pill"><a href="test.html"><span>BoBet</span></a><a href="psl/stage.html"><span>PSuper League</span></a></div><button type="button" class="lwf-legacy" aria-current="page">Legacy</button></nav>
+      <div class="lwf-brand"><span>BO</span><b>Choice</b></div>
+      <nav aria-label="Режими BoOrbit"><div class="lwf-pill"><a href="test.html"><span>BoBet</span></a><a href="psl/stage.html"><span>PSuper League</span></a></div><button type="button" class="lwf-legacy" aria-current="page">Choice</button></nav>
       <span class="stage-badge">STAGE</span>
     </header>
     <main class="lwf-main">

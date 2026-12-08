@@ -9,7 +9,7 @@ export const initials = (hero) => [hero.firstName, hero.lastName].map((s) => (s 
 export function shell(content) {
   return `<div class="legacy-shell">
     <header class="legacy-topbar"><div class="legacy-topbar__inner">
-      <button type="button" class="wordmark-link" data-go="#home" aria-label="Головна Football Legacy"><span class="legacy-wordmark"><b>Legacy</b> Mode</span></button><span class="stage-badge">STAGE</span>
+      <button type="button" class="wordmark-link" data-go="#home" aria-label="Головна Football Legacy"><span class="legacy-wordmark"><b>Choice</b></span></button><span class="stage-badge">STAGE</span>
       <a class="topbar-link" href="#catalog">Усі світи</a>
     </div></header>${content}
   </div>`;
