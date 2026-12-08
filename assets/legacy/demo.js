@@ -12,7 +12,7 @@ export const NEW_HERO = {
   firstName: '', lastName: '', position: 'Нападник', subposition: 'Нападник',
   physicalAccent: 'Швидкість', character: 'Трудяга', club: 'Мілан', clubMode: 'three',
   duration: 'Дебют', tempo: 'Крок за кроком', difficulty: 'Нормально', person: 'Друг',
-  events: 'Помірно', realNames: true, personal: true, injuries: false, scandals: false,
+  events: 'Помірно', realNames: true, injuries: false, scandals: false,
 };
 
 // Назва, ліга, опис. Пул рівно з восьми клубів.
