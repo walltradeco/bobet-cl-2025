@@ -550,6 +550,10 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ic=(n,sz)=>`<svg class="ic"${sz?` style="width:${sz}px;height:${sz}px"`:''}><use href="#i-${n}"/></svg>`;
 const cardThumb=p=>String(p||'').replace(/\.png$/i,'_sm.webp');
+// 09.12: сітки віддають srcset (_xs 220w / _sm 340w / _md 520w), браузер бере розмір за щільністю екрана: на звичайному моніторі (DPR 1) 220 показується майже 1:1
+// (раніше 340 стискались «на льоту» ≈1,6× → мильно), на Retina — до 520. Немає _xs/_md на сайті → _sm → майстер PNG. Генератор — tools/card_thumbs.py
+const thumbSet=p=>{ const b=String(p||'').replace(/\.png$/i,''); return `${b}_xs.webp 220w, ${b}_sm.webp 340w, ${b}_md.webp 520w`; };
+const thumbImg=(png,sizes)=>`src="${esc(cardThumb(png))}" srcset="${esc(thumbSet(png))}" sizes="${sizes}" onerror="if(this.hasAttribute('srcset')){this.removeAttribute('srcset');this.removeAttribute('sizes')}else{this.onerror=null;this.src='${esc(png)}'}"`;
 
 const RAR={rare:'RARE',mega_rare:'MEGA RARE'};
 const SCENE={rare:'rare',mega_rare:'mega_rare'};
@@ -1237,8 +1241,8 @@ function collFeatToggle(f,u){   // новий масив id вітрини аб�
 function sqCardHTML(u,view,big){   // view={art:{card_key,tier,png_path}} | {frame}; big — повний майстер-файл замість мініатюр
   const a=view.art;
   if(a){
-    const src=big?a.png_path:cardThumb(a.png_path);
-    return `<div class="sqcard sqart" data-tier="${esc(a.tier)}"><img class="sq-art" src="${esc(src)}" alt="${esc(u.name)}" decoding="async"${big?'':` loading="lazy" onerror="this.onerror=null;this.src='${esc(a.png_path)}'"`}></div>`;
+    const imgA=big?`src="${esc(a.png_path)}"`:`${thumbImg(a.png_path,'(max-width:420px) 46vw, (max-width:680px) 30vw, (max-width:900px) 22vw, 170px')} loading="lazy"`;
+    return `<div class="sqcard sqart" data-tier="${esc(a.tier)}"><img class="sq-art" ${imgA} alt="${esc(u.name)}" decoding="async"></div>`;
   }
   const ff=frameFile(view.frame||'silver');
   const phU=big?u.photo:poolThumb(u.photo);

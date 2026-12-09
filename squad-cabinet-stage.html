@@ -926,6 +926,7 @@ details.dpp{background:var(--panel2);padding:8px 12px;margin:0 0 8px;border-radi
 
 /* ── ДЕТАЛЬНА КАРТКА ГРАВЦЯ (порт дизайну ChatGPT-handoff 12.09) ── */
 .modal.pmodal{max-width:1180px;max-height:96vh;padding:0;overflow-x:hidden;overflow-y:auto}
+.os-win .modal.pmodal{font-weight:500;--text-dim:#a6bbb0;--dim:#97ada1}   /* 09.12: Windows (ClearType) малює світлий дрібний текст на темному тонко → вага 500 (Barlow 500 підвантажується) і світліший сірий; Mac/iPhone без змін */
 .modal.pmodal.settling{visibility:hidden}   /* 21.10 (Богдан: «картка мигає»): котирування/коридор приходять ПІСЛЯ відкриття й міняють висоту → вікно ховається, доки розмір не усталиться */   /* прокрутка: висока модалка (акцент на зарплаті) інакше обрізала б низ із примітками */
 .pm-head{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 46px 4px 22px}
 .pm-title{font-family:var(--mono);font-weight:700;font-size:19px;letter-spacing:.02em}
@@ -1689,6 +1690,7 @@ function myTourChange(){
 // ── ⓘ-ПІДКАЗКИ (06.11, Богдан) ── будь-який елемент із data-tip: наведення (миша) / фокус (клавіатура) / тап (телефон) показують текст одразу; повторний клік або клік деінде закриває.
 // Один спільний поповер (position:fixed), не виходить за межі екрана. Кнопку ⓘ будує tipBtn(); те саме на борді (squad-stage.html).
 const tipBtn=t=>`<button type="button" class="tipi" data-tip="${esc(t)}" aria-label="Пояснення">i</button>`;
+try{ if(/Windows/i.test(navigator.userAgent)) document.documentElement.classList.add('os-win'); }catch(_){}   // 09.12: клас для Windows-підсилення дрібного тексту (див. .os-win .modal.pmodal)
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('#h-fold'); if(!b) return;   // 04.12: згортання шапки на телефоні
   const h=b.parentElement, o=h.classList.toggle('hopen'); b.setAttribute('aria-expanded',o?'true':'false'); b.textContent=o?'▴':'▾'; });
 (()=>{
@@ -4428,6 +4430,9 @@ function myMainCount(){ return (S.players||[]).filter(p=>S.me&&p.owner_participa
 function roleArgs(box){ if(!rolesOn()) return {}; const el=box||$('mhost').querySelector('.clen'); return { p_role:(el&&el.dataset.prole)||null }; }
 function needRole(box){ if(!rolesOn()) return false; const el=box||$('mhost').querySelector('.clen'); if(el&&el.dataset.prole) return false;
   alert('Обери роль гравця: «Основний» чи «Лавка» — без неї підписати контракт не можна.'); return true; }
+const plainTxt=h=>String(h||'').replace(/<[^>]+>/g,'');
+// 09.12: усе пояснення ролей (обіцянка, надбавка, «заслужив основу», борг за порушення) — одним ⓘ біля «Роль гравця»; у пікері лишається лише лічильник ролей
+function roleRuleTip(){ return plainTxt(roleIntroText())+(penOn()?` Основний не в основі на дедлайні = порушення: борг ${Math.round(debtPct()*100)}% зарплати гравця за вікенд, друге порушення — гравця буде автоматично продано відразу після вікенду.${finalWkNow()?DEBT_FINAL_RULE_TXT:''}`:''); }
 function roleIntroText(){ return `<b>Роль гравця</b> — обіцянка при підписанні: «Основний» стоїть в основі, «Лавка» — на лавці (надбавка +${Math.round(benchPrem()*100)}% до зарплати). ${earnedHint()} Змінити роль потім можна лише новим контрактом (хоч на 1 вікенд).`; }
 function roleChips(inline,short){ if(!rolesOn()) return '';   // short (10.11): екран «Утримати» — лише лічильник ролей, пояснення в ⓘ
   return `<div class="crole">${inline?'':`<div class="clab">${roleIntroText()}</div>`}
@@ -4453,14 +4458,14 @@ function contractPicker(mv,freeAdd,pid,opts){
       <div class="clab" style="margin-top:8px">Продовжити на (вікендів) · до кінця ${(S.rounds||[]).some(r=>r.number>si.last)?'етапу':'турніру'} лишилось <b>${si.left} з ${si.len}</b>${mn>1?` · мінімум <b>${mn}</b>`:''}</div><div class="clen-row">${chipsHTML(max,mn,mn)}</div>
       <div class="clen-info"></div></div>`;   // 10.11: компактний вигляд для екрана «Утримати» (без довгого пояснення ролей — воно в ⓘ)
     return `<div class="clen" data-len="1" data-mv="${mv||0}" data-freeadd="0" data-pid="${pid||''}" data-ext="1" data-left="${o.left||0}" data-oldwage="${o.oldWage||0}" data-max="${max}"${o.minRole?` data-minrole="${o.minRole}"`:''}${o.surch?` data-surch="${o.surch}"`:''}>
-      <div class="clab"><b>Продовжити контракт</b> — нові вікенди <b>додаються</b> до тих, що лишились (${o.left||0}); нові коштують <b>×${ext??1}</b>, старі лишаються по-старому; разом не більше за залишок етапу (<b>лишилось ${si.left} з ${si.len} вікендів</b>)${rolesOn()?' · '+roleIntroText():''}</div>
-      ${roleChips(true)}<div class="clen-row">${chipsHTML(max,1)}</div>
+      <div class="clab"><b>Продовжити контракт</b> — нові вікенди <b>додаються</b> до тих, що лишились (${o.left||0}); нові коштують <b>×${ext??1}</b>, старі лишаються по-старому; разом не більше за залишок етапу (<b>лишилось ${si.left} з ${si.len} вікендів</b>)${rolesOn()?` · Роль гравця${tipBtn(roleRuleTip())}`:''}</div>
+      ${roleChips(true,true)}<div class="clen-row">${chipsHTML(max,1)}</div>
       <div class="clen-info"></div></div>`;
   }
   const max=maxLen();
   return `<div class="clen" data-len="1" data-mv="${mv||0}" data-freeadd="${freeAdd||0}"${o.lot?' data-lot="1"':''} data-pid="${pid||''}">
-    <div class="clab">Контракт (вікендів) — довше = дорожча зарплата; резерв утримується наперед; не довше за залишок турніру (<b>лишилось ${si.left} з ${si.len} вікендів</b>)${rolesOn()?' · '+roleIntroText():''}</div>
-    ${roleChips(true)}<div class="clen-row">${chipsHTML(max,1)}</div>
+    <div class="clab">Контракт (вікендів)${tipBtn('Довше = дорожча зарплата; резерв утримується наперед; не довше за залишок турніру.')} · лишилось <b>${si.left} з ${si.len} вікендів</b>${rolesOn()?` · Роль гравця${tipBtn(roleRuleTip())}`:''}</div>
+    ${roleChips(true,true)}<div class="clen-row">${chipsHTML(max,1)}</div>
     <div class="clen-info"></div></div>`;
 }
 // довжина з ПЕРШОГО пікера модалки (buy/buylist/transfer) або з конкретного контейнера (обмін)
@@ -4937,6 +4942,11 @@ async function applySide(tilt,full,T){
   tick();
 }
 const poolThumb=u=>{ const s=String(u||''); return /^players\/pool\/\d+\.webp$/.test(s)?s.replace(/\.webp$/,'_sm.webp'):s; };   // фото пулу в сітках/міні-картках — мініатюра `_sm` (≈35 КБ замість ≈312 КБ); майстер лише на подіумі
+// 09.12: сітки віддають srcset (_xs 220w / _sm 340w / _md 520w), браузер бере розмір за щільністю екрана: на звичайному моніторі (DPR 1) 220 показується майже 1:1
+// (раніше 340 стискались «на льоту» ≈1,6× → мильно), на Retina — до 520. Немає _xs/_md на сайті → _sm → майстер PNG. Генератор — tools/card_thumbs.py
+const thumbSet=p=>{ const b=String(p||'').replace(/\.png$/i,''); return `${b}_xs.webp 220w, ${b}_sm.webp 340w, ${b}_md.webp 520w`; };
+const cardThumb=p=>String(p||'').replace(/\.png$/i,'_sm.webp');
+const thumbImg=(png,sizes)=>`src="${esc(cardThumb(png))}" srcset="${esc(thumbSet(png))}" sizes="${sizes}" onerror="if(this.hasAttribute('srcset')){this.removeAttribute('srcset');this.removeAttribute('sizes')}else{this.onerror=null;this.src='${esc(png)}'}"`;
 const imgFallback=full=>` onerror="this.onerror=null;this.src='${esc(full)}'"`;                                                   // немає `_sm` на сайті → тихо підміняємо на майстер
 const _warmRefs=[], _warmSet=new Set();
 function warmUrl(u){ if(!u||_warmSet.has(u)) return; _warmSet.add(u); const im=new Image(); im.decoding='async'; im.src=u; _warmRefs.push(im); }
@@ -5172,8 +5182,8 @@ function fitPmodal(){
   if(window.innerWidth<720) return;                               // на телефоні — звичайна прокрутка
   let z=1;
   for(let i=0;i<6 && m.scrollHeight>m.clientHeight+1;i++){
-    z=Math.max(.6, z*(m.clientHeight/m.scrollHeight)*0.99); w.style.zoom=z.toFixed(3);
-    if(z<=.6) break;
+    z=Math.max(.8, z*(m.clientHeight/m.scrollHeight)*0.99); w.style.zoom=z.toFixed(3);   // 09.12: мінімум .8 (було .6: 12px → 7px на звичайному моніторі розпливались); нижче — прокрутка вікна
+    if(z<=.8) break;
   }
 }
 window.addEventListener('resize',()=>{ try{ fitPmodal(); }catch(e){} });
@@ -5355,7 +5365,7 @@ async function viewCollection(){
   // картка каталогу (режим «Усі Rare/Mega»)
   const cardHTML=c=>{ const o=ownOf(c);
     return `<div class="colcard" data-c="${c.id}">
-      <div class="colc-face" tabindex="0" role="button" aria-label="Відкрити картку: ${esc(c.title)}"><div class="colc-art" data-tier="${c.tier}"><img src="${esc(showThumb(c.png_path))}" alt="${esc(c.title)}" loading="lazy" decoding="async"${imgFallback(c.png_path)}></div></div>
+      <div class="colc-face" tabindex="0" role="button" aria-label="Відкрити картку: ${esc(c.title)}"><div class="colc-art" data-tier="${c.tier}"><img ${thumbImg(c.png_path,'168px')} alt="${esc(c.title)}" loading="lazy" decoding="async"></div></div>
       <div class="colc-name">${esc(c.title)}</div>
       <div class="colc-rar ${c.tier}">${c.tier==='mega_rare'?'Mega Rare':'Rare'}</div>
       <div class="colc-own ${o.cls}">${o.t}</div></div>`; };
@@ -5368,7 +5378,7 @@ async function viewCollection(){
   const unitHTML=(u,mine)=>{
     const p=u.p, cc=S.cards[p.id]||{};
     const face = u.sel.card
-      ? `<div class="colc-art" data-tier="${u.sel.card.tier}"><img src="${esc(showThumb(u.sel.card.png_path))}" alt="${esc(p.name)}" loading="lazy" decoding="async"${imgFallback(u.sel.card.png_path)}></div>`
+      ? `<div class="colc-art" data-tier="${u.sel.card.tier}"><img ${thumbImg(u.sel.card.png_path,'168px')} alt="${esc(p.name)}" loading="lazy" decoding="async"></div>`
       : `<div class="colc-wrap">${squadCardHTML(p,u.sel.frame,{...cc, current_card_png:null, current_card_key:null})}</div>`;
     const chips=[];
     if(u.ever){

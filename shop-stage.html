@@ -255,6 +255,10 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cardThumb=p=>String(p||'').replace(/\.png$/i,'_sm.webp');   // легка webp-мініатюра для сіток; повний PNG — лише у showFullCard
+// 09.12: сітки віддають srcset (_xs 220w / _sm 340w / _md 520w), браузер бере розмір за щільністю екрана: на звичайному моніторі (DPR 1) 220 показується майже 1:1
+// (раніше 340 стискались «на льоту» ≈1,6× → мильно), на Retina — до 520. Немає _xs/_md на сайті → _sm → майстер PNG. Генератор — tools/card_thumbs.py
+const thumbSet=p=>{ const b=String(p||'').replace(/\.png$/i,''); return `${b}_xs.webp 220w, ${b}_sm.webp 340w, ${b}_md.webp 520w`; };
+const thumbImg=(png,sizes)=>`src="${esc(cardThumb(png))}" srcset="${esc(thumbSet(png))}" sizes="${sizes}" onerror="if(this.hasAttribute('srcset')){this.removeAttribute('srcset');this.removeAttribute('sizes')}else{this.onerror=null;this.src='${esc(png)}'}"`;
 
 const S={ me:null, isAdmin:false, admProfiles:null, cards:[], collReg:[], f:{q:'',rar:'',kind:'',coll:'',status:''} };
 const SCENE={rare:'rare',mega_rare:'mega_rare'};
@@ -332,8 +336,7 @@ function renderGrid(){
       : `<div class="own ${mine?'mine':''}">${mine?'★ Твоя':esc(c.owner_name||'зайнята')}</div>`;
     return `<div class="card" data-k="${esc(c.card_key)}">
       <div class="art">
-        <img src="${esc(cardThumb(c.png_path))}" alt="${esc(cardTitle(c))}" loading="lazy" decoding="async"
-             onerror="this.onerror=null;this.src='${esc(c.png_path)}'"></div>
+        <img ${thumbImg(c.png_path,'(max-width:640px) 46vw, 215px')} alt="${esc(cardTitle(c))}" loading="lazy" decoding="async"></div>
       <div class="rartxt ${c.tier}">${RAR[c.tier]||c.tier}</div>
       ${own}</div>`;
   }).join('') || '<div class="sum">Нічого не знайдено.</div>';
@@ -369,8 +372,7 @@ async function openCard(key){
     <div class="mhead"><h3>${esc(cardTitle(c))}</h3><button class="mx" aria-label="закрити">✕</button></div>
     <div class="mbody">
       <div class="cardside">
-        <div class="art"><img src="${esc(cardThumb(c.png_path))}" alt="" decoding="async"
-          onerror="this.onerror=null;this.src='${esc(c.png_path)}'"></div>
+        <div class="art"><img ${thumbImg(c.png_path,'200px')} alt="" decoding="async"></div>
         <button class="ghost" data-full>↗ Показати карту</button>
       </div>
       <div class="info">
