@@ -56,9 +56,11 @@ export function pitch(id, pos, scored = '') {
   return `<div class="tactical-pitch ${scored ? `scored-${scored}` : ''}" aria-hidden="true"><u class="area top"></u><u class="area bottom"></u><s class="goal top"></s><s class="goal bottom"></s>${svg('tall', (x, y) => `${x} ${y}`)}${svg('wide', (x, y) => `${100 - y} ${x}`)}${dots(scheme, (x, y) => `--x:${x};--y:${y}`)}</div>`;
 }
 
-// «Трансляція»: та сама схема боком (чужі ворота праворуч) на тлі трибуни.
-export function stadium(id, pos, caption) {
+// «Трансляція»: та сама схема боком (чужі ворота праворуч), поле на всю ширину.
+export function stadium(id, pos, scored = '') {
   const scheme = schemeFor(id, pos);
   const place = (x, y) => `left:${Math.min(95, Math.max(5, 100 - y))}%;top:${Math.min(88, Math.max(10, x))}%`;
-  return `<div class="stadium-frame"><div class="stadium-light" aria-hidden="true"></div><div class="pitch-lines" aria-hidden="true">${dots(scheme, place)}</div><span>${caption}</span></div>`;
+  // Без воріт і штрафних розстановка біля своїх воріт виглядала обрізаною.
+  const marks = '<u class="area own"></u><u class="area their"></u><s class="goal own"></s><s class="goal their"></s>';
+  return `<div class="stadium-frame ${scored ? `scored-${scored}` : ''}"><div class="pitch-lines" aria-hidden="true">${marks}${dots(scheme, place)}</div></div>`;
 }

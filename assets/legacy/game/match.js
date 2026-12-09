@@ -41,7 +41,8 @@ function skillFor(hero, stats, sit) {
 export function option(hero, stats, sit, kind, last) {
   const key = kind.startsWith('skill') ? 'skill' : kind;
   const res = sit.outs[key];
-  if (res === 'надійно') return { p: 1, ok: 'надійно', bad: 'надійно' };
+  // №852: у моменті без «напевно» «обережно» вдається у 4 випадках із 5, без поправок на останній момент і тиск.
+  if (res === 'надійно') return key === 'safe' && sit.nosure ? { p: N.safe_chance, ok: 'надійно', bad: sit.nosure } : { p: 1, ok: 'надійно', bad: 'надійно' };
   if (res === "партнер б'є") return { p: 1, ok: 'партнер', bad: 'партнер' };
   const skill = skillFor(hero, stats, sit).value;
   const extra = (last && stats.fit >= 75 ? N.late : 0) - (sit.pressure && stats.ment < 60 ? N.pressure : 0);
@@ -83,14 +84,20 @@ function pickSituations(state, pos, n, big) {
     hard = oldest(state, mine.filter((s) => s.pressure), seen, (s) => s.id);
     if (hasGoal(hard)) left -= 1;
   }
+  // №852: у звичайному матчі рівно один момент без «напевно»; у великому це момент під тиском, а звичайні — з «напевно».
   const usual = mine.filter((s) => !s.pressure);
-  while (picked.length < n - (big ? 1 : 0)) {
-    const free = usual.filter((s) => !picked.includes(s));
+  const marked = usual.filter((s) => s.nosure);
+  const sure = marked.length ? usual.filter((s) => !s.nosure) : usual;
+  const mark = marked.length && !big ? oldest(state, marked, seen, (s) => s.id) : null;
+  if (mark && hasGoal(mark)) left -= 1;
+  while (picked.length < n - (big ? 1 : 0) - (mark ? 1 : 0)) {
+    const free = sure.filter((s) => !picked.includes(s));
     const quiet = free.filter((s) => !hasGoal(s));
     const sit = oldest(state, left > 0 || !quiet.length ? free : quiet, seen, (s) => s.id);
     if (hasGoal(sit)) left -= 1;
     picked.push(sit);
   }
+  if (mark) picked.splice(int(state, picked.length + 1), 0, mark); // у який із моментів — навмання
   if (hard) picked.push(hard); // момент під тиском — останнім
   return picked.map((s) => s.id);
 }
@@ -141,7 +148,8 @@ export function moment(state) {
   const kinds = extra && extra.kind ? [...BASIC, extra.kind] : BASIC;
   const options = kinds.map((kind) => {
     const o = option(state.hero, state.stats, sit, kind, m.i === m.n - 1);
-    return { kind, text: fill(sit.btn[kind].text, cast), hint: fill(sit.btn[kind].hint, cast), chance: o.p, sure: o.p === 1 };
+    const partner = o.ok === 'партнер'; // удар партнера з пенальті: шанс його гола показуємо чесно
+    return { kind, text: fill(sit.btn[kind].text, cast), hint: fill(sit.btn[kind].hint, cast), chance: partner ? N.partner : o.p, sure: !partner && o.p === 1 };
   });
   m.view = {
     id: sit.id, number: m.i + 1, total: m.n, minute, intro, opening, options,
@@ -195,14 +203,23 @@ export function play(state, kind) {
   const res = won ? o.ok : o.bad;
   const penalty = o.ok === 'партнер';
   const scored = penalty && next(state) < N.partner;
-  const text = penalty ? (scored ? button.win : button.lose) : kind === 'safe' || won ? button.win : button.lose;
+  const text = penalty ? (scored ? button.win : button.lose) : won ? button.win : button.lose;
 
+  m.followed += style(m.pos, sit, kind) === m.plan ? 1 : 0;
+  const bad = tally(state, sit, res, scored, last);
+
+  let shelf = m.big && res !== 'надійно' ? `відгук · ${m.big} · ${bad ? 'погано' : 'добре'}` : `відгук · ${res}`;
+  if (penalty) shelf = scored ? 'між моментами · наші забили' : 'відгук · невдало';
+  return close(state, { res, penalty, scored, text: fill(text, castFor(state.hero)), reaction: line(state, shelf) });
+}
+
+// Зараховує результат моменту в матч: рахунок, голи героя, оцінка «проти очікуваного». Каже, чи це невдача.
+function tally(state, sit, res, scored, last) {
+  const m = state.match;
   const e = expected(state.hero, state.stats, sit, last);
   m.got += N.value[res];
   m.exp += e.mean;
   m.vari += e.vari;
-  m.followed += style(m.pos, sit, kind) === m.plan ? 1 : 0;
-
   if (res === 'гол' || res === 'асист' || scored) m.us += 1;
   if (res === 'пропустили') m.them += 1;
   m.goals += res === 'гол' ? 1 : 0;
@@ -212,19 +229,48 @@ export function play(state, kind) {
   const bad = res === 'невдало' || res === 'пропустили';
   m.good += good ? 1 : 0;
   m.bad += bad ? 1 : 0;
-
-  let shelf = m.big && res !== 'надійно' ? `відгук · ${m.big} · ${bad ? 'погано' : 'добре'}` : `відгук · ${res}`;
-  if (penalty) shelf = scored ? 'між моментами · наші забили' : 'відгук · невдало';
-  return close(state, { res, penalty, scored, text: fill(text, castFor(state.hero)), reaction: line(state, shelf) });
+  return bad;
 }
 
 // Не встиг (№467, №482): момент згаяно — без ризику й без виграшу, з ціною в Довірі; оцінку сезону знижує `season.js`.
+// У моменті без «напевно» це ще й провал (№852): інакше пропуск таймера став би новим «напевно».
 export function miss(state) {
   const m = state.match;
   moment(state);
+  const sit = sitById.get(m.sits[m.i]);
+  const last = m.i === m.n - 1;
   m.missed += 1;
   state.stats.trust = clamp(state.stats.trust + N.miss_trust, 0, 100);
-  return close(state, { res: null, missed: true });
+  if (!sit.nosure) return close(state, { res: null, missed: true });
+  tally(state, sit, sit.nosure, false, last);
+  const shelf = m.big ? `відгук · ${m.big} · погано` : `відгук · ${sit.nosure}`;
+  return close(state, { res: sit.nosure, missed: true, text: fill(sit.miss, castFor(state.hero)), reaction: line(state, shelf) });
+}
+
+// Що тренер робить із Довірою після матчу — рівно як `coach_match` у симуляторі (№136, №303–306, №328; числа 🔢 у `NUMBERS.coach`):
+// збіг (≥ 2 з 3, при 4 — ≥ 3 моментів у стилі настанови) — плюс; жодного в стилі: вдалий матч — не карається (від 60 ще й плюс),
+// інакше мінус із сходинками (до 45 суворо, 60–74 вдвічі м'якше, від 75 — лише «я ж казав»), поганий матч — мінус удвічі («я ж казав»).
+// `up` / `down` — оцінка матчу для сезону вища / нижча за звичну (№839); середина (1 момент у стилі) — нічого.
+export function coachChange(trust, plan, followed, n, up, down) {
+  const C = NUMBERS.coach;
+  if (plan === 'free') return { kind: 'free', d: 0 };
+  if (followed >= (n === 3 ? 2 : 3)) return { kind: 'match', d: C.match };
+  if (followed > 0) return { kind: 'mid', d: 0 };
+  if (up) return { kind: 'own', d: trust >= C.own_trust ? C.own : 0 };
+  if (trust >= N.free_trust) return down ? { kind: 'told', d: C.miss } : { kind: 'miss', d: 0 };
+  const scale = trust < C.strict_trust ? C.strict : trust < C.own_trust ? C.base : C.soft;
+  return down ? { kind: 'told', d: C.miss * scale * C.told } : { kind: 'miss', d: C.miss * scale };
+}
+
+function verdictOf(m, coach, season) {
+  switch (coach.kind) {
+    case 'free': return m.good > m.bad ? 'задоволений' : 'стримано';
+    case 'match': return m.good >= m.bad ? 'задоволений' : 'стримано';
+    case 'mid': return season > 0 ? 'по-своєму й вийшло' : 'стримано'; // тренер прощає одну відхилену сцену (№304)
+    case 'own': return 'по-своєму й вийшло';
+    case 'told': return 'я ж казав';
+    default: return coach.d < 0 ? 'незадоволений' : 'стримано';
+  }
 }
 
 export function finish(state) {
@@ -232,16 +278,16 @@ export function finish(state) {
   if (m.i < m.n) throw new Error('матч ще не дограно');
   const result = m.us > m.them ? 'перемога' : m.us === m.them ? 'нічия' : 'поразка';
   const form = m.good >= 2 && m.bad <= 1 ? 'яскраво' : m.bad > m.good ? 'невдало' : 'рівно';
-  let verdict;
-  if (m.plan === 'free') verdict = m.good > m.bad ? 'задоволений' : 'стримано';
-  else if (m.followed >= (m.n === 3 ? 2 : 3)) verdict = m.good >= m.bad ? 'задоволений' : 'стримано';
-  else verdict = m.good > m.bad ? 'по-своєму й вийшло' : m.bad > m.good ? 'я ж казав' : 'стримано';
   const z = m.vari > 0 ? (m.got - m.exp) / Math.sqrt(m.vari) : 0;
+  const season = z >= N.z_hi ? 1 : z <= N.z_lo ? -1 : 0;
+  const coach = coachChange(state.stats.trust, m.plan, m.followed, m.n, season > 0, season < 0);
+  state.stats.trust = clamp(state.stats.trust + coach.d, 0, 100);
   return {
     result, form, score: [m.us, m.them], opponent: m.opponent, big: m.big,
     whistle: line(state, `свисток · ${result} · ${form}`),
-    verdict: line(state, `вердикт тренера · ${verdict}`),
-    season: z >= N.z_hi ? 1 : z <= N.z_lo ? -1 : 0,
+    verdict: line(state, `вердикт тренера · ${verdictOf(m, coach, season)}`),
+    coach: coach.d,
+    season,
     goals: m.goals, assists: m.assists, saves: m.saves, missed: m.missed, moments: m.n,
   };
 }

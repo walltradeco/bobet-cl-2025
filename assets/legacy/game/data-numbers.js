@@ -400,12 +400,22 @@ export const NUMBERS = {
   "free_trust": 75,
   "free_share": 0.3333333333333333,
   "partner": 0.75,
+  "safe_chance": 0.8,
   "away_us": 0.22,
   "away_them": 0.22,
   "miss_trust": -1
  },
  "coach": {
-  "visible": 0.15
+  "visible": 0.15,
+  "match": 2.0,
+  "own": 1.0,
+  "miss": -3.0,
+  "told": 2.0,
+  "strict_trust": 45,
+  "own_trust": 60,
+  "strict": 1.5,
+  "base": 1.0,
+  "soft": 0.5
  },
  "timer": {
   "moment": [

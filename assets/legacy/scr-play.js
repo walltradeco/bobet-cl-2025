@@ -64,7 +64,7 @@ function matchIntro(view) {
 const badge = (name) => esc(name.replace(/[^А-ЯІЇЄҐа-яіїєґ]/g, '').slice(0, 3).toUpperCase());
 
 function board(view, hero, note, score = view.score) {
-  return `<header class="match-score"><div><span>${badge(hero.club)}</span><strong>${esc(hero.club)} · молодь</strong></div><b>${score[0]} : ${score[1]}</b><div><span>${badge(view.opponent)}</span><strong>${esc(view.opponent)}</strong></div><em>${note}</em></header>`;
+  return `<header class="match-score"><div><span>${badge(hero.club)}</span><strong>${esc(hero.club)} · молодь</strong></div><b>${score[0]} : ${score[1]}</b><div><span>${badge(view.opponent)}</span><strong>${esc(view.opponent)}</strong></div><em>${view.big ? `${capital(view.big)} · ` : ''}${note}</em></header>`;
 }
 
 const matchBox = (view, hero, note, inner) => `<section class="match-stage play-box play-match">${board(view, hero, note)}<div class="match-focus">${inner}</div></section>`;
@@ -77,9 +77,8 @@ function side(view, now, total) {
 
 // `big` — момент під тиском: «Трансляція» замість «Тактичної дошки», порядок елементів той самий.
 function stage(view, hero, note, { id, pos, big, scored, choosing, body, aside }) {
-  const minute = view.minute ? ` · ${view.minute}-а хвилина` : '';
   const inside = big
-    ? `<div class="broadcast-layout"><article class="match-focus">${stadium(id, pos, `${capital(view.big || 'матч')}${minute}`)}<div class="match-body">${body}</div></article>${aside}</div>`
+    ? `<div class="broadcast-layout"><article class="match-focus">${stadium(id, pos, scored)}<div class="match-body">${body}</div></article>${aside}</div>`
     : `<div class="tactical-layout"><article class="tactical-board">${pitch(id, pos, scored)}<div class="match-body">${body}</div></article>${aside}</div>`;
   return `<section class="match-stage play-box play-match ${big ? 'broadcast-match' : 'tactical-match'}${choosing ? ' choosing' : ''}">${board(view, hero, note)}${inside}</section>`;
 }
@@ -99,13 +98,16 @@ function moment(view, hero, m) {
   const locked = view.locked ? `<button type="button" class="locked" disabled><b>⌁</b><span><strong>Особливий хід</strong><small>${esc(view.locked)}</small></span><em>Закрито</em></button>` : '';
   const body = `<div class="match-head"><span class="eyebrow">${big ? 'Момент під тиском' : 'Тактичний момент'}</span><p class="match-plan-short">Настанова: <b>${esc(view.plan)}</b></p></div><p class="match-intro-line">${esc(view.intro)}</p><h2 class="match-situation">${esc(view.opening)}</h2>${timerBox(view.seconds)}<div class="match-choices">${choices}${locked}</div>`;
   const half = view.minute <= 45 ? 'Перший тайм' : 'Другий тайм';
-  return stage(view, hero, `${half} · ${view.minute}-а хвилина · момент ${view.number}/${view.total}`, { id: view.id, pos: m.pos, big, choosing: true, body, aside: side(view, view.number, view.total) });
+  return stage(view, hero, `${view.big ? '' : `${half} · `}${view.minute}-а хвилина · момент ${view.number}/${view.total}`, { id: view.id, pos: m.pos, big, choosing: true, body, aside: side(view, view.number, view.total) });
 }
 
 function momentResult(view, hero, m) {
   let head;
   let text = '';
-  if (view.missed) {
+  if (view.missed && view.res) { // момент без «напевно»: пропуск таймера — це провал (№852)
+    head = tag('bad', view.res === 'пропустили' ? 'Не встиг · пропустили' : 'Не встиг · нагода минула');
+    text = `<p class="play-text play-lead">${esc(view.text)}</p><p class="play-reaction">${esc(view.reaction)}</p>`;
+  } else if (view.missed) {
     head = tag('bad', 'Момент згас');
     text = '<p class="play-text play-lead">Ти не встиг вирішити, і нагода минула.</p>';
   } else {
@@ -124,7 +126,7 @@ function whistle(view, hero) {
   const [kind, label, why] = SEASON_GRADE[view.season];
   const own = [view.goals && `голи: ${view.goals}`, view.assists && `асисти: ${view.assists}`, view.saves && `порятунки: ${view.saves}`, view.missed && `згаяні моменти: ${view.missed}`].filter(Boolean).join(' · ');
   return matchBox(view, hero, `Фінальний свисток · ${view.result}`,
-    `<p class="play-text play-lead">${esc(view.whistle)}</p><div class="coach-order"><span class="eyebrow">Тренер після матчу</span><p class="play-quote">${esc(view.verdict)}</p></div><p class="play-note">${own ? `Твоє в матчі — ${own}.` : 'Без голів, асистів і порятунків.'}</p><div class="play-grade">${tag(kind, `Для сезону: ${label}`)}<p>${why}</p></div>${nextButton(view.episode === view.episodes ? 'Підсумок сезону' : 'Далі')}`);
+    `<p class="play-text play-lead">${esc(view.whistle)}</p><div class="coach-order"><span class="eyebrow">Тренер після матчу</span><p class="play-quote">${esc(view.verdict)}</p>${view.coach ? `<div class="play-effects"><span class="${view.coach > 0 ? 'up' : 'down'}">${view.coach > 0 ? '▲' : '▼'} Довіра тренера</span></div>` : ''}</div><p class="play-note">${own ? `Твоє в матчі — ${own}.` : 'Без голів, асистів і порятунків.'}</p><div class="play-grade">${tag(kind, `Для сезону: ${label}`)}<p>${why}</p></div>${nextButton(view.episode === view.episodes ? 'Підсумок сезону' : 'Далі')}`);
 }
 
 function summary(view, current) {
