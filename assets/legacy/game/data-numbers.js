@@ -393,7 +393,7 @@ export const NUMBERS = {
    "партнер": 0.2
   },
   "z_hi": 0.63,
-  "z_lo": -0.49,
+  "z_lo": -0.55,
   "goal_moments": 2,
   "third": 0.25,
   "fourth_trust": 60,
@@ -403,7 +403,20 @@ export const NUMBERS = {
   "safe_chance": 0.8,
   "away_us": 0.22,
   "away_them": 0.22,
-  "miss_trust": -1
+  "miss_trust": -1,
+  "score": {
+   "lead": {
+    "safe": 0.8,
+    "win": 0.85,
+    "lose": 1.5
+   },
+   "trail": {
+    "safe": -0.8,
+    "win": 1.35,
+    "lose": 0.7
+   },
+   "late": 1.25
+  }
  },
  "coach": {
   "visible": 0.15,

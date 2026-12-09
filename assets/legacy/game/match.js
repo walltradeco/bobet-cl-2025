@@ -178,12 +178,25 @@ function close(state, result) {
   return result;
 }
 
-// Чого варті три основні кнопки цьому героєві в цій ситуації — з цим порівнюється зігране (№839).
-function expected(hero, stats, sit, last) {
+// Вага рахунку (№853): скільки варті результати, коли команда веде / програє, і в останньому моменті (де відхилення сильніші).
+// `sc`: +1 веде, 0 рівно, −1 програє — на початку моменту. «Невдало» й удар партнера рахунок не міняє. Те саме рахує `val` у `stories_moments_sim.py`.
+export function val(res, sc, last) {
+  const base = N.value[res];
+  const W = N.score;
+  if (!W || !sc || res === 'невдало' || res === 'партнер') return base;
+  const w = sc > 0 ? W.lead : W.trail;
+  const adj = res === 'надійно' ? base + w.safe : res === 'пропустили' ? base * w.lose : base * w.win;
+  return base + (adj - base) * (last ? W.late : 1);
+}
+
+const standing = (m) => Math.sign(m.us - m.them);
+
+// Чого варті три основні кнопки цьому героєві в цій ситуації — з цим порівнюється зігране (№839); з урахуванням рахунку (№853).
+export function expected(hero, stats, sit, last, sc = 0) {
   const three = BASIC.map((kind) => {
     const o = option(hero, stats, sit, kind, last);
-    const a = N.value[o.ok];
-    const b = N.value[o.bad];
+    const a = val(o.ok, sc, last);
+    const b = val(o.bad, sc, last);
     const mean = o.p * a + (1 - o.p) * b;
     return { mean, vari: o.p * (a - mean) ** 2 + (1 - o.p) * (b - mean) ** 2 };
   });
@@ -206,7 +219,7 @@ export function play(state, kind) {
   const text = penalty ? (scored ? button.win : button.lose) : won ? button.win : button.lose;
 
   m.followed += style(m.pos, sit, kind) === m.plan ? 1 : 0;
-  const bad = tally(state, sit, res, scored, last);
+  const bad = tally(state, sit, res, scored, last, standing(m)); // рахунок — на початку моменту, до цього результату
 
   let shelf = m.big && res !== 'надійно' ? `відгук · ${m.big} · ${bad ? 'погано' : 'добре'}` : `відгук · ${res}`;
   if (penalty) shelf = scored ? 'між моментами · наші забили' : 'відгук · невдало';
@@ -214,10 +227,10 @@ export function play(state, kind) {
 }
 
 // Зараховує результат моменту в матч: рахунок, голи героя, оцінка «проти очікуваного». Каже, чи це невдача.
-function tally(state, sit, res, scored, last) {
+function tally(state, sit, res, scored, last, sc) {
   const m = state.match;
-  const e = expected(state.hero, state.stats, sit, last);
-  m.got += N.value[res];
+  const e = expected(state.hero, state.stats, sit, last, sc);
+  m.got += val(res, sc, last);
   m.exp += e.mean;
   m.vari += e.vari;
   if (res === 'гол' || res === 'асист' || scored) m.us += 1;
@@ -242,7 +255,7 @@ export function miss(state) {
   m.missed += 1;
   state.stats.trust = clamp(state.stats.trust + N.miss_trust, 0, 100);
   if (!sit.nosure) return close(state, { res: null, missed: true });
-  tally(state, sit, sit.nosure, false, last);
+  tally(state, sit, sit.nosure, false, last, standing(m));
   const shelf = m.big ? `відгук · ${m.big} · погано` : `відгук · ${sit.nosure}`;
   return close(state, { res: sit.nosure, missed: true, text: fill(sit.miss, castFor(state.hero)), reaction: line(state, shelf) });
 }
