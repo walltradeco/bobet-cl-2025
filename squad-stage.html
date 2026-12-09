@@ -1257,10 +1257,24 @@ function firstName(f){ const p=(f||'').trim().split(/\s+/); return p.length>1?p.
 // 20.10 (Богдан): на самій картці травму/дискваліфікацію НЕ показуємо — вони лише в «Детальній картці» (infо-смуга «Травмований»)
 // 27.11.2026 (Богдан): статус травми — рівно такий, як на SofaScore («Injured» → «Травмований», «Doubtful» → «під питанням»), нічого
 // не ховаємо й чесно кажемо, що лише передаємо його. Адмінську травму (source='admin') даними SofaScore не називаємо.
+// 778 (09.12.2026, Богдан «як на SofaScore»): очікувана дата повернення з injury.return_month ('YYYY-MM') / injury.return_until ('YYYY-MM-DD').
+// SofaScore дає її лише для «Injured»: місяць («January 2027» → «січень 2027») або верхню межу діапазону «1-2 тижні» («орієнтовно до 20.12»).
+// Для «під питанням», дискваліфікації й ручної травми адміна поля нема — нічого не вигадуємо. Минулий місяць/дата — «очікувалось» (SofaScore діапазон не оновлює).
+const INJ_MON=['січень','лютий','березень','квітень','травень','червень','липень','серпень','вересень','жовтень','листопад','грудень'];
+function injReturn(j){
+  const now=new Date(), ty=now.getFullYear(), tm=now.getMonth()+1;
+  let m=/^(\d{4})-(\d\d)$/.exec(j.return_month||'');
+  if(m){ const y=+m[1], mo=+m[2];
+    if(mo>=1&&mo<=12) return `повернення ${(y<ty||(y===ty&&mo<tm))?'очікувалось':'очікується'}: ${INJ_MON[mo-1]} ${y}`; }
+  m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(j.return_until||'');
+  if(m){ const y=+m[1], mo=+m[2], d=+m[3], ds=String(d).padStart(2,'0')+'.'+String(mo).padStart(2,'0')+(y!==ty?'.'+y:'');
+    return new Date(y,mo-1,d)<new Date(ty,now.getMonth(),now.getDate()) ? `повернення очікувалось до ${ds}` : `повернення орієнтовно до ${ds}`; }
+  return '';
+}
 function injInfo(j){
   const susp=j.kind==='suspension', doubt=j.status==='doubtful';
   const word = susp ? 'Дискваліфікований' : j.kind==='other' ? 'Недоступний' : 'Травмований';
-  const extra = j.note || j.expected_return || (doubt ? 'під питанням' : '');
+  const extra = [ j.note || j.expected_return || (doubt ? 'під питанням' : ''), injReturn(j) ].filter(Boolean).join(' · ');
   const d = /^\d{4}-(\d\d)-(\d\d)$/.exec(j.snapshot||'');
   const src = j.source==='admin' ? 'Статус виставив адмін ліги.'
     : `За даними SofaScore${d?` на ${d[2]}.${d[1]}`:''}. Ми лише передаємо статус — стеж за реальними новинами.`;

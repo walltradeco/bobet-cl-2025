@@ -233,6 +233,10 @@ table.t{width:100%;border-collapse:collapse}
 .npbanner .nph{color:var(--gold)}
 .npbanner .npl{margin-top:5px}
 .npbanner .npl.dim{opacity:.8}
+/* 09.12 (Богдан): один банер на всі вікенди без матчу — заголовок і рядки по вікендах, коли їх більше одного */
+.npbanner .npt{color:var(--gold);font-weight:600;margin-bottom:5px}
+.npbanner .nprow+.nprow{margin-top:8px;padding-top:8px;border-top:1px solid rgba(212,175,55,.3)}
+.npbanner .nprow .nph+.nph{margin-top:3px}
 .clen-info .cw-sub.npnote{font-size:13.5px;line-height:1.45;margin-top:7px}
 .mtile.dgblock{opacity:.55}
 .mdgb{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold);margin:-2px 0 4px}
@@ -3102,7 +3106,7 @@ function renderLineup(mine, round){
   const zoneBlock=(title,arr,z,sub)=>`<div class="slot-h" style="margin-top:14px"><span>${title}</span><span>${sub||''}</span></div>
     <div class="plist">${arr.length?arr.map((p,i)=>row(p,z,i)).join(''):'<div class="dim" style="padding:6px 2px">—</div>'}</div>`;
 
-  if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + stateBlock(mine,'squad') + defgkBanner(mine) + noPlayBanner('squad', round, s, mine) + npAheadBanner(round) + budgetPanel() +
+  if(S.tab!=='my') return; $('view').innerHTML = tourChipsHtml() + stateBlock(mine,'squad') + defgkBanner(mine) + noPlayBanner('squad', round, s, mine) + budgetPanel() +
     `<div class="head2x"><h2>Мій склад</h2><div class="subx"><div>основа ${s.min5} + лавка ${s.benchMax} · виставлення кліком (Капітан / Віце / На лаву / В основу) · ${dgNote()}</div>${rolesNoteInner(mine)?`<div>${rolesNoteInner(mine)}</div>`:''}</div></div>
      ${mine.length?'':'<div class="soon" style="margin-bottom:12px">Склад порожній. Купуй гравців у вкладці <b>💱 Ринок</b> (аукціон / викуп).</div>'}
      <div class="squad-wrap">
@@ -3401,18 +3405,33 @@ function npRoundBlock(r){
   return `<div class="npbanner"><div class="nph">⚠️ Вікенд ${r.number}: ${np.n>1?'не грають клуби':'не грає клуб'} — ${parts}. Їхні гравці (${np.pl}) цього вікенду <b>очок не дадуть</b>, а ціна не зміниться. Зарплата й вікенд контракту спишуться.</div>`
     + (my.length?`<div class="npl">У твоєму складі з них: ${npMyList(my, r)}.</div>`:`<div class="npl dim">У твоєму складі таких гравців зараз немає.</div>`) + `</div>`;
 }
-// «Мій склад» і «Ринок»: про ПІЗНІШІ вікенди без матчу — бачать усі; текст як на борді (Богдан 29.11). Позначок біля гравців нема — прибрані за його ж словом.
-function npAheadBanner(round){
-  if(!round) return '';
-  return npOpenRounds().filter(r=>r.number>round.number).map(r=>{
-    const np=noPlayOf(r);
-    return np?`<div class="npbanner"><div class="nph">⚠️ Вікенд ${r.number}: без матчу — <b>${[...np.ids].map(id=>esc(clubName(id))).sort().join(', ')}</b>. Їхні гравці очок не дадуть, а ціна не зміниться.</div></div>`:'';
-  }).join('');
-}
-// А: банер угорі «Мій склад» (kind 'squad', s = lnState) і «Ринок» (kind 'market'); показується лише коли в пулі є клуби без матчу у відкритому вікенді
+// А: ОДИН банер угорі «Мій склад» (kind 'squad', s = lnState) і «Ринок» (kind 'market') про всі незакриті вікенди, де в пулі є клуби без матчу.
+// 09.12 (Богдан, «один банер, поточний — теж у ньому»): раніше під банером поточного вікенду стояв окремий банер на кожен пізніший (npAheadBanner) — тепер це рядки одного.
+// Найближчий вікенд (round) — перший рядок з особистими підказками про склад; пізніші — по короткому рядку (текст як на борді, Богдан 29.11); позначок біля гравців нема — прибрані за його ж словом.
+// Один вікенд без матчу — вигляд і текст як були; кілька — заголовок «Клуби без матчу» і рядки по вікендах.
 function noPlayBanner(kind, round, s, mine){
-  const np=noPlayOf(round); if(!np) return '';
-  const parts=Object.entries(np.by).map(([l,ns])=>`<b>${esc(l)}</b>: ${ns.map(esc).join(', ')}`).join(' · ');
+  if(!round) return '';
+  const np=noPlayOf(round);
+  const ahead=npOpenRounds().filter(r=>r.number>round.number).map(r=>({r, a:noPlayOf(r)})).filter(x=>x.a);
+  if(!np && !ahead.length) return '';
+  const multi=(np?1:0)+ahead.length>1, lab=n=>multi?`<b>Вікенд ${n}:</b>`:`Вікенд ${n}:`;
+  const aheadHead=x=>`${lab(x.r.number)} без матчу — <b>${[...x.a.ids].map(id=>esc(clubName(id))).sort().join(', ')}</b>`;
+  const AHEAD_SAME='Їхні гравці очок не дадуть, а ціна не зміниться.';
+  let curRow='';
+  if(np){
+    const parts=Object.entries(np.by).map(([l,ns])=>`<b>${esc(l)}</b>: ${ns.map(esc).join(', ')}`).join(' · ');
+    curRow=`<div class="nph">${multi?'':'⚠️ '}${lab(round.number)} ${np.n>1?'не грають клуби':'не грає клуб'} — ${parts}. Їхні гравці (${np.pl}) цього вікенду <b>очок не дадуть</b>, а ціна не зміниться. Зарплата й вікенд контракту спишуться.</div>${npCurExtra(kind, round, s, mine, np)}`;
+  }
+  if(!multi){   // один вікенд — як до 09.12
+    return `<div class="npbanner">${np?curRow:`<div class="nph">⚠️ ${aheadHead(ahead[0])}. ${AHEAD_SAME}</div>`}</div>`;
+  }
+  return `<div class="npbanner"><div class="npt">⚠️ Клуби без матчу</div>`
+    + (np?`<div class="nprow">${curRow}</div>`:'')
+    + (ahead.length?`<div class="nprow">${ahead.map(x=>`<div class="nph">${aheadHead(x)}</div>`).join('')}<div class="npl dim">${np?'У вікендах, що попереду, г':'Г'}равці цих клубів очок не дадуть, а ціна не зміниться.</div></div>`:'')
+    + `</div>`;
+}
+// особисті підказки під рядком найближчого вікенду: «Мій склад» — що з основою/лавкою/капітаном; «Ринок» — про купівлю
+function npCurExtra(kind, round, s, mine, np){
   let extra='';
   if(kind==='squad'){
     const notes=npLineupNotes(round, s.st, s.bn, s.cap, s.vice, s.auto, S.pos);
@@ -3425,7 +3444,7 @@ function noPlayBanner(kind, round, s, mine){
     const my=(mine||[]).filter(p=>np.ids.has(p.club_id));
     extra = `<div class="npl dim">Купуєш на цей вікенд — гравці цих клубів очок не принесуть.${my.length?` У твоєму складі з них: ${my.map(p=>`<b>${esc(lastName(p.name))}</b>`).join(', ')}.`:''}</div>`;
   }
-  return `<div class="npbanner"><div class="nph">⚠️ Вікенд ${round.number}: ${np.n>1?'не грають клуби':'не грає клуб'} — ${parts}. Їхні гравці (${np.pl}) цього вікенду <b>очок не дадуть</b>, а ціна не зміниться. Зарплата й вікенд контракту спишуться.</div>${extra}</div>`;
+  return extra;
 }
 // 20.10 (відгук Богдана): при купівлі нагадуємо правило DEF/GK, якщо в складі їх ще бракує (щоб новачок не помилився)
 function dgWarn(p){
@@ -3773,7 +3792,7 @@ async function viewMarket(){
          <div class="msec" style="margin-top:16px">Моя вітрина${myShop.length?` · ${myShop.length}`:''}</div>${shopHtml}`;
   }
   const mineM = S.players.filter(p=>p.owner_participant_id===S.me.id);
-  if(S.tab!=='market') return; $('view').innerHTML = stateBlock(mineM,'market')+defgkBanner(mineM)+(S.mktSub==='deals'?'':noPlayBanner('market', lnRound(), null, mineM)+npAheadBanner(lnRound()))+budgetPanel()+bar+((S.mktSub==='free'||S.mktSub==='all')?'':(rolesNoteInner(mineM)?`<div class="subx1">${rolesNoteInner(mineM)}</div>`:''))+body;   // одна інформація на «Мій склад» і «Ринок»; 19.10: текст про ролі — в заголовку списку гравців (2 рядки), на «Вітрина»/«Мої угоди» — один рядок під вкладками
+  if(S.tab!=='market') return; $('view').innerHTML = stateBlock(mineM,'market')+defgkBanner(mineM)+(S.mktSub==='deals'?'':noPlayBanner('market', lnRound(), null, mineM))+budgetPanel()+bar+((S.mktSub==='free'||S.mktSub==='all')?'':(rolesNoteInner(mineM)?`<div class="subx1">${rolesNoteInner(mineM)}</div>`:''))+body;   // одна інформація на «Мій склад» і «Ринок»; 19.10: текст про ролі — в заголовку списку гравців (2 рядки), на «Вітрина»/«Мої угоди» — один рядок під вкладками
   const pbM=$('view').querySelector('[data-do="pour"]'); if(pbM) pbM.onclick=pourModal;
   [...document.querySelectorAll('.subtabs button')].forEach(b=>b.onclick=()=>{ S.mktSub=b.dataset.s; viewMarket(); });
   const ctb=$('view').querySelector('.chtipbtn'); if(ctb) ctb.onclick=(e)=>{ e.stopPropagation(); ctb.parentElement.classList.toggle('open'); };   // дотик: підказка по кліку
@@ -4537,10 +4556,24 @@ function contractInfo(p){ const rl=p.contract_rounds_left; return { rl, wage:p.w
 // недоступність гравця (SofaScore): 🤕 травма / 🟥 дискваліфікація. null = здоровий
 // 27.11.2026 (Богдан): статус травми — рівно такий, як на SofaScore («Injured» → «Травмований», «Doubtful» → «під питанням»), нічого
 // не ховаємо й чесно кажемо, що лише передаємо його. Адмінську травму (source='admin') даними SofaScore не називаємо.
+// 778 (09.12.2026, Богдан «як на SofaScore»): очікувана дата повернення з injury.return_month ('YYYY-MM') / injury.return_until ('YYYY-MM-DD').
+// SofaScore дає її лише для «Injured»: місяць («January 2027» → «січень 2027») або верхню межу діапазону «1-2 тижні» («орієнтовно до 20.12»).
+// Для «під питанням», дискваліфікації й ручної травми адміна поля нема — нічого не вигадуємо. Минулий місяць/дата — «очікувалось» (SofaScore діапазон не оновлює).
+const INJ_MON=['січень','лютий','березень','квітень','травень','червень','липень','серпень','вересень','жовтень','листопад','грудень'];
+function injReturn(j){
+  const now=new Date(), ty=now.getFullYear(), tm=now.getMonth()+1;
+  let m=/^(\d{4})-(\d\d)$/.exec(j.return_month||'');
+  if(m){ const y=+m[1], mo=+m[2];
+    if(mo>=1&&mo<=12) return `повернення ${(y<ty||(y===ty&&mo<tm))?'очікувалось':'очікується'}: ${INJ_MON[mo-1]} ${y}`; }
+  m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(j.return_until||'');
+  if(m){ const y=+m[1], mo=+m[2], d=+m[3], ds=String(d).padStart(2,'0')+'.'+String(mo).padStart(2,'0')+(y!==ty?'.'+y:'');
+    return new Date(y,mo-1,d)<new Date(ty,now.getMonth(),now.getDate()) ? `повернення очікувалось до ${ds}` : `повернення орієнтовно до ${ds}`; }
+  return '';
+}
 function injInfo(j){
   const susp=j.kind==='suspension', doubt=j.status==='doubtful';
   const word = susp ? 'Дискваліфікований' : j.kind==='other' ? 'Недоступний' : 'Травмований';
-  const extra = j.note || j.expected_return || (doubt ? 'під питанням' : '');
+  const extra = [ j.note || j.expected_return || (doubt ? 'під питанням' : ''), injReturn(j) ].filter(Boolean).join(' · ');
   const d = /^\d{4}-(\d\d)-(\d\d)$/.exec(j.snapshot||'');
   const src = j.source==='admin' ? 'Статус виставив адмін ліги.'
     : `За даними SofaScore${d?` на ${d[2]}.${d[1]}`:''}. Ми лише передаємо статус — стеж за реальними новинами.`;
@@ -5311,7 +5344,7 @@ async function viewCollection(){
       <input id="colQ" placeholder="Пошук по імені…" value="${esc(f.q)}">
       <select id="colPos"><option value="">Позиція: усі</option>${['G','D','M','F'].map(x=>opt(x,posCat(x),f.pos)).join('')}</select>
       <select id="colClub"><option value="">Клуб: усі (${clubs.length})</option>${clubs.map(([id,nm])=>opt(id,nm,f.club)).join('')}</select>
-      <select id="colColl"><option value="">Колекція: усі</option>${(S.collReg||[]).map(c=>opt(c.key,c.title,f.coll)).join('')}</select>
+      <select id="colColl"><option value="">Колекція: усі</option>${(S.collReg||[]).filter(c=>c.key===f.coll||items.some(x=>(x.collections||[]).includes(c.key))).map(c=>opt(c.key,c.title,f.coll)).join('')}</select>
       <select id="colRarity"><option value="">Рідкість: усі</option>${[['mega_rare','Mega Rare'],['rare','Rare'],['emerald','Emerald'],['gold','Gold'],['silver','Silver']].filter(([v])=>f.mode!=='all'||v==='mega_rare'||v==='rare').map(([v,l])=>opt(v,l,f.rarity)).join('')}</select>
       <select id="colOwner"${f.mode==='all'?'':' hidden'}>${[['','Власник: усі'],['shop','У крамниці'],['taken','В учасників']].map(([v,l])=>opt(v,l,f.owner)).join('')}</select>
       <select id="colSort">${[['rarity','За рідкістю'],['rating','За рейтингом'],['price','За ціною'],['name','За іменем']].map(([v,l])=>opt(v,l,f.sort)).join('')}</select>
@@ -6583,7 +6616,7 @@ async function admDisputes(body){
     if(kind==='transfer'){ const t=(d.transfers||[]).find(x=>x.id===id); what=`Пропозиція на <b>${esc(t.player)}</b>: ${esc(t.buyer)} → ${esc(t.seller)}, ${eur(+t.amount)}.${t.event?' Відкриту подію «просить піти» буде закрито.':''} Заморожені гроші покупця звільняються.`; }
     if(kind==='exchange'){ const e=(d.exchanges||[]).find(x=>x.id===id); what=`Обмін ${esc(e.from)} ⇄ ${esc(e.to)}: ${esc(e.offered)} за ${esc(e.wanted)}${+e.cash_delta?', доплата '+eur(Math.abs(+e.cash_delta)):''}.`; }
     if(kind==='listing'){ const l=(d.listings||[]).find(x=>x.id===id); what=`Лот вітрини: <b>${esc(l.player)}</b> (${esc(l.seller)}), ${eur(+l.ask)}.`; }
-    admDanger({title:'Скасувати угоду',body:what,word:'СКАСУВАТИ',label:'Скасувати',onOk:(cf,why)=>admDispAct(c[0],{[c[1]]:id,p_confirm:cf,p_reason:why},c[2])}); });
+    admDanger({title:'Скасувати угоду',body:what,word:'СКАСУВАТИ',label:'Скасувати угоду',onOk:(cf,why)=>admDispAct(c[0],{[c[1]]:id,p_confirm:cf,p_reason:why},c[2])}); });
   // ── виправити баланс ──
   body.querySelectorAll('[data-dbal]').forEach(b=>b.onclick=()=>{ const p=(d.people||[]).find(x=>x.id===b.dataset.dbal);
     const cur=k=>k==='transfer'?+p.bank:+p.wage_bank;
@@ -6640,7 +6673,7 @@ async function admDisputes(body){
 let ADM_POOL_BODY=null;
 const ADM_PK={G:'GK',D:'DEF',M:'MID',F:'FWD'};
 const ADM_INJK={injury:'травма',suspension:'дискваліфікація',other:'інше'};
-const admInjTxt=j=>!j?'—':`${ADM_INJK[j.kind]||j.kind||'травма'}, ${j.status==='doubtful'?'під питанням':'не зіграє'}${j.note&&j.note!=='під питанням'?' — '+j.note:''}${j.source==='admin'?' · ручна':''}`;
+const admInjTxt=j=>!j?'—':`${ADM_INJK[j.kind]||j.kind||'травма'}, ${j.status==='doubtful'?'під питанням':'не зіграє'}${j.note&&j.note!=='під питанням'?' — '+j.note:''}${j.source==='admin'?' · ручна':''}${injReturn(j)?' · '+injReturn(j):''}`;
 const admFileCache={};
 function admFileExists(path){   // чи є файл на сайті (HEAD); фото пулу: players/pool/<sofa>.webp
   if(!path) return Promise.resolve(false);
