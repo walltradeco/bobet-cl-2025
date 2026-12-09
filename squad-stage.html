@@ -408,7 +408,7 @@ table.grid{min-width:0}
 .empty-note{color:var(--dim);font-size:14px;padding:30px 4px;text-align:center}
 /* ── унікальна картка гравця (портовано з кабінету — тримати в синхроні) ── */
 .ovl .pcard{cursor:pointer;transition:border-color .12s,transform .12s}
-.ovl .pcard:hover{border-color:var(--gold);transform:translateY(-1px)}
+@media(hover:hover){.ovl .pcard:hover{border-color:var(--gold);transform:translateY(-1px)}}   /* 09.12: ховер лише там, де є миша — на дотиці «липкий» ховер міг з'їдати перший тап */
 .sqwrap{position:relative;width:212px;height:318px}
 .pm-cardside button.sqwrap{border:0;background:none;padding:0;cursor:pointer;display:block} /* 26.10: картка гравця в <button> — без скидання браузер малює світлий фон/рамку кнопки під артом (в кабінеті це скидання вже є) */
 .sqwrap .sqcard{position:absolute;top:0;left:0;transform-origin:top left;transform:scale(.70667)}
@@ -493,20 +493,18 @@ table.grid{min-width:0}
 .sqfull .tilt.fx::before{content:"";position:absolute;top:-20%;left:-70%;width:55%;height:150%;z-index:6;pointer-events:none;
   background:linear-gradient(105deg,transparent,rgba(255,255,255,.30),transparent);transform:skewX(-16deg);animation:sqglint 4.8s ease-in-out infinite}
 @keyframes sqglint{0%,12%{left:-70%}60%{left:130%}100%{left:130%}}
-/* ④ mega: дихання кольору (saturate/brightness) + легкий політ, БЕЗ жарин і БЕЗ біжучого glint (рішення Богдана: glint-строка лише на rare; на mega — пульсація+паріння) */
+/* ④ mega: легкий політ (паріння), БЕЗ жарин і БЕЗ біжучого glint (рішення Богдана: glint-строка лише на rare). 09.12: пульсацію кольору (saturate/brightness) ПРИБРАНО — анімований filter робив mega-картку мильною на Windows */
 .sqfull .stage.mega .tilt.fx::before{content:none}
 .sqfull .stage.mega .glow{background:radial-gradient(ellipse at center,rgba(230,193,75,.16),transparent 66%)}
 .sqfull .podium-card.mega{animation:sqmegafloat 4.6s ease-in-out infinite}
 @keyframes sqmegafloat{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-2.4%)}}
-.sqfull .podium-card.mega img.rarepng,.sqfull .podium-card.mega canvas.sidelayer{animation:sqcolorpulse 5s ease-in-out infinite}
-@keyframes sqcolorpulse{0%,100%{filter:saturate(1) brightness(1)}50%{filter:saturate(1.42) brightness(1.15)}}
 /* відкриття: спочатку сцена (малий файл), потім карта одразу в повній якості; поки вантажиться — спінер (23.10) */
 .sqfull .stage{opacity:0;transition:opacity .35s ease} .sqfull.sc .stage{opacity:1}
 .sqfull .podium-card{opacity:0;transition:opacity .4s ease} .sqfull.cd .podium-card{opacity:1}
 .sqfull .sqload{position:absolute;left:50%;top:46%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;border:3px solid rgba(255,255,255,.16);border-top-color:#26c281;animation:sqspin .8s linear infinite;z-index:5;pointer-events:none}
 .sqfull.cd .sqload{display:none}
 @keyframes sqspin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.sqfull .tilt{animation:none}.sqfull .glow,.sqfull .tilt.fx::before,.sqfull .podium-card.mega,.sqfull .podium-card.mega img.rarepng,.sqfull .podium-card.mega canvas.sidelayer{animation:none}}
+@media(prefers-reduced-motion:reduce){.sqfull .tilt{animation:none}.sqfull .glow,.sqfull .tilt.fx::before,.sqfull .podium-card.mega{animation:none}}
 
 /* ── ДЕТАЛЬНА КАРТКА ГРАВЦЯ (порт із кабінету — тримати в синхроні) ── */
 .modal-host{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.62);
@@ -1604,12 +1602,26 @@ function fitPmodal(){
   }
 }
 window.addEventListener('resize',()=>{ try{ fitPmodal(); }catch(e){} });
+// 09.12.2026 (Богдан: «гравця заміни інколи не відкриває»): S.pById збирається лише з гравців, яких ЗАРАЗ хтось тримає (owner not null), а склади вікендів
+// показують і тих, кого вже продали чи відпустили на ринок (на прод-даних squad2026: 12 з 48 рядків складів, 6 з них — лавка). Для таких openBoardCard мовчки
+// виходив — клік «не працював». Тепер для гравця без власника підтягуємо його рядок (ті самі публічні колонки) або, якщо не вдалось, базові поля з пулу.
+// S.pById НЕ чіпаємо: від нього залежать власники й Squad Price складів.
+const BOARD_PCOLS='id,name,position,club_id,owner_participant_id,market_value_start,market_value_current,season_avg_rating,photo_url,appearances,injury,shirt_number';
+async function boardPlayerRow(pid){
+  if(S.pById[pid]) return S.pById[pid];
+  try{ const r=(await sbGet(`market_players?tournament_id=eq.${S.tournament}&id=eq.${pid}&select=${BOARD_PCOLS}`))[0]; if(r) return r; }catch(e){}
+  const b=(S.poolBy||{})[pid];
+  return b? Object.assign({owner_participant_id:null,market_value_start:null,market_value_current:null,season_avg_rating:null,photo_url:null,appearances:null,injury:null,shirt_number:null},b) : null;
+}
+let _obcSeq=0;   // останній тап виграє: якщо поки вантажилась картка натиснули іншого гравця — застарілу не показуємо
 async function openBoardCard(pid){
-  const p=S.pById[pid]; if(!p) return;
+  const seq=++_obcSeq;
+  const p=await boardPlayerRow(pid); if(!p||seq!==_obcSeq) return;
   const cl=(S.clubs[p.club_id]||{});
   // багаті поля картки — якщо вьюха доступна (422); без неї — graceful degrade
   let card={};
   try{ card=(await sbGet(`market_player_card?id=eq.${pid}&select=*`))[0]||{}; }catch(e){ card={}; }
+  if(seq!==_obcSeq) return;
   const tier=cardTier(p,card), dl=cardDelta(p,card);
   // стан-лінія (на борді немає «мого» складу — лише «вільний / у складі NAME»)
   const st = p.owner_participant_id
@@ -2727,7 +2739,7 @@ async function openMatch(fid){
         <div class="meta">${posShort[pl.position]||pl.position||''} · ${esc(clubLg(pl.club_id))}</div></div>
         <div class="rt"><div class="big tnum">${ptsOf(+r.rating)}</div><div class="pr">оцінка ${fmtR(r.rating)}</div></div></div>`; }).join('')}</div>`
     : `<div class="hint" style="padding:14px 2px">${off||'Матч ще не зіграний або оцінки ще не зібрані — зʼявляться після завершення матчу.'} Показуємо лише гравців пулу.</div>`;
-  document.getElementById('ovlB').querySelectorAll('.pcard[data-p]').forEach(el=>{ if(S.pById[el.dataset.p]) el.onclick=()=>openBoardCard(el.dataset.p); });
+  document.getElementById('ovlB').querySelectorAll('.pcard[data-p]').forEach(el=>{ if(S.pById[el.dataset.p]||(S.poolBy||{})[el.dataset.p]) el.onclick=()=>openBoardCard(el.dataset.p); });
 }
 
 function openSquad(pid){
