@@ -31,7 +31,7 @@ export function check(state, atom, S) {
   if (name === 'moved_any') return S.moved || S.loan_back;
   if (name === 'stayed') return !(S.moved || S.loan_back);
   if (name === 'injured') return S.injured;
-  if (name === 'healthy') return !S.injured;
+  if (name === 'healthy') return !(S.injured || S.hurt);
   if (name === 'form_low') return S.prev_delta !== null && S.prev_delta < 0;
   if (name === 'form_high') return S.prev_delta !== null && S.prev_delta >= 3;
   if (name === 'prev_club') return S.n_moves >= 1;
@@ -83,6 +83,12 @@ export function dealMid(state, S) {
   }
   const rest = pools.flat();
   return rest.length ? chooseCard(state, rest) : null;
+}
+
+// Матч пропущено через травму (№859): замість картки епізоду — лише з тих, що самі про травму.
+export function dealInjury(state, S) {
+  const list = pool(state, 'mid', 'crisis', S).filter((c) => c.cond.some(([name]) => name === 'injured'));
+  return list.length ? chooseCard(state, list) : null;
 }
 
 export function dealFinal(state, S) {

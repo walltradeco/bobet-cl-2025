@@ -51,6 +51,8 @@ export function statePanel(view) {
 
 // ===== Спільне для екранів проби: картки подій, звіт сезону, «Скіли» (№870 і далі) =====
 export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// «1 матч», «3 матчі», «21 матч».
+export const plural = (n, one, few, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
 // «17 років», «21 рік», «22 роки».
 export const years = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'рік' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'роки' : 'років'}`;
 export const tag = (kind, text) => `<span class="play-tag ${kind}">${text}</span>`;
@@ -62,7 +64,7 @@ export const stepOf = (value) => (value >= 90 ? 5 : value >= 75 ? 4 : value >= 6
 export const stepName = (value) => STEPS[stepOf(value)];
 
 // Люди з тексту картки: позначка → як підписати.
-export const PERSON_ROLE = { coach: 'тренер', mate: 'партнер', captain: 'капітан', doctor: 'лікар', rival: 'конкурент', newcomer: 'новачок', agent: 'агент' };
+export const PERSON_ROLE = { coach: 'тренер', mate: 'партнер', captain: 'капітан', doctor: 'лікарка', rival: 'конкурент', newcomer: 'новачок', agent: 'агент' };
 // Дві літери для портрета: «Марко Черненко» → МЧ, «Савчук» → СА.
 export const letters = (name) => {
   const words = String(name).split(/\s+/).map((w) => w.replace(/[^А-ЯІЇЄҐа-яіїєґA-Za-z]/g, '')).filter(Boolean);

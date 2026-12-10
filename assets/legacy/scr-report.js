@@ -3,12 +3,13 @@
 import { NUMBERS } from './game/data-numbers.js';
 import { castFor } from './game/cast.js';
 import { skillNames } from './game/match.js';
-import { esc, stepName, stepOf, STEPS, years } from './kit.js';
+import { esc, plural, stepName, stepOf, STEPS, years } from './kit.js';
 
 const SKILL_STATS = ['sk1', 'sk2', 'sk3', 'fit', 'ment', 'disc'];
 const NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна' };
 const ORDINAL = ['', 'Перший', 'Другий', 'Третій', 'Четвертий', 'П’ятий'];
 const TEAM = { youth: 'молодіжна команда', adult: 'основна команда' };
+const INJURY = ['легка', 'середня', 'важка'];                       // тяжкість травми (№859)
 // Показники, про зрушення яких пишемо речення (набір Б коротких текстів).
 const NOTE_STATS = ['trust', 'disc', 'fit', 'ment', 'rel', 'rep', 'pop'];
 
@@ -74,7 +75,8 @@ export function summaryOf(view, state, form) {
     numbers: [[view.matches, 'матчі'], [view.goals, 'голи'], [view.assists, 'асисти'], [view.saves, 'порятунки']],
     team: [['Перемоги', view.results.win], ['Нічиї', view.results.draw], ['Поразки', view.results.loss], ...(view.missed ? [['Згаяні моменти', view.missed]] : [])],
     year: [['Вдалі матчі', view.grades.good], ['Звичайні', view.grades.even], ['Провальні', view.grades.bad],
-      ['Матчі дали оцінці', Math.abs(view.fromMatches) < 0.05 ? 'без змін' : `${view.fromMatches > 0 ? '+' : '−'}${Math.abs(view.fromMatches).toFixed(1).replace('.', ',')}`]],
+      ['Матчі дали оцінці', Math.abs(view.fromMatches) < 0.05 ? 'без змін' : `${view.fromMatches > 0 ? '+' : '−'}${Math.abs(view.fromMatches).toFixed(1).replace('.', ',')}`],
+      ...(view.injury === null ? [] : [['Травма', `${INJURY[view.injury]} · без тебе ${plural(view.out, 'матч', 'матчі', 'матчів')}`]])],
     ladder: NUMBERS.season.statuses, status: view.status,
     rows, hasFrom: Boolean(start), notes,
     coach: { name: castFor(hero).coach[''], quote: (stepOf(state.stats.trust) <= 1 ? COACH_QUOTE_COOL : COACH_QUOTE)[view.status] },
@@ -117,7 +119,7 @@ export function reportView(s) {
 export function careerReport(view, current) {
   const hero = current.game.hero;
   const stat = ([value, label]) => `<div><strong>${num(value)}</strong><span>${label}</span></div>`;
-  const row = (r) => `<tr><th scope="row">${r.age}<small>${r.team === 'youth' ? 'молодіжка' : 'основа'}</small></th><td>${esc(r.status)}</td><td>${num(r.mark.toFixed(1))}</td><td>${r.rating}</td></tr>`;
+  const row = (r) => `<tr><th scope="row">${r.age}<small>${r.team === 'youth' ? 'молодіжка' : 'основа'}${r.injury === null ? '' : ' · травма'}</small></th><td>${esc(r.status)}</td><td>${num(r.mark.toFixed(1))}</td><td>${r.rating}</td></tr>`;
   const prizes = [view.titles && ['Чемпіонства', view.titles], view.cups && ['Кубки', view.cups]].filter(Boolean);
   const cabinet = prizes.length
     ? prizes.map(([label, value]) => `<div class="season-change"><span>${label}</span><strong>${value}</strong></div>`).join('')

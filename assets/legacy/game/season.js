@@ -1,4 +1,5 @@
 // Пробна версія Choice: герой і сезони з 17 до 21 року — у кожному 5 епізодів «картка + матч» і підсумок; після 21 — зупинка «Завершити / Грати далі» (№855–858).
+// Травми (№859): матчі, на які припав пропуск, не граються — замість них картка про відновлення (`injury.js`).
 // Чисті функції: приймають стан і повертають новий (його можна зберегти в браузері й відкотити). Вигляду тут нема.
 import * as cards from './cards.js';
 import * as match from './match.js';
@@ -6,6 +7,7 @@ import { NUMBERS } from './data-numbers.js';
 import { castFor, CLUBS, fill } from './cast.js';
 import { between, clamp, copy, gauss, next } from './rng.js';
 import * as bridge from './bridge.js';
+import * as injury from './injury.js';
 import { CARDS } from './data-cards.js';
 import { MATCH } from './data-match.js';
 
@@ -30,7 +32,7 @@ export function newCareer({ name, role, accent, character, club, seed, memory })
   if (!NUMBERS.characters[character]) throw new Error(`невідомий характер ${character}`);
   if (!CLUBS[club]) throw new Error(`невідомий клуб ${club}`);
   const state = {
-    version: 3, rules: rulesStamp(), rng: seed >>> 0,
+    version: 4, rules: rulesStamp(), rng: seed >>> 0,
     hero: { name, role, accent, character, club },
     // Бачені картки, ситуації й рядки гра пам'ятає між кар'єрами (№707); «раз на кар'єру», сліди й вершини — лише в межах кар'єри.
     memory: { cards: {}, count: 0, situations: {}, lines: {}, tick: 0, ...copy(memory || {}), once: [], flags: [], top: {} },
@@ -58,6 +60,8 @@ export function newCareer({ name, role, accent, character, club, seed, memory })
     // Для переходу між сезонами (№855–857): вік, команда, щаблі минулих сезонів, власні числа кар'єри (окремий потік зі зерна — головний не зсувається).
     age: START.age, seasonNo: 1, team: 'youth', rungs: {}, prevRung: 3, prevDelta: null, stint: 0, history: [],
     world: { coach: false, bought: false, bump: 0 }, var: bridge.variance(seed >>> 0),
+    // Травми (№859): свої числа кар'єри, позначки «не в формі», що переходять у наступний сезон, і чи була важка минулого сезону.
+    inj: injury.variance(bridge.fork(seed >>> 0, 'injury')), carry: [], hardBack: false,
   };
   openSeason(state);
   return state;
@@ -73,7 +77,7 @@ function facts(state, extra = {}) {
     loan_back: false, moved: false,
     starter: before !== undefined && before >= 3 && (long === undefined || long < 3),
     bench: before !== undefined && long !== undefined && before <= 2 && long >= 3,
-    coach: c.world.coach, bought: c.world.bought, captain_new: false, injury_back: false,
+    coach: c.world.coach, bought: c.world.bought, captain_new: false, injury_back: c.hardBack,
     contract_ends: false, cup: false, cup_won: false, cup_lost: false, title: false, title_won: false, nat: false, nat_lost: false, survival: false,
     ...extra,
   };
@@ -83,6 +87,7 @@ function openSeason(state) {
   state.season = { episode: 0, phase: 'card', dealt: [], net: {}, temp: {}, now: [], crises: 0, base: null, matches: [], timed: 0, card: null, last: null };
   state.match = null;
   if (state.career.seasonNo > 1) bridge.openWorld(state);       // тренер змінився / купили суперника — до карток, як у симуляторі
+  state.season.injury = seasonInjury(state);                    // чи буде травма цього сезону й на які епізоди припаде
   state.season.start = { ...state.stats };                      // показники на початку сезону (до першого вибору) — звіт «було → стало»
   cards.markTop(state);
   const S = facts(state);
@@ -95,19 +100,53 @@ function openSeason(state) {
   openCard(state);
 }
 
+// «Твій тиждень» у пробі нема: замість нього середній ріст сезону за симулятором — перший сезон плоский, далі за командою й щаблем минулого сезону (міст).
+const seasonGrowth = (state) => (state.career.seasonNo === 1 ? SEASON.growth : bridge.growth(state));
+
+// Травми сезону (№859): які, коли, які епізоди припали на пропуск і перед яким епізодом про кожну сказати.
+function seasonInjury(state) {
+  const c = state.career;
+  // Симулятор кидає травму вже після росту сезону, тож і тут — зі стартовими показниками плюс цей ріст.
+  const grown = seasonGrowth(state);
+  const ready = Object.fromEntries(['fit', 'disc', 'rel'].map((k) => [k, clamp(state.stats[k] + (grown[k] || 0), 0, 100)]));
+  const plan = injury.place(state, c.inj, injury.roll(state, c.inj, c.age, ready), c.carry);
+  c.carry = plan.carry;
+  const at = injury.positions(EPISODES);
+  const missed = at.map((p, i) => (plan.slot[p] === -1 ? i : -1)).filter((i) => i >= 0);
+  const notices = plan.list.map(({ tier, n, at: from }) => ({
+    at: at.findIndex((p) => p >= from), tier, matches: n, games: at.filter((p) => p >= from && p < from + n).length, shown: false,
+  })).filter((x) => x.at >= 0);                                  // травма після останнього епізоду — лише рядок у звіті
+  return { list: plan.list, miss: plan.miss, marks: plan.marks, missed, notices };
+}
+
+const isMissed = (state) => state.season.injury.missed.includes(state.season.episode);
+
 function openCard(state) {
   const s = state.season;
   const i = s.episode;
+  const due = s.injury.notices.find((x) => x.at === i && !x.shown);
+  if (due) {                                                    // повідомлення про травму — перед карткою епізоду
+    due.shown = true;
+    s.notice = due;
+    s.phase = 'injury';
+    s.card = null;
+    return;
+  }
   if (i === 3) {
-    // «Твій тиждень» у пробі нема: замість нього середній ріст сезону за симулятором — перший сезон плоский, далі за командою й щаблем минулого сезону (міст).
-    const grown = state.career.seasonNo === 1 ? SEASON.growth : bridge.growth(state);
+    const grown = injury.adjust(seasonGrowth(state), state.career.age, s.injury.list.length > 0);
     for (const [k, d] of Object.entries(grown)) state.stats[k] = clamp(state.stats[k] + d, 0, 100);
-    const card = cards.dealMid(state, facts(state));
+    // `hurt` — цього сезону були пропущені матчі: «здорові» картки після травми не випадають (як у симуляторі). Перші три картки роздано ще до травми.
+    const card = isMissed(state) ? null : cards.dealMid(state, facts(state, { hurt: s.injury.miss > 0 }));
     s.dealt.push(card ? card.id : null);
   }
   if (i === 4) {
-    const card = cards.dealFinal(state, facts(state, bridge.finalFacts(state)));
+    const end = bridge.finalFacts(state);                       // трофеї клубу записуються, навіть якщо герой пропускає кульмінацію
+    const card = isMissed(state) ? null : cards.dealFinal(state, facts(state, { ...end, hurt: s.injury.miss > 0 }));
     s.dealt.push(card ? card.id : null);
+  }
+  if (isMissed(state)) {                                        // матч пропущено: замість картки епізоду — про відновлення
+    const card = cards.dealInjury(state, facts(state, { injured: true }));
+    s.dealt[i] = card ? card.id : null;
   }
   const id = s.dealt[i];
   s.card = id;
@@ -131,9 +170,10 @@ function baseline(state) {
   const spread = NUMBERS.difficulty.rung_spread;
   const shift = between(state, -spread, spread);
   const rung = SEASON.cuts.filter((c) => score >= c + shift).length;
-  const mark = clamp(SEASON.base + SEASON.per_delta * clamp(delta, SEASON.delta_min, SEASON.delta_max) + (rung >= 3 ? SEASON.rung_bonus : 0)
+  const healthy = clamp(SEASON.base + SEASON.per_delta * clamp(delta, SEASON.delta_min, SEASON.delta_max) + (rung >= 3 ? SEASON.rung_bonus : 0)
     + gauss(state, 0, SEASON.noise), SEASON.min, SEASON.max);
-  return { rating, rung, mark, delta, trust: st.trust };      // `delta` і `trust` — для мосту між сезонами (довіра й хвилини рахуються на мить статусу)
+  const mark = clamp(healthy - injury.penalty(state.season.injury), SEASON.min, SEASON.max);     // матчі «не в формі» після травми
+  return { rating, rung, mark, healthy, delta, trust: st.trust };   // `delta`, `trust`, `healthy` — для мосту між сезонами (довіра й хвилини рахуються на мить статусу)
 }
 
 // Те, що переходить у наступну кар'єру: зберігати окремо від самої кар'єри (кинута проба теж рахується).
@@ -149,6 +189,7 @@ export function screen(state) {
   if (s.phase === 'limit') return { type: 'limit', ...info(state) };
   if (s.phase === 'summary') return { type: 'summary', ...summary(state) };
   const head = { episode: s.episode + 1, episodes: EPISODES };
+  if (s.phase === 'injury') return { type: 'injury', ...head, tier: s.notice.tier, matches: s.notice.matches, games: s.notice.games, of: injury.MATCHES };
   if (s.phase === 'card') {
     const card = cards.cardById.get(s.card);
     const cast = castFor(state.hero);
@@ -162,7 +203,7 @@ export function screen(state) {
       seconds: s.timed ? Math.round(clamp(lo + ((size - 150) / 150) * (hi - lo), lo, hi)) : null,
     };
   }
-  if (s.phase === 'card-result') return { type: 'card-result', ...head, ...s.last };
+  if (s.phase === 'card-result') return { type: 'card-result', ...head, ...s.last, noMatch: isMissed(state) };   // матч пропущено через травму
   if (s.phase === 'match') return { type: 'match-intro', ...head, big: bigMatch(state) };
   const m = state.match;
   const board = { score: [m.us, m.them], opponent: m.opponent, big: m.big, plan: match.PLAN_UA[m.plan], instruction: m.instruction, team: state.career.team };
@@ -203,12 +244,29 @@ export function missCard(state) {
   return out;
 }
 
+// Наступний епізод або підсумок сезону.
+function nextEpisode(state) {
+  const s = state.season;
+  if (s.episode === 3 && !s.base) s.base = baseline(state);
+  if (s.episode === EPISODES - 1) {
+    cards.dropTemp(state);
+    s.phase = 'summary';
+  } else {
+    s.episode += 1;
+    openCard(state);
+  }
+}
+
 // «Далі»: єдина кнопка між екранами, де нема вибору.
 export function proceed(state) {
   const out = copy(state);
   const s = out.season;
-  if (s.phase === 'card-result') s.phase = 'match';
-  else if (s.phase === 'match') {
+  if (s.phase === 'injury') openCard(out);
+  else if (s.phase === 'card-result') {
+    if (isMissed(out)) nextEpisode(out);                          // пропущений матч не граємо
+    else s.phase = 'match';
+  } else if (s.phase === 'match') {
+    if (isMissed(out)) { nextEpisode(out); return out; }
     if (s.episode === 3 && !s.base) s.base = baseline(out);
     match.start(out, bigMatch(out));
     s.phase = 'kickoff';
@@ -226,13 +284,7 @@ export function proceed(state) {
     }
   } else if (s.phase === 'whistle') {
     out.match = null;
-    if (s.episode === EPISODES - 1) {
-      cards.dropTemp(out);
-      s.phase = 'summary';
-    } else {
-      s.episode += 1;
-      openCard(out);
-    }
+    nextEpisode(out);
   } else throw new Error(`з екрана «${s.phase}» кнопки «Далі» нема`);
   return out;
 }
@@ -258,7 +310,7 @@ export function summary(state) {
   const played = s.matches;
   const total = (key) => played.reduce((a, m) => a + m[key], 0);
   const grades = { good: played.filter((m) => m.season > 0).length, even: played.filter((m) => m.season === 0).length, bad: played.filter((m) => m.season < 0).length };
-  const swing = played.length ? (SEASON.matches * (grades.good - grades.bad)) / played.length : 0;
+  const swing = (SEASON.matches * (grades.good - grades.bad)) / EPISODES;     // пропущений через травму матч оцінку не рухає
   const lost = total('moments') ? (SEASON.miss_rating * total('missed')) / total('moments') : 0;
   const mark = clamp(s.base.mark + swing - lost, SEASON.min, SEASON.max);
   return {
@@ -266,6 +318,8 @@ export function summary(state) {
     matches: played.length, grades,
     results: { win: played.filter((m) => m.result === 'перемога').length, draw: played.filter((m) => m.result === 'нічия').length, loss: played.filter((m) => m.result === 'поразка').length },
     goals: total('goals'), assists: total('assists'), saves: total('saves'), missed: total('missed'),
+    // Травма сезону (№859): найтяжча (0 легка · 1 середня · 2 важка, null — не було), скільки матчів сезону пропущено.
+    injury: s.injury.list.length ? Math.max(...s.injury.list.map((x) => x.tier)) : null, out: s.injury.miss,
     // Для екрану звіту: який це сезон, скільки років, у якій команді, чи це межа проби, і підсумки попередніх сезонів (№855–857).
     season: state.career.seasonNo, age: state.career.age, team: state.career.team, club: state.hero.club, last: state.career.seasonNo >= bridge.LAST_SEASON,
     history: state.career.history,
@@ -286,9 +340,9 @@ export function nextSeason(state) {
   const out = copy(state);
   const v = summary(out);
   const played = out.season.matches;
-  const q = played.length ? (played.filter((m) => m.season > 0).length - played.filter((m) => m.season < 0).length) / played.length : 0;
+  const q = (played.filter((m) => m.season > 0).length - played.filter((m) => m.season < 0).length) / EPISODES;
   bridge.close(out, { rating: out.season.base.rating, rung: out.season.base.rung, avg: out.season.base.mark, mark: v.mark, q, trust: out.season.base.trust, delta: out.season.base.delta,
-    goals: v.goals, assists: v.assists, matches: v.matches });
+    goals: v.goals, assists: v.assists, matches: v.matches, healthy: out.season.base.healthy, miss: out.season.injury.miss, marks: out.season.injury.marks, injury: v.injury });
   openSeason(out);
   return out;
 }
@@ -299,9 +353,9 @@ export function careerView(state) {
   const c = state.career;
   const adult = c.team === 'adult';
   const now = { season: c.seasonNo, age: c.age, team: c.team, status: state.season.base.rung, mark: v.mark, rating: v.rating, goals: v.goals, assists: v.assists, matches: v.matches,
-    title_won: adult && !!c.world.title_won, cup_won: adult && !!c.world.cup_won };
+    injury: v.injury, missed: v.out, title_won: adult && !!c.world.title_won, cup_won: adult && !!c.world.cup_won };
   const rows = [...c.history, now].map((r) => ({ age: r.age, team: r.team, status: SEASON.statuses[r.status], mark: r.mark, rating: r.rating, goals: r.goals, assists: r.assists,
-    matches: r.matches, titleWon: r.title_won, cupWon: r.cup_won }));
+    matches: r.matches, injury: r.injury, missed: r.missed, titleWon: r.title_won, cupWon: r.cup_won }));
   const best = rows.reduce((a, r) => (r.mark > a.mark || (r.mark === a.mark && r.rating >= a.rating) ? r : a));
   const sum = (key) => rows.reduce((a, r) => a + Number(r[key]), 0);
   return { club: state.hero.club, rows, best, titles: sum('titleWon'), cups: sum('cupWon'), goals: sum('goals'), assists: sum('assists'), matches: sum('matches') };

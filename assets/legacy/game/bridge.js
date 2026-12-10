@@ -12,7 +12,7 @@ export const FIRST_AGE = B.ages.first;
 export const LAST_SEASON = B.ages.last - B.ages.first + 1;
 
 // Окремий потік зі зерна кар'єри (не зсуває головний): свої числа КОЖНОЇ кар'єри — як у симуляторі (№568).
-function fork(seed, tag) {
+export function fork(seed, tag) {
   let h = (seed ^ 0x9e3779b9) >>> 0;
   for (const ch of tag) h = Math.imul(h ^ ch.charCodeAt(0), 0x85ebca6b) >>> 0;
   return () => {
@@ -99,10 +99,11 @@ export function cdf(x) {
   return x >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
 }
 
-// Хвилини сезону: частка за щаблем; при Довірі нижче порога лавка в кожному матчі (імовірність росте, чим нижча Довіра) — як `season_status` симулятора.
-export function minutes(state, rung, trust) {
+// Хвилини сезону: частка за щаблем; пропущені через травму матчі її зменшують (№859); при Довірі нижче порога лавка в кожному матчі (імовірність росте, чим нижча
+// Довіра) — як `season_status` симулятора.
+export function minutes(state, rung, trust, miss = 0) {
   const M = B.minutes;
-  let m = M.rung[rung];
+  let m = M.rung[rung] * (1 - Math.min(miss, M.matches) / M.matches);
   if (m > 0 && trust < M.bench_thr) {
     const p = (M.bench_pmax * (M.bench_thr - trust)) / M.bench_thr;
     let bench = 0;
@@ -113,12 +114,15 @@ export function minutes(state, rung, trust) {
 }
 
 // Яскраві матчі сезону (оцінка ≥ 8,0): кількість матчів за хвилинами, оцінка матчу ~ N(оцінка сезону; 0,75); матчі гравця зсувають кількість (№740).
-export function bright(state, m, avg, q) {
+// `avg` — оцінка здорового матчу; матчі «не в формі» після травми (`marks`, штраф у пунктах) яскраві рідше (№603).
+export function bright(state, m, avg, q, marks = [], miss = 0) {
   const M = B.minutes;
   const total = Math.round(M.matches * m);
-  const p = 1 - cdf((M.bright_line - avg) / M.bright_sd);
+  const chanceAt = (mark) => 1 - cdf((M.bright_line - mark) / M.bright_sd);
+  const p = chanceAt(avg);
+  const marked = marks.length ? Math.min(total, Math.round((total * marks.length) / (M.matches - miss))) : 0;
   let n = 0;
-  for (let i = 0; i < total; i++) if (next(state) < p) n += 1;
+  for (let i = 0; i < total; i++) if (next(state) < (i < marked ? chanceAt(avg - NUMBERS.injury.mark_rate * marks[i]) : p)) n += 1;
   const add = Math.floor(Math.abs(M.own_bright * q) + 0.5) * (q > 0 ? 1 : -1);
   return clamp(n + add, 0, total);
 }
@@ -149,14 +153,14 @@ export function breakthrough(state, rung, brightN) {
 }
 
 // Кінець сезону → наступний: `v` = що відомо з сезону { rating, rung, avg (оцінка до матчів), mark (підсумкова), q (матчі гравця), trust (на мить статусу), delta,
-// goals, assists, matches (зіграні в пробі) }.
+// goals, assists, matches (зіграні в пробі), healthy (оцінка без штрафу «не в формі»), miss (пропущені матчі), marks (штрафи), injury (найтяжча: 0–2 або null) }.
 export function close(state, v) {
   const c = state.career;
   const K = B.carry;
   const youth = c.team === 'youth';
   const st = state.stats;
-  const m = minutes(state, v.rung, v.trust);
-  const brightN = bright(state, m, v.avg, v.q);
+  const m = minutes(state, v.rung, v.trust, v.miss);
+  const brightN = bright(state, m, v.healthy ?? v.avg, v.q, v.marks, v.miss);
   // слава: накопичувачі Поп і Реп спадають (×0,6 / ×0,85) і ростуть яскравими матчами й трофеями; у молодіжці приріст ×0,25
   const cut = youth ? K.youth_fame : 1;
   const titles = c.world && !youth ? Number(!!c.world.title_won) + Number(!!c.world.cup_won) : 0;
@@ -181,7 +185,9 @@ export function close(state, v) {
   const br = breakthrough(state, v.rung, brightN);
   c.history.push({ season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, rating: v.rating, status: v.rung, mark: v.mark, delta: v.delta, bright: brightN, minutes: m,
     trust: st.trust, called, n: br ? br.n : null, breakthrough: br && br.hit ? br.gain : null,
-    goals: v.goals, assists: v.assists, matches: v.matches, title_won: !youth && !!(c.world && c.world.title_won), cup_won: !youth && !!(c.world && c.world.cup_won) });
+    goals: v.goals, assists: v.assists, matches: v.matches, injury: v.injury ?? null, missed: v.miss || 0,
+    title_won: !youth && !!(c.world && c.world.title_won), cup_won: !youth && !!(c.world && c.world.cup_won) });
+  c.hardBack = v.injury === 2;                                  // «Назад до команди» — після важкої травми минулого сезону
   c.rungs[c.age] = v.rung;
   c.prevRung = prevRung;
   c.prevDelta = v.delta;

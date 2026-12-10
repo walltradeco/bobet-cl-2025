@@ -29,7 +29,7 @@ const write = (key, value) => {
 };
 
 const saved = read(KEY);
-let current = saved?.game?.version === 3 ? saved : null;      // 3 — п'ять сезонів із зупинкою (№858): старі збереження (v1, v2) без нових полів не відкриваємо
+let current = saved?.game?.version === 4 ? saved : null;      // 4 — травми (№859): старі збереження без нових полів не відкриваються
 
 function save() {
   write(KEY, current);

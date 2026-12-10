@@ -4,7 +4,8 @@ import * as game from './game/season.js';
 import { MATCH } from './game/data-match.js';
 import { pitch, stadium } from './pitch.js';
 import * as trial from './trial.js';
-import { esc, shell } from './kit.js';
+import { esc, plural, shell } from './kit.js';
+import { castFor } from './game/cast.js';
 import * as events from './scr-events.js';
 import * as report from './scr-report.js';
 import * as skills from './scr-skills.js';
@@ -45,6 +46,18 @@ const timerBox = (seconds) => (seconds && !trial.timerOff()
 // Картка й наслідок вибору — у `scr-events.js` (три вигляди макета, №870).
 const cardScreen = (view, hero, match, state) => events.card(view, state);
 const cardResult = (view, hero, match, state) => events.result(view, hero, state);
+
+// Повідомлення про травму (№859): скільки матчів без героя й що з цим у пробі. Картки далі — про відновлення, самі матчі не граються.
+const INJURY = [
+  ['Легке ушкодження', 'Нічого страшного. Кілька матчів без тебе, і повертаєшся.'],
+  ['Травма', 'Доведеться полікуватись. Не поспішай, бо почнемо спочатку.'],
+  ['Важка травма', 'Це надовго. Працюємо крок за кроком, і ти повернешся.'],
+];
+function injury(view, hero) {
+  const [title, quote] = INJURY[view.tier];
+  const mine = view.games ? `Із твоїх матчів у пробі це ${view.games}: замість них буде відновлення.` : 'Жоден із твоїх матчів у пробі на це не припав.';
+  return `<article class="card dialogue-scene play-box">${progress(view, 'Травма')}<h1 class="play-title">${title}</h1><p class="play-text">Без тебе ${plural(view.matches, 'матч', 'матчі', 'матчів')} із ${view.of}. ${mine} Після повернення перші матчі гратимеш не на повну силу.</p><div class="coach-order"><span class="eyebrow">Лікарка ${esc(castFor(hero).doctor[''])}</span><p class="play-quote">«${quote}»</p></div>${nextButton('Далі')}</article>`;
+}
 
 function matchIntro(view) {
   return `<article class="card dialogue-scene play-box">${progress(view, 'Матч')}<h1 class="play-title">${view.big ? capital(view.big) : `Матч ${view.episode}`}</h1><p class="play-text">${view.big ? 'Останній матч сезону. Трибуни повні, і всі пам’ятатимуть, як ти його зіграв.' : 'Молодіжна команда виходить на поле.'}</p>${nextButton('Вийти на поле')}</article>`;
@@ -121,7 +134,7 @@ function whistle(view, hero) {
 // Сезонний звіт — у `scr-report.js` (екран «B» з макета, №871).
 const summary = (view, current) => report.render(view, current);
 
-const SCREENS = { card: cardScreen, 'card-result': cardResult, 'match-intro': matchIntro, kickoff, moment, 'moment-result': momentResult, whistle };
+const SCREENS = { injury, card: cardScreen, 'card-result': cardResult, 'match-intro': matchIntro, kickoff, moment, 'moment-result': momentResult, whistle };
 
 function inner(current) {
   const view = game.screen(current.game);
