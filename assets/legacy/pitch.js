@@ -1,6 +1,8 @@
-// Умовна схема поля до моменту матчу (№850): розстановка з кількох готових, а не повтор епізоду.
+// Умовна схема поля до моменту матчу (№850, №887): своя розстановка під кожен момент, а не повтор епізоду.
 // Координати — відсотки поля; ваші ворота внизу, чужі вгорі. «Трансляція» кладе ту саму схему боком.
 // Запис: ти · свої · чужі · м'яч · шляхи [звідки, вигин, куди] · чий воротар видно.
+import { MOMENTS } from './pitch-moments.js';
+
 const SCHEMES = {
   bounce: { you: [48, 29], mates: [[24, 33]], opp: [[38, 18], [62, 20], [60, 35]], ball: [53, 25], paths: [[48, 29, 36, 23, 26, 32]], keeper: 'top' },
   cross: { you: [34, 18], mates: [[88, 32]], opp: [[48, 16], [38, 27]], ball: [68, 20], paths: [[88, 32, 62, 8, 37, 18]], keeper: 'top' },
@@ -33,13 +35,18 @@ const BY_SITUATION = {
 
 const KEEPERS = { top: [50, 7], bottom: [50, 93] };
 
-// Нова ситуація без своєї схеми (півзахисник, вінгер) дістає стартову розстановку.
-const schemeFor = (id, pos) => SCHEMES[BY_SITUATION[id]] || SCHEMES[pos === 'З' ? 'startDefence' : 'startAttack'];
+const SIDE = { t: 'top', b: 'bottom' };
+const fromMoment = ([keeper, you, ball, mates, opp, paths]) => (Array.isArray(keeper)
+  ? { keeper: SIDE[keeper[2]], keeperAt: [keeper[0], keeper[1]], you, ball, mates, opp, paths }
+  : { keeper: SIDE[keeper], you, ball, mates, opp, paths });
+
+// Стартова розстановка — запасна: для моменту без власної схеми.
+const schemeFor = (id, pos) => (MOMENTS[id] ? fromMoment(MOMENTS[id]) : SCHEMES[BY_SITUATION[id]] || SCHEMES[pos === 'З' ? 'startDefence' : 'startAttack']);
 
 function dots(scheme, place) {
   const dot = (kind, [x, y], text = '') => `<i class="${kind}" style="${place(x, y)}">${text}</i>`;
   return [
-    scheme.keeper ? dot(scheme.keeper === 'top' ? 'opponent keeper' : 'mate keeper', KEEPERS[scheme.keeper]) : '',
+    scheme.keeper ? dot(scheme.keeper === 'top' ? 'opponent keeper' : 'mate keeper', scheme.keeperAt || KEEPERS[scheme.keeper]) : '',
     ...scheme.mates.map((p) => dot('mate', p)),
     ...scheme.opp.map((p) => dot('opponent', p)),
     dot('you', scheme.you, 'ТИ'),

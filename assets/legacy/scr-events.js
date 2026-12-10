@@ -51,9 +51,6 @@ function reactor(text, hero, fallback) {
 
 const choices = (view) => view.choices.map((c, i) => `<button type="button" class="scene-choice" data-pick="${i}"><b>${LETTERS[i]}</b><span><strong>${esc(c.text)}</strong><small>${esc(c.hint)}</small></span>${c.risk ? '<em class="play-risk">ризиковано</em>' : ''}</button>`).join('');
 const hot = (view) => (view.seconds ? `<div class="hot-decision-head"><span class="hot-label">гаряче</span>${timerBox(view.seconds)}</div>` : '');
-const voiceRow = (view, hero) => (view.voice
-  ? `<div class="dialogue-stream ev-stream"><div class="portrait player" aria-hidden="true">${esc(letters(hero.name))}</div><div class="speech player"><b>Ти</b><p>${esc(view.voice)}</p></div></div>`
-  : '');
 const cast = (list) => (list.length
   ? `<ul class="ev-cast" aria-label="Хто в сцені">${list.map((p) => `<li><i class="portrait" aria-hidden="true">${esc(letters(p.name))}</i><span><strong>${esc(p.name)}</strong><small>${p.role}</small></span></li>`).join('')}</ul>`
   : '');
@@ -68,26 +65,24 @@ function frame(view, state, kind, list) {
     <p>Ризиковані відповіді позначені на кнопці. Чим це скінчиться, видно лише після вибору.</p></aside>`;
   return `<div class="scene-layout play-box ev-frame"><article class="card scene-main">
     <div class="scene-progress"><span>Епізод ${view.episode}/${view.episodes}</span><span>${KIND[kind]}</span></div>
-    <div class="scene-art" aria-hidden="true"><div class="locker-light"></div><div class="coach-shape"></div><div class="player-shape one"></div><div class="player-shape two"></div><span>${esc(KIND[kind].toUpperCase())} · ЕПІЗОД ${view.episode} З ${view.episodes}</span></div>
-    <div class="scene-dialogue"><span class="speaker">${esc(speaker.toUpperCase())}</span><h1>${esc(view.title)}</h1><p class="ev-text">${esc(view.text)}</p>${voiceRow(view, state.hero)}</div>
+    <div class="scene-dialogue"><span class="speaker">${esc(speaker.toUpperCase())}</span><h1>${esc(view.title)}</h1><p class="ev-text">${esc(view.text)}</p></div>
     ${hot(view)}<div class="scene-choices">${choices(view)}</div></article>${side}</div>`;
 }
 
-// «Діалог»: хто в сцені, текст, твоя репліка, відповіді стопкою.
+// «Діалог»: хто в сцені, текст, відповіді стопкою. Репліку героя перед вибором не показуємо (10.12, №885).
 function dialogue(view, state, kind, list) {
   return `<article class="card dialogue-scene play-box ev-dialogue">
     <div class="scene-progress"><span>Епізод ${view.episode}/${view.episodes}</span><span>${KIND[kind]}</span></div>
     ${cast(list)}<h1 class="play-title">${esc(view.title)}</h1><p class="play-text">${esc(view.text)}</p>
-    ${voiceRow(view, state.hero)}${hot(view)}<div class="scene-choices stacked">${choices(view)}</div></article>`;
+    ${hot(view)}<div class="scene-choices stacked">${choices(view)}</div></article>`;
 }
 
 // «Досьє»: ліворуч аркуш події, праворуч — твоя відповідь.
 function file(view, state, kind, list) {
   const context = [...list.map((p) => `${esc(p.name)} · ${p.role}`), ...(statusOf(state) ? [`Статус: ${statusOf(state)}`] : [])].map((t) => `<span>${t}</span>`).join('');
-  const quote = view.voice ? `<div class="quote-note"><small>Ти:</small> «${esc(view.voice)}»</div>` : '';
   return `<div class="dossier-scene play-box ev-file"><article class="card event-file">
     <span class="file-stamp">Епізод ${view.episode}/${view.episodes}</span><span class="eyebrow">${KIND[kind]}</span>
-    <h1>${esc(view.title)}</h1><p class="event-lead">${esc(view.text)}</p>${quote}<div class="event-context">${context}</div></article>
+    <h1>${esc(view.title)}</h1><p class="event-lead">${esc(view.text)}</p><div class="event-context">${context}</div></article>
     <article class="card decision-file"><span class="eyebrow">Твоя відповідь</span>${hot(view)}<div class="scene-choices">${choices(view)}</div></article></div>`;
 }
 

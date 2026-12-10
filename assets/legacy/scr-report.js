@@ -3,7 +3,7 @@
 import { NUMBERS } from './game/data-numbers.js';
 import { castFor } from './game/cast.js';
 import { skillNames } from './game/match.js';
-import { esc, plural, stepName, stepOf, STEPS, years } from './kit.js';
+import { esc, plural, stepOf, STEPS, years } from './kit.js';
 
 const SKILL_STATS = ['sk1', 'sk2', 'sk3', 'fit', 'ment', 'disc'];
 const NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна' };
@@ -37,6 +37,14 @@ const COACH_QUOTE_COOL = {
 // У старій збереженій пробі їх нема — тоді звіт покаже лише «зараз».
 export const startOf = (state) => state.season.start || null;
 
+// Цифри на «Нормально» (10.12, №888): показники цілими, загальний рейтинг — середнє з вагами ролі, як у грі (`baseline`).
+export const num0 = (value) => Math.round(value);
+export function ratingOf(role, stats) {
+  const w = NUMBERS.roles[role].w;
+  const sum = Object.values(w).reduce((a, b) => a + b, 0);
+  return Math.round(Object.entries(w).reduce((a, [k, v]) => a + stats[k] * (v / sum), 0));
+}
+
 // Лишилось порожнім, щоб не чіпати виклик у `scr-play.js` (його веде підчат «довжини»): виклик `report.remember(...)` можна прибрати.
 export const remember = () => {};
 
@@ -61,10 +69,11 @@ export function summaryOf(view, state, form) {
   const start = startOf(state);
   const names = skillNames(hero);
   const label = (key) => NAMES[key] || names[Number(key.slice(2)) - 1];
-  const rows = SKILL_STATS.map((key) => ({
-    name: label(key), to: stepName(state.stats[key]), from: start ? stepName(start[key]) : null,
-    dir: start ? Math.sign(stepOf(state.stats[key]) - stepOf(start[key])) : 0,
-  }));
+  const row = (name, to, from) => ({ name, to, from, dir: from === null ? 0 : Math.sign(to - from) });
+  const rows = [
+    row('Рейтинг', view.rating, start ? ratingOf(hero.role, start) : null),
+    ...SKILL_STATS.map((key) => row(label(key), num0(state.stats[key]), start ? num0(start[key]) : null)),
+  ];
   const notes = start
     ? NOTE_STATS.map((key) => note(key, start[key], state.stats[key], state)).filter(Boolean).sort((x, y) => y.weight - x.weight).slice(0, 3).map((n) => n.text)
     : [];
@@ -95,12 +104,12 @@ export function reportView(s) {
   const stat = ([value, label]) => `<div><strong>${num(value)}</strong><span>${label}</span></div>`;
   const line = ([label, value]) => `<div class="season-change"><span>${label}</span><strong>${value}</strong></div>`;
   const ladder = s.ladder.map((name) => `<i class="${name === s.status ? 'active' : ''}"${name === s.status ? ' aria-current="true"' : ''}>${esc(name)}</i>`).join('');
-  const changed = s.rows.filter((r) => r.from && r.from !== r.to);
-  const same = s.rows.filter((r) => !r.from || r.from === r.to);
+  const changed = s.rows.filter((r) => r.from !== null && r.from !== r.to);
+  const same = s.rows.filter((r) => r.from === null || r.from === r.to);
   const change = (r) => `<div class="season-change ev-step ${r.dir > 0 ? 'up' : 'down'}"><span>${esc(r.name)}</span><strong>${r.from} → ${r.to}</strong></div>`;
   const rows = s.hasFrom
-    ? `${changed.map(change).join('')}${same.length ? `<p class="ev-steady">${changed.length ? 'Без змін' : 'За сезон жоден показник не змінив сходинки'}: ${same.map((r) => `${esc(r.name)} — ${r.to}`).join(', ')}.</p>` : ''}`
-    : same.map((r) => line([esc(r.name), r.to])).join('');
+    ? `${changed.map(change).join('')}${same.length ? `<p class="ev-steady">${changed.length ? 'Без змін' : 'За сезон цифри не змінились'}: ${same.map((r) => `${esc(r.name)} — ${r.to}`).join(', ')}.</p>` : ''}`
+    : same.map((r) => line([esc(r.name), r.to])).join('');   // стара проба без знімка старту: лише «зараз»
   const notes = s.notes.length
     ? `<span class="eyebrow ev-sub">Про тебе кажуть</span><ul class="ev-notes">${s.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
     : '';
