@@ -120,9 +120,10 @@ export function start(state, big) {
   state.match = {
     pos, big, sits, plan, n, i: 0, us: 0, them: 0, good: 0, bad: 0, got: 0, exp: 0, vari: 0, followed: 0, missed: 0,
     goals: 0, assists: 0, saves: 0, view: null,
-    opponent: OPPONENTS[int(state, OPPONENTS.length)],
+    opponent: OPPONENTS[int(state, OPPONENTS.length)],           // «Чужий серед своїх» (3.7): цього разу суперник — колишній клуб
     minutes: spans.map(([a, b]) => a + int(state, b - a + 1)),
   };
+  if (state.season.card === '3.7' && state.hero.prev) state.match.opponent = state.hero.prev;
   state.match.instruction = line(state, `настанова · ${PLAN_UA[plan]}`);
   return state.match;
 }

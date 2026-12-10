@@ -29,7 +29,7 @@ const write = (key, value) => {
 };
 
 const saved = read(KEY);
-let current = saved?.game?.version === 4 ? saved : null;      // 4 — травми (№859): старі збереження без нових полів не відкриваються
+let current = saved?.game?.version === 5 ? saved : null;      // 5 — переходи (крок 3а): старі збереження без нових полів не відкриваються
 
 function save() {
   write(KEY, current);
@@ -91,6 +91,6 @@ export function runCard() {
   return {
     trial: true, firstName: form.firstName, lastName: form.lastName, position: form.position, subposition: form.subposition,
     club: state.hero.club, difficulty: OPEN.difficulty, age: game.info(state).age, season: game.info(state).season, realNames: form.realNames,
-    episode: state.season.episode + 1, done: ['summary', 'limit', 'career'].includes(state.season.phase),
+    episode: state.season.episode + 1, done: ['summary', 'window', 'limit', 'career'].includes(state.season.phase),
   };
 }

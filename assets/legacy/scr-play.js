@@ -131,6 +131,47 @@ function whistle(view, hero) {
     `<p class="play-text play-lead">${esc(view.whistle)}</p><div class="coach-order"><span class="eyebrow">Тренер після матчу</span><p class="play-quote">${esc(view.verdict)}</p>${view.coach ? `<div class="play-effects"><span class="${view.coach > 0 ? 'up' : 'down'}">${view.coach > 0 ? '▲' : '▼'} Довіра тренера</span></div>` : ''}</div><p class="play-note">${own ? `Твоє в матчі — ${own}.` : 'Без голів, асистів і порятунків.'}</p><div class="play-grade">${tag(kind, `Для сезону: ${label}`)}<p>${why}</p></div>${nextButton(view.episode === view.episodes ? 'Підсумок сезону' : 'Далі')}`);
 }
 
+// Трансферне вікно між сезонами (крок 3а): пропозиції клубів, оренда, прохання піти. Рішення приймає гравець. Показуємо лише те, що є в правилах
+// (№888, №890): норму основи клубу й твій рейтинг цифрами; «обіцяної ролі», зарплати й терміну контракту нема.
+const CLUB_LEVEL = { 5: 'Топ-клуб', 4: 'Сильний клуб', 3: 'Міцний клуб', 2: 'Скромний клуб' };
+const OFFER_NOTE = {
+  toptop: 'Великий клуб кличе саме тебе.',
+  buyloan: 'Купить і віддасть в оренду на сезон.',
+  part: 'Твій клуб готовий тебе відпустити.',
+};
+
+// Монограма замість емблеми (їх нема): «Манчестер Юнайтед» → «МЮ», «Мілан» → «МІЛ».
+const monogram = (name) => (name.includes(' ') ? esc(name.split(' ').map((w) => w[0]).join('').slice(0, 3).toUpperCase()) : badge(name));
+
+// Два числа (№892): «рівень основи» — гравці стартового складу, «тобі треба» — планка для героя (молодому нижча). Однакові — одне.
+const bars = (o) => (o.full > o.norm ? `Рівень основи ${o.full} · тобі треба ${o.norm}` : `Рівень основи ${o.norm}`);
+
+function clubPick(o, attr, i, cta) {
+  const note = OFFER_NOTE[o.kind];
+  return `<button type="button" class="pick" data-${attr}="${i}"><b class="avatar">${monogram(o.club)}</b><strong>${esc(o.club)}</strong><span>${o.land} · ${CLUB_LEVEL[o.level]}</span><span>${bars(o)}</span>${note ? `<span>${note}</span>` : ''}<em>${cta}</em></button>`;
+}
+
+function windowScreen(view) {
+  const own = esc(view.own);
+  const you = `Твій рейтинг — ${view.rating}. «Тобі треба» — скільки зараз досить, щоб грати в основі: молодим до 21 року планка нижча.`;
+  if (view.phase === 'loan') {
+    const lead = view.bought ? `«${own}» тебе купив і віддає в оренду на сезон. Обери, де грати.` : `«${own}» відпускає тебе на сезон. Обери, де грати.`;
+    return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Куди в оренду?</h1><p class="play-text">${lead}</p><p class="play-note">${you}</p><div class="pick-grid">${view.loans.map((o, i) => clubPick(o, 'loan', i, 'Поїхати →')).join('')}</div>${view.bought ? '' : '<button type="button" class="button secondary play-next" data-stay>Передумати й лишитись</button>'}</article>`;
+  }
+  const lead = view.back
+    ? `Оренда в «${esc(view.back.from)}» скінчилась: ти знову гравець клубу «${esc(view.back.to)}».`
+    : view.offers.length ? 'Є клуби, яким ти цікавий. Вирішуєш ти.' : 'Пропозицій нема, але щось можна змінити самому.';
+  const offers = view.offers.length
+    ? `<span class="eyebrow" style="margin-top:18px">Тебе кличуть</span><div class="pick-grid">${view.offers.map((o, i) => clubPick(o, 'offer', i, 'Перейти →')).join('')}</div>` : '';
+  const ask = [
+    view.canLoan && '<p class="play-note">Ти мало граєш. Можна попроситися в оренду.</p><button type="button" class="button secondary play-next" data-ask-loan>Попроситися в оренду</button>',
+    view.refused.loan && '<p class="play-note">В оренду клуб не відпускає: ти потрібен тут.</p>',
+    view.sale && `<p class="play-note">Можна попроситися на трансфер: є «${esc(view.sale.club)}» (${view.sale.land}). ${bars(view.sale)}.</p><button type="button" class="button secondary play-next" data-ask-sale>Попроситися туди</button>`,
+    view.refused.sale && '<p class="play-note">Клуб тебе не відпускає.</p>',
+  ].filter(Boolean).join('');
+  return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Тобі ${view.age}. Де гратимеш?</h1><p class="play-text">${lead}</p><div class="coach-order"><span class="eyebrow">Твій клуб</span><strong>${own}</strong><p>${CLUB_LEVEL[view.level]} · ${bars(view).toLowerCase()}.${view.last ? ` Твій статус тут минулого сезону — «${view.last}».` : ''}</p></div><p class="play-note">${you}</p>${offers}${ask}<button type="button" class="button play-next" data-stay>Лишитись у клубі «${own}»</button></article>`;
+}
+
 // Сезонний звіт — у `scr-report.js` (екран «B» з макета, №871).
 const summary = (view, current) => report.render(view, current);
 
@@ -139,6 +180,7 @@ const SCREENS = { injury, card: cardScreen, 'card-result': cardResult, 'match-in
 function inner(current) {
   const view = game.screen(current.game);
   if (skillsOpen && skills.canOpen(view)) return skills.render(current);
+  if (view.type === 'window') return windowScreen(view);
   if (view.type === 'summary') return summary(view, current);
   if (view.type === 'career') return report.careerReport(view, current);   // «Завершити» після 21 (№858)
   if (view.type === 'limit') return report.limitReport(view, current);     // «Грати далі» після 21: межа проби
@@ -152,7 +194,7 @@ export function render() {
   if (!current) return empty('Проби ще нема', 'Створи героя, і пробний сезон почнеться.');
   try {
     const boost = current.boost ? `<span class="play-boost">Тест: сильніший герой</span>` : '';
-    const done = ['summary', 'limit', 'career'].includes(current.game.season.phase);
+    const done = ['summary', 'limit', 'career'].includes(current.game.season.phase);      // у вікні переходів унизу лишаються «Скіли» й «Кинути пробу»
     const canSkills = skills.canOpen(game.screen(current.game));
     if (!canSkills) skillsOpen = false;
     const skillsButton = canSkills && !skillsOpen ? '<button type="button" class="button ghost" data-skills>Скіли</button>' : '';
@@ -200,7 +242,7 @@ export function bind(app, { rerender, go }) {
     rerender({ fresh: true });
   };
   root.addEventListener('click', (event) => {
-    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
+    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-ask-loan],[data-ask-sale],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
     if (!target) return;
     const data = target.dataset;
     if (data.skills !== undefined || data.skillsBack !== undefined) {
@@ -210,6 +252,11 @@ export function bind(app, { rerender, go }) {
     else if (data.move !== undefined) move((state) => game.chooseMoment(state, data.move));
     else if (data.next !== undefined) move(game.proceed);
     else if (data.continue !== undefined) move(game.nextSeason);       // «Грати далі»: міст між сезонами (№855–857)
+    else if (data.offer !== undefined) move((state) => game.chooseWindow(state, { kind: 'offer', i: Number(data.offer) }));
+    else if (data.loan !== undefined) move((state) => game.chooseWindow(state, { kind: 'loan', i: Number(data.loan) }));
+    else if (data.stay !== undefined) move((state) => game.chooseWindow(state, { kind: 'stay' }));
+    else if (data.askLoan !== undefined) move((state) => game.chooseWindow(state, { kind: 'ask_loan' }));
+    else if (data.askSale !== undefined) move((state) => game.chooseWindow(state, { kind: 'ask_sale' }));
     else if (data.finish !== undefined) move(game.finish);             // після 21: «Завершити» (№858)
     else if (data.on !== undefined) move(game.playOn);                 // після 21: «Грати далі» → межа проби
     else go('#create/1');

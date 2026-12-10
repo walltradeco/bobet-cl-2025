@@ -2,7 +2,9 @@
 // хвилини й яскраві матчі → слава → довіра → виклик у доросле → прорив → вік. Усе — чисті функції над стороною стану; кидки беруться зі стану, тож збереження й відкат
 // повертають ту саму удачу. Числа лежать у `data-numbers.js` (`bridge`, збирає `tools/stories_game_build.py`); звіряє `tools/stories_game_check.py` (п. 8).
 // Вигляду тут нема. Рішення Богдана 09.12: №855 (два сезони, 17 і 18), №856 («Грати далі»), №857 (виклик у доросле є); 10.12: №858 (сезони 19–21, зупинка у 21).
-// До 18 — ріст за командою й щаблем; з 19 — свої виміряні числа за віком (`bridge.late`): ріст, тренер, купівля, підсумки клубу, пари прориву.
+// До 18 — ріст за командою й щаблем; з 19 — свої виміряні числа за віком (`bridge.late`): ріст, тренер, купівля, пари прориву.
+// 10.12 (крок 3а): клуб героя міняється (`game/transfers.js`) — планка рахується для будь-якого з клубів світу, а підсумки клубу (кубок, титул, виживання) —
+// формулою симулятора з таблиць клубу й внеску героя.
 import { NUMBERS } from './data-numbers.js';
 import { clamp, next } from './rng.js';
 
@@ -39,15 +41,29 @@ export function variance(seed) {
   };
 }
 
-// Норма команди на цей сезон: молодіжка — як на 17 (різниця ≤ 0,1), доросла — планка основи клубу + зсув клубу в цій кар'єрі (+ купівля суперника на позицію).
+// Планка основи будь-якого клубу в цій кар'єрі: рівень клубу + свій зсув (±2) кожного клубу (№570); свого клубу старту — той самий, що був від початку.
+export function clubShift(c, club) {
+  if (club === c.home) return c.var.shift;
+  const pm = B.adult.shift_pm;
+  return Math.floor(fork(c.seed, `bar|${club}`)() * (2 * pm + 1)) - pm;
+}
+export const clubBar = (state, club) => B.adult.bar[club] + clubShift(state.career, club);
+
+// `clubBar` — планка, яку треба перерости САМЕ ЦЬОМУ герою: до `ease_to` років вона на `ease_k` нижча за рівень гравців основи (№770).
+// Екран показує обидва числа (№892): «рівень основи» й «тобі треба».
+export const youthEase = (state) => (state.career.age <= B.adult.ease_to ? B.adult.ease_k : 0);
+export const clubLevel = (state, club) => clubBar(state, club) + youthEase(state);
+
+// Норма команди на цей сезон: молодіжка — як на 17 (різниця ≤ 0,1), доросла — планка основи клубу + зсув клубу в цій кар'єрі (+ купівля суперника на позицію,
+// + поправка «слабкого клубу рівня 2», №556).
 export function norm(state) {
   const c = state.career;
   if (c.team === 'youth') return SEASON.norm[state.hero.club];
-  return B.adult.bar[state.hero.club] + c.var.shift + ((c.world && c.world.bump) || 0);
+  return clubBar(state, state.hero.club) + c.off + ((c.world && c.world.bump) || 0);
 }
 
-// Планка основи свого клубу на наступний сезон — з неї рахується виклик із молодіжки.
-export const bar = (state) => B.adult.bar[state.hero.club] + state.career.var.shift;
+// Планка основи свого клубу на наступний сезон — з неї рахується виклик із молодіжки (молодіжка — лише в клубі старту, без поправок).
+export const bar = (state) => clubBar(state, state.hero.club);
 
 export const rungFrom = (x, cuts) => cuts.filter((c) => x >= c).length;
 
@@ -77,16 +93,26 @@ export function growth(state) {
   return out;
 }
 
-// Кульмінація (5-та картка) дорослої команди: кубок, титул, виживання — виміряні частоти клубу. У молодіжці титулів основи нема.
+// Кульмінація (5-та картка) дорослої команди: кубок, титул, виживання — формулою симулятора (`season_titles` + `final_state`): основа з таблиці клубу, а внесок
+// героя (різниця до норми, коли щабель «Основа» й вище) додає шансів. У молодіжці титулів основи нема.
 export function finalFacts(state) {
   const c = state.career;
   if (c.team !== 'adult') return {};
-  const f = (B.late[c.age] ? B.late_finals : B.world.finals)[state.hero.club];
-  const titleWon = next(state) < f.title_won;
-  const cupWon = next(state) < f.cup_won;
-  const cupLost = !cupWon && next(state) < f.cup_lost;
-  const title = titleWon || next(state) < f.title_lost;
-  const survival = !titleWon && !cupWon && next(state) < f.survival;
+  const club = state.hero.club;
+  const [lt, cup, pU, qU] = B.clubs[club];
+  const T = B.trophy;
+  const base = state.season.base;
+  const contrib = base.rung >= 3 ? clamp(base.delta, 0, 15) : 0;
+  const level = B.levels[club];
+  const titleWon = next(state) < lt + Math.min(T.lt_cap, contrib * T.lt_k);
+  const countryCup = next(state) < cup + contrib * T.cup_k;
+  const europeCup = next(state) < pU * (qU + Math.min(T.cl_cap, contrib * T.cl_k));
+  const cupWon = countryCup || europeCup;
+  const lost = next(state) < cup * T.cup_lost;                  // фінал кубка країни
+  const lostEurope = next(state) < pU * qU;                     // фінал Ліги чемпіонів
+  const cupLost = !cupWon && (lost || lostEurope);
+  const title = titleWon || (level >= 4 && next(state) < T.title_lost);
+  const survival = level <= 2 && !titleWon && !cupWon && next(state) < T.survival;
   c.world = { ...c.world, title_won: titleWon, cup_won: cupWon };
   return { cup: cupWon || cupLost, cup_won: cupWon, cup_lost: cupLost, title, title_won: titleWon, survival };
 }
@@ -183,11 +209,12 @@ export function close(state, v) {
     }
   }
   const br = breakthrough(state, v.rung, brightN);
-  c.history.push({ season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, rating: v.rating, status: v.rung, mark: v.mark, delta: v.delta, bright: brightN, minutes: m,
+  c.history.push({ season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: !!c.loan, rating: v.rating, status: v.rung, mark: v.mark, delta: v.delta, bright: brightN, minutes: m,
     trust: st.trust, called, n: br ? br.n : null, breakthrough: br && br.hit ? br.gain : null,
     goals: v.goals, assists: v.assists, matches: v.matches, injury: v.injury ?? null, missed: v.miss || 0,
     title_won: !youth && !!(c.world && c.world.title_won), cup_won: !youth && !!(c.world && c.world.cup_won) });
   c.hardBack = v.injury === 2;                                  // «Назад до команди» — після важкої травми минулого сезону
+  c.low = youth || c.loan ? 0 : v.rung <= 1 ? c.low + 1 : 0;     // слабкі сезони поспіль («Резерв» чи гірше) — як у симуляторі
   c.rungs[c.age] = v.rung;
   c.prevRung = prevRung;
   c.prevDelta = v.delta;

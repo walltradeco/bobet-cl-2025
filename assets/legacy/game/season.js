@@ -5,6 +5,7 @@ import * as cards from './cards.js';
 import * as match from './match.js';
 import { NUMBERS } from './data-numbers.js';
 import { castFor, CLUBS, fill } from './cast.js';
+import * as transfers from './transfers.js';
 import { between, clamp, copy, gauss, next } from './rng.js';
 import * as bridge from './bridge.js';
 import * as injury from './injury.js';
@@ -30,9 +31,9 @@ const SEASON = NUMBERS.season;
 export function newCareer({ name, role, accent, character, club, seed, memory }) {
   if (!NUMBERS.roles[role]) throw new Error(`невідома роль ${role}`);
   if (!NUMBERS.characters[character]) throw new Error(`невідомий характер ${character}`);
-  if (!CLUBS[club]) throw new Error(`невідомий клуб ${club}`);
+  if (SEASON.norm[club] === undefined) throw new Error(`невідомий клуб старту ${club}`);      // почати можна лише з восьми (№407); далі клуб міняється
   const state = {
-    version: 4, rules: rulesStamp(), rng: seed >>> 0,
+    version: 5, rules: rulesStamp(), rng: seed >>> 0,
     hero: { name, role, accent, character, club },
     // Бачені картки, ситуації й рядки гра пам'ятає між кар'єрами (№707); «раз на кар'єру», сліди й вершини — лише в межах кар'єри.
     memory: { cards: {}, count: 0, situations: {}, lines: {}, tick: 0, ...copy(memory || {}), once: [], flags: [], top: {} },
@@ -62,6 +63,8 @@ export function newCareer({ name, role, accent, character, club, seed, memory })
     world: { coach: false, bought: false, bump: 0 }, var: bridge.variance(seed >>> 0),
     // Травми (№859): свої числа кар'єри, позначки «не в формі», що переходять у наступний сезон, і чи була важка минулого сезону.
     inj: injury.variance(bridge.fork(seed >>> 0, 'injury')), carry: [], hardBack: false,
+    // Переходи (крок 3а): клуб старту, поправка «слабкого клубу», оренда {club, off, fit}, клуби, що мовчать, слабкі сезони поспіль, свої числа кар'єри.
+    seed: seed >>> 0, home: club, off: 0, loan: null, mute: {}, low: 0, moves: 0, mv: transfers.variance(seed >>> 0),
   };
   openSeason(state);
   return state;
@@ -72,9 +75,12 @@ function facts(state, extra = {}) {
   const c = state.career;
   const before = c.rungs[c.age - 1];
   const long = c.rungs[c.age - 2];
+  // Минулий сезон: з якого клубу герой прийшов і чи був там в оренді — як `transfers` / `episodes` симулятора.
+  const last = c.history[c.history.length - 1];
+  const loanBack = !!last && last.loan && !c.loan;
   return {
-    age: c.age, rung: before === undefined ? c.prevRung : before, stint: c.stint, n_moves: 0, prev_delta: c.prevDelta, injured: false,
-    loan_back: false, moved: false,
+    age: c.age, rung: before === undefined ? c.prevRung : before, stint: c.stint, n_moves: c.moves, prev_delta: c.prevDelta, injured: false,
+    loan_back: loanBack, moved: !!last && last.club !== state.hero.club && !loanBack,
     starter: before !== undefined && before >= 3 && (long === undefined || long < 3),
     bench: before !== undefined && long !== undefined && before <= 2 && long >= 3,
     coach: c.world.coach, bought: c.world.bought, captain_new: false, injury_back: c.hardBack,
@@ -86,6 +92,8 @@ function facts(state, extra = {}) {
 function openSeason(state) {
   state.season = { episode: 0, phase: 'card', dealt: [], net: {}, temp: {}, now: [], crises: 0, base: null, matches: [], timed: 0, card: null, last: null };
   state.match = null;
+  const before = [...state.career.history].reverse().find((r) => r.club !== state.hero.club);
+  if (before) state.hero.prev = before.club;                    // «колишній клуб» ({club_prev}) — останній інший клуб героя
   if (state.career.seasonNo > 1) bridge.openWorld(state);       // тренер змінився / купили суперника — до карток, як у симуляторі
   state.season.injury = seasonInjury(state);                    // чи буде травма цього сезону й на які епізоди припаде
   state.season.start = { ...state.stats };                      // показники на початку сезону (до першого вибору) — звіт «було → стало»
@@ -186,6 +194,7 @@ export function memoryOf(state) {
 export function screen(state) {
   const s = state.season;
   if (s.phase === 'career') return { type: 'career', ...careerView(state) };
+  if (s.phase === 'window') return { type: 'window', season: state.career.seasonNo, ...transfers.view(state, (club) => CLUBS[club].land) };
   if (s.phase === 'limit') return { type: 'limit', ...info(state) };
   if (s.phase === 'summary') return { type: 'summary', ...summary(state) };
   const head = { episode: s.episode + 1, episodes: EPISODES };
@@ -321,8 +330,8 @@ export function summary(state) {
     // Травма сезону (№859): найтяжча (0 легка · 1 середня · 2 важка, null — не було), скільки матчів сезону пропущено.
     injury: s.injury.list.length ? Math.max(...s.injury.list.map((x) => x.tier)) : null, out: s.injury.miss,
     // Для екрану звіту: який це сезон, скільки років, у якій команді, чи це межа проби, і підсумки попередніх сезонів (№855–857).
-    season: state.career.seasonNo, age: state.career.age, team: state.career.team, club: state.hero.club, last: state.career.seasonNo >= bridge.LAST_SEASON,
-    history: state.career.history,
+    season: state.career.seasonNo, age: state.career.age, team: state.career.team, club: state.hero.club, loan: state.career.loan?.club ?? null,
+    last: state.career.seasonNo >= bridge.LAST_SEASON, history: state.career.history,
     norm: bridge.norm(state), delta: s.base.delta,
   };
 }
@@ -330,10 +339,11 @@ export function summary(state) {
 // Де герой зараз — для будь-якого екрану (табло, Скіли, «Кар'єра»): який це сезон, скільки років, у якій команді, норма команди, чи це межа проби.
 export function info(state) {
   const c = state.career;
-  return { season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, norm: bridge.norm(state), last: c.seasonNo >= bridge.LAST_SEASON };
+  return { season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: c.loan?.club ?? null, norm: bridge.norm(state), full: bridge.clubLevel(state, state.hero.club), last: c.seasonNo >= bridge.LAST_SEASON };
 }
 
-// «Грати далі» після підсумку: міст між сезонами (`bridge.close`) і наступний сезон. Старий стан не міняється (збереження й відкат лишаються чинними).
+// «Грати далі» після підсумку: міст між сезонами (`bridge.close`), літнє вікно переходів (крок 3а), якщо є про що говорити, і наступний сезон.
+// Старий стан не міняється (збереження й відкат лишаються чинними).
 export function nextSeason(state) {
   need(state, 'summary');
   if (state.career.seasonNo >= bridge.LAST_SEASON) throw new Error('це поки межа проби: далі сезонів нема');
@@ -341,9 +351,21 @@ export function nextSeason(state) {
   const v = summary(out);
   const played = out.season.matches;
   const q = (played.filter((m) => m.season > 0).length - played.filter((m) => m.season < 0).length) / EPISODES;
-  bridge.close(out, { rating: out.season.base.rating, rung: out.season.base.rung, avg: out.season.base.mark, mark: v.mark, q, trust: out.season.base.trust, delta: out.season.base.delta,
-    goals: v.goals, assists: v.assists, matches: v.matches, healthy: out.season.base.healthy, miss: out.season.injury.miss, marks: out.season.injury.marks, injury: v.injury });
-  openSeason(out);
+  const { called } = bridge.close(out, { rating: out.season.base.rating, rung: out.season.base.rung, avg: out.season.base.mark, mark: v.mark, q, trust: out.season.base.trust,
+    delta: out.season.base.delta, goals: v.goals, assists: v.assists, matches: v.matches, healthy: out.season.base.healthy, miss: out.season.injury.miss, marks: out.season.injury.marks, injury: v.injury });
+  const summer = transfers.open(out, { rating: out.season.base.rating, rung: out.season.base.rung, called });
+  if (summer) {
+    out.season.phase = 'window';
+    out.season.window = summer;
+  } else openSeason(out);
+  return out;
+}
+
+// Рішення у трансферному вікні: { kind: 'stay' | 'offer' | 'ask_loan' | 'loan' | 'ask_sale', i? }.
+export function chooseWindow(state, choice) {
+  need(state, 'window');
+  const out = copy(state);
+  if (transfers.choose(out, choice)) openSeason(out);
   return out;
 }
 
@@ -352,9 +374,9 @@ export function careerView(state) {
   const v = summary(state);
   const c = state.career;
   const adult = c.team === 'adult';
-  const now = { season: c.seasonNo, age: c.age, team: c.team, status: state.season.base.rung, mark: v.mark, rating: v.rating, goals: v.goals, assists: v.assists, matches: v.matches,
+  const now = { season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: !!c.loan, status: state.season.base.rung, mark: v.mark, rating: v.rating, goals: v.goals, assists: v.assists, matches: v.matches,
     injury: v.injury, missed: v.out, title_won: adult && !!c.world.title_won, cup_won: adult && !!c.world.cup_won };
-  const rows = [...c.history, now].map((r) => ({ age: r.age, team: r.team, status: SEASON.statuses[r.status], mark: r.mark, rating: r.rating, goals: r.goals, assists: r.assists,
+  const rows = [...c.history, now].map((r) => ({ age: r.age, team: r.team, club: r.club, loan: r.loan, status: SEASON.statuses[r.status], mark: r.mark, rating: r.rating, goals: r.goals, assists: r.assists,
     matches: r.matches, injury: r.injury, missed: r.missed, titleWon: r.title_won, cupWon: r.cup_won }));
   const best = rows.reduce((a, r) => (r.mark > a.mark || (r.mark === a.mark && r.rating >= a.rating) ? r : a));
   const sum = (key) => rows.reduce((a, r) => a + Number(r[key]), 0);

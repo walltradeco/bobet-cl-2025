@@ -1,8 +1,8 @@
 // Імена й відмінки для позначок у текстах ({coach.gen}, {club.loc}).
 // Люди тут вигадані на час пробної версії: справжні імена (тренери, партнери клубів) з'являться з базою світу.
+import { CLUB_NAMES } from './data-clubs.js';
+
 const person = (n, gen, dat, acc, ins, voc) => ({ '': n, gen, dat, acc, ins, voc });
-const place = (n, gen, dat, acc, ins, loc) => ({ '': n, gen, dat, acc, ins, loc });
-const same = (n) => place(n, n, n, n, n, n);
 
 const PEOPLE = {
   mate: person('Назар', 'Назара', 'Назарові', 'Назара', 'Назаром', 'Назаре'),
@@ -14,31 +14,16 @@ const PEOPLE = {
   agent: person('Руденко', 'Руденка', 'Руденкові', 'Руденка', 'Руденком', 'Руденку'),
 };
 
-const MADRID = place('Мадрид', 'Мадрида', 'Мадриду', 'Мадрид', 'Мадридом', 'Мадриді');
-const MANCHESTER = place('Манчестер', 'Манчестера', 'Манчестеру', 'Манчестер', 'Манчестером', 'Манчестері');
-const LONDON = place('Лондон', 'Лондона', 'Лондону', 'Лондон', 'Лондоном', 'Лондоні');
-const BARCELONA = place('Барселона', 'Барселони', 'Барселоні', 'Барселону', 'Барселоною', 'Барселоні');
-const DORTMUND = place('Дортмунд', 'Дортмунда', 'Дортмунду', 'Дортмунд', 'Дортмундом', 'Дортмунді');
-const MILAN = place('Мілан', 'Мілана', 'Мілану', 'Мілан', 'Міланом', 'Мілані');
-const KYIV = place('Київ', 'Києва', 'Києву', 'Київ', 'Києвом', 'Києві');
-
-export const CLUBS = {
-  'Реал Мадрид': { club: place('Реал', 'Реала', 'Реалу', 'Реал', 'Реалом', 'Реалі'), city: MADRID },
-  'Манчестер Сіті': { club: same('Сіті'), city: MANCHESTER },
-  'Арсенал': { club: place('Арсенал', 'Арсенала', 'Арсеналу', 'Арсенал', 'Арсеналом', 'Арсеналі'), city: LONDON },
-  'Барселона': { club: BARCELONA, city: BARCELONA },
-  'Челсі': { club: same('Челсі'), city: LONDON },
-  'Дортмунд': { club: DORTMUND, city: DORTMUND },
-  'Мілан': { club: MILAN, city: MILAN },
-  'Динамо Київ': { club: same('Динамо'), city: KYIV },
-};
+// Клуби світу й їхні міста (124, з країною) — згенеровано з `tools/stories_clubs_ua.py`.
+export const CLUBS = CLUB_NAMES;
 
 // Суперники молодіжки — вигадані.
 export const OPPONENTS = ['Вітрило', 'Явір', 'Північна Брама', 'Маяк', 'Граніт', 'Метеор'];
 
 export function castFor(hero) {
   const name = hero.name;
-  return { ...PEOPLE, ...CLUBS[hero.club], hero: person(name, name, name, name, name, name) };
+  const prev = hero.prev ? { club_prev: CLUBS[hero.prev].club } : {};
+  return { ...PEOPLE, ...CLUBS[hero.club], ...prev, hero: person(name, name, name, name, name, name) };
 }
 
 export function fill(text, cast) {

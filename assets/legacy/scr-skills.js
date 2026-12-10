@@ -62,8 +62,9 @@ export function summaryOf(state, form) {
     where: `${form.subposition} · ${hero.club} · ${where.team === 'adult' ? 'основна команда' : 'молодіжна команда'}`,
     names: axes.map((a) => a.name),
     axes, discipline: axis('disc', 'Дисципліна'), rating, ratingWas,
-    norm: where.norm, normName: where.team === 'adult' ? 'Норма основи' : 'Норма клубу', normAcc: where.team === 'adult' ? 'норму основи' : 'норму клубу',
-    facts: [['Підпозиція', form.subposition], ['Фізичний акцент', hero.accent], ['Статус у команді', status || 'ще не визначено']],
+    norm: where.norm, normName: where.team === 'adult' ? 'Тобі треба для основи' : 'Норма клубу', normAcc: where.team === 'adult' ? 'планку основи для тебе' : 'норму клубу',
+    facts: [['Підпозиція', form.subposition], ['Фізичний акцент', hero.accent], ['Статус у команді', status || 'ще не визначено'],
+      ...(where.team === 'adult' ? [['Рівень основи · тобі треба', `${Math.round(where.full)} · ${Math.round(where.norm)}`]] : [])],
     ladder: NUMBERS.season.statuses, status,
     coach: { name: castFor(hero).coach[''], quote: status ? (cool ? COACH_NOW_COOL : COACH_NOW)[status] : COACH_WAIT },
   };

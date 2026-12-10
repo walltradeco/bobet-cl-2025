@@ -79,7 +79,7 @@ export function summaryOf(view, state, form) {
     : [];
   return {
     title: ORDINAL[view.season] ? `${ORDINAL[view.season]} сезон` : `Сезон ${view.season}`,
-    who: `${hero.name} · ${hero.club}, ${TEAM[view.team]} · ${form.subposition} · ${years(view.age)}`,
+    who: `${hero.name} · ${hero.club}${view.loan ? ' (оренда)' : ''}, ${TEAM[view.team]} · ${form.subposition} · ${years(view.age)}`,
     mark: view.mark,
     numbers: [[view.matches, 'матчі'], [view.goals, 'голи'], [view.assists, 'асисти'], [view.saves, 'порятунки']],
     team: [['Перемоги', view.results.win], ['Нічиї', view.results.draw], ['Поразки', view.results.loss], ...(view.missed ? [['Згаяні моменти', view.missed]] : [])],
@@ -124,11 +124,11 @@ export function reportView(s) {
   </section>`;
 }
 
-// Підсумок кар'єри після «Завершити» (№858): шлях по роках, найкращий сезон, титули й кубки клубу, голи й передачі у зіграних матчах. Слова-вердикту нема.
+// Підсумок кар'єри після «Завершити» (№858): шлях по роках із клубом (і орендою, крок 3а), найкращий сезон, титули й кубки клубу, голи й передачі у зіграних матчах. Слова-вердикту нема.
 export function careerReport(view, current) {
   const hero = current.game.hero;
   const stat = ([value, label]) => `<div><strong>${num(value)}</strong><span>${label}</span></div>`;
-  const row = (r) => `<tr><th scope="row">${r.age}<small>${r.team === 'youth' ? 'молодіжка' : 'основа'}${r.injury === null ? '' : ' · травма'}</small></th><td>${esc(r.status)}</td><td>${num(r.mark.toFixed(1))}</td><td>${r.rating}</td></tr>`;
+  const row = (r) => `<tr><th scope="row">${r.age}<small>${r.team === 'youth' ? 'молодіжка · ' : ''}${esc(r.club)}${r.loan ? ' · оренда' : ''}${r.injury === null ? '' : ' · травма'}</small></th><td>${esc(r.status)}</td><td>${num(r.mark.toFixed(1))}</td><td>${r.rating}</td></tr>`;
   const prizes = [view.titles && ['Чемпіонства', view.titles], view.cups && ['Кубки', view.cups]].filter(Boolean);
   const cabinet = prizes.length
     ? prizes.map(([label, value]) => `<div class="season-change"><span>${label}</span><strong>${value}</strong></div>`).join('')
