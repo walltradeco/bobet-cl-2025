@@ -1,9 +1,9 @@
 // Створення героя: 9 кроків (№447–452, №432, №434, №501, №517).
-import { CHARACTERS, CLUBS, DIFFICULTIES, DURATIONS, EVENT_RATES, PEOPLE, PHYSICAL_COPY, POSITIONS, POSITION_ROLES, REAL_PLAYER_EXAMPLE, SUBPOSITIONS, THREE_CLUBS, clubFit } from './demo.js';
+import { CHARACTERS, CLUBS, DIFFICULTIES, EVENT_RATES, PEOPLE, PHYSICAL_COPY, POSITIONS, POSITION_ROLES, REAL_PLAYER_EXAMPLE, SUBPOSITIONS, THREE_CLUBS, clubFit } from './demo.js';
 import { disclaimer, disclaimerText, esc, fullName, heroSvg, shell } from './kit.js';
 import { OPEN } from './trial.js';
 
-const LABELS = ['Ім’я', 'Позиція', 'Підпозиція', 'Фізичний акцент', 'Характер', 'Клуб', 'Довжина', 'Складність', 'Налаштування'];
+const LABELS = ['Ім’я', 'Позиція', 'Підпозиція', 'Фізичний акцент', 'Характер', 'Клуб', 'Темп', 'Складність', 'Налаштування'];
 const TITLES = ['Як звати героя?', 'Яка група позиції?', 'Яка його роль на полі?', 'У чому фізичний акцент?', 'Який у нього характер?', 'Де почнеться історія?', 'Скільки триватиме кар’єра?', 'Скільки інформації бачиш?', 'Яким буде його світ?'];
 const LEADS = ['Ім’я обов’язкове; прізвище можна не вказувати.', 'Позиція задає загальну групу ролей.', 'Підпозиція визначає техніку, інтелект і пару фізичних акцентів.', 'Один із двох рівноцінних фізичних акцентів стає третьою вершиною радара.', 'Вісім однаково сильних стилів із клубною сумісністю.', 'Випадковий клуб, вибір із трьох або весь список.', 'Окремо обери фінал історії та темп керування.', 'Складність змінює видимість чисел, шансів і наслідків.', 'Особисті сцени, частота подій та реальні імена.'];
 export const STEPS = LABELS.length;
@@ -53,10 +53,9 @@ function body(step, state) {
     return `<div class="field"><div class="field-head"><h3>Як обираємо клуб?</h3><small>пул рівно 8 клубів</small></div><div class="club-mode-tabs">${modes.map(([id, label]) => `<button type="button" class="${h.clubMode === id ? 'active' : ''}" aria-pressed="${h.clubMode === id}" data-club-mode="${id}">${label}</button>`).join('')}</div><div class="pick-grid club-grid ${h.clubMode === 'all' ? 'all' : ''}">${visible.map(([name, league, text]) => { const fit = clubFit(h.character, name); return `<button type="button" class="pick club-pick ${h.club === name ? 'selected' : ''}" data-choice="club" data-value="${name}" aria-pressed="${h.club === name}"><span class="fit-badge ${fit[1]}">${fit[0]}</span><strong>${name}</strong><span>${league}</span><p>${text}</p></button>`; }).join('')}</div>${h.clubMode === 'random' ? '<p class="field-hint">Клуб визначила випадковість. Натисни «Випадковий» ще раз, щоб побачити інший приклад.</p>' : ''}</div>`;
   }
   if (step === 7) {
-    const quick = h.duration === 'Дебют'
-      ? '<button type="button" class="pick" disabled><strong>Швидко</strong><span>Для «Дебюту» не застосовується</span></button>'
-      : pick(h, 'tempo', 'Швидко', 'План сезону на старті · паузи автоматично · нижча стеля');
-    return `<div class="field"><div class="field-head"><h3>Відрізок</h3><small>скільки сезонів проживаємо</small></div><div class="duration-grid">${DURATIONS.map(([v, sub]) => (v === OPEN.duration ? pick(h, 'duration', v, sub) : pick(h, 'duration', v, 'Після проби', true))).join('')}</div></div><div class="field"><div class="field-head"><h3>Темп</h3><small>скільки рішень контролюєш</small></div><div class="tempo-grid">${pick(h, 'tempo', 'Крок за кроком', 'У пробі пауз «Твій тиждень» ще нема')}${quick}</div></div><article class="difficulty-note"><strong>${h.duration} · ${h.tempo}</strong><span>Кожен відрізок має власний фінал — історія не обривається.</span></article>`;
+    // №856 (09.12): довжину на старті не обирають — сезони йдуть один за одним, після підсумку «Грати далі» (№631 скасував вибір відрізка з №432). Лишається лише «Темп».
+    const quick = '<button type="button" class="pick" disabled><strong>Швидко</strong><span>У пробі не застосовується</span></button>';
+    return `<div class="field"><div class="field-head"><h3>Темп</h3><small>скільки рішень контролюєш</small></div><div class="tempo-grid">${pick(h, 'tempo', 'Крок за кроком', 'У пробі пауз «Твій тиждень» ще нема')}${quick}</div></div><article class="difficulty-note"><strong>${h.tempo}</strong><span>Довжину не обираєш: після кожного сезону — «Грати далі». У пробі зараз два сезони: 17 і 18 років.</span></article>`;
   }
   if (step === 8) {
     const current = DIFFICULTIES.find((d) => d[0] === h.difficulty);
@@ -70,7 +69,7 @@ function body(step, state) {
 
 export function render({ state, step }) {
   const h = state.hero;
-  const summary = [['Клуб', h.club], ['Позиція', h.position], ['Підпозиція', h.subposition], ['Фізичний акцент', h.physicalAccent], ['Характер', h.character], ['Відрізок', h.duration], ['Темп', h.tempo], ['Складність', h.difficulty]];
+  const summary = [['Клуб', h.club], ['Позиція', h.position], ['Підпозиція', h.subposition], ['Фізичний акцент', h.physicalAccent], ['Характер', h.character], ['Темп', h.tempo], ['Складність', h.difficulty]];
   const back = step > 1
     ? `<button class="button secondary" type="button" data-go="#create/${step - 1}">Назад</button>`
     : '<button class="button ghost" type="button" data-go="#home">Скасувати</button>';

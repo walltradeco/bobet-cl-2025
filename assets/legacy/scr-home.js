@@ -1,6 +1,6 @@
 // Головна Football Legacy: з активною кар’єрою, без неї та для нового гравця.
 import { ACHIEVEMENTS_PREVIEW, FINISHED_RUN } from './demo.js';
-import { achievementMini, difficultyClass, disclaimer, esc, fullName, heroSvg, initials, medal, rule, shell, soonCard, statePanel } from './kit.js';
+import { achievementMini, difficultyClass, disclaimer, esc, fullName, heroSvg, initials, medal, rule, shell, soonCard, statePanel, years } from './kit.js';
 
 function newcomer(realNames) {
   return shell(`<div class="content"><section class="hero newcomer-hero"><div><span class="eyebrow">Перший вхід</span><h1 class="display">У тебе все попереду.</h1><p class="lede">Створи 17-річного футболіста й проведи його від молодіжної команди до останнього матчу.</p><div class="hero-actions"><button type="button" class="button" data-go="#create/1">Створити героя</button><button type="button" class="button secondary" data-scroll="next-steps">Як це працює</button></div></div><article class="card newcomer-card">${heroSvg()}<div><span class="eyebrow">Перша кар’єра</span><h2>Твоя історія почнеться тут</h2><p>Клуб, позиція, характер і складність — перед стартом.</p></div></article></section>
@@ -23,7 +23,7 @@ export function render({ state, activeRun }) {
     ? `<span class="mono tiny">${where}</span><div class="progress-track"><div class="progress-fill" style="width:${run.done ? 100 : (run.episode - 1) * 20}%"></div></div><span class="tag">Проба</span>`
     : `<span class="mono tiny">${run?.rating} OVR</span><div class="progress-track"><div class="progress-fill" style="width:${run?.rating}%"></div></div><span class="tag">${run?.status}</span>`;
   const activeCard = run
-    ? `<article class="card lift"><p class="card-kicker">Активна кар’єра · ${run.difficulty} · сезон ${run.season}</p><div class="active-run"><div class="avatar">${esc(initials(run))}</div><div class="run-meta"><strong>${name}</strong><span>${run.position} · ${run.club} · ${run.age} років</span></div></div><div class="progress-row">${progress}</div></article>`
+    ? `<article class="card lift"><p class="card-kicker">Активна кар’єра · ${run.difficulty} · сезон ${run.season}</p><div class="active-run"><div class="avatar">${esc(initials(run))}</div><div class="run-meta"><strong>${name}</strong><span>${run.position} · ${run.club} · ${years(run.age)}</span></div></div><div class="progress-row">${progress}</div></article>`
     : `<article class="card newcomer-card">${heroSvg()}<div><span class="eyebrow">Немає активної кар’єри</span><h2>Почни нову історію</h2><p>Клуб, позиція, характер і складність — перед стартом.</p></div></article>`;
   const modeRun = run
     ? `<div class="active-run"><div class="avatar">${esc(initials(run))}</div><div class="run-meta"><strong>${run.done ? 'Пробний сезон пройдено' : `Продовжити сезон ${run.season}`}</strong><span>${run.club} · ${run.difficulty} · ${run.trial ? where : `${run.rating} OVR`}</span></div></div><button type="button" class="button" data-go="#career">Відкрити режим</button>`

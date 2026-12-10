@@ -29,7 +29,7 @@ const write = (key, value) => {
 };
 
 const saved = read(KEY);
-let current = saved?.game?.version === 1 ? saved : null;
+let current = saved?.game?.version === 3 ? saved : null;      // 3 — п'ять сезонів із зупинкою (№858): старі збереження (v1, v2) без нових полів не відкриваємо
 
 function save() {
   write(KEY, current);
@@ -90,7 +90,7 @@ export function runCard() {
   const { form, game: state } = current;
   return {
     trial: true, firstName: form.firstName, lastName: form.lastName, position: form.position, subposition: form.subposition,
-    club: state.hero.club, difficulty: OPEN.difficulty, age: 17, season: 1, realNames: form.realNames,
-    episode: state.season.episode + 1, done: state.season.phase === 'summary',
+    club: state.hero.club, difficulty: OPEN.difficulty, age: game.info(state).age, season: game.info(state).season, realNames: form.realNames,
+    episode: state.season.episode + 1, done: ['summary', 'limit', 'career'].includes(state.season.phase),
   };
 }

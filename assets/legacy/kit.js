@@ -1,4 +1,5 @@
 // Спільні шматки екранів Legacy Mode (розмітка з макета ChatGPT 26.11_v5).
+import { NUMBERS } from './game/data-numbers.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
@@ -47,3 +48,27 @@ export function statePanel(view) {
   if (view === 'error') return shell(`<div class="content"><article class="card state-panel"><span class="eyebrow danger-text">Не вдалося завантажити</span><h2>Щось пішло не так</h2><p>Перевір з’єднання й спробуй ще раз. Твій прогрес збережено.</p><button type="button" class="button" data-retry>Спробувати ще</button></article></div>`);
   return null;
 }
+
+// ===== Спільне для екранів проби: картки подій, звіт сезону, «Скіли» (№870 і далі) =====
+export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// «17 років», «21 рік», «22 роки».
+export const years = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'рік' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'роки' : 'років'}`;
+export const tag = (kind, text) => `<span class="play-tag ${kind}">${text}</span>`;
+export const nextButton = (label) => `<button type="button" class="button play-next" data-next>${label}</button>`;
+
+// Шість сходинок показників (№118, назви — №286): на «Нормально» гравець бачить слово, а не число.
+export const STEPS = ['Криза', 'Тривога', 'Рівно', 'Добре', 'Відмінно', 'Еліта'];
+export const stepOf = (value) => (value >= 90 ? 5 : value >= 75 ? 4 : value >= 60 ? 3 : value >= 45 ? 2 : value >= 30 ? 1 : 0);
+export const stepName = (value) => STEPS[stepOf(value)];
+
+// Люди з тексту картки: позначка → як підписати.
+export const PERSON_ROLE = { coach: 'тренер', mate: 'партнер', captain: 'капітан', doctor: 'лікар', rival: 'конкурент', newcomer: 'новачок', agent: 'агент' };
+// Дві літери для портрета: «Марко Черненко» → МЧ, «Савчук» → СА.
+export const letters = (name) => {
+  const words = String(name).split(/\s+/).map((w) => w.replace(/[^А-ЯІЇЄҐа-яіїєґA-Za-z]/g, '')).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '').slice(0, 2)).toUpperCase();
+};
+
+// Статус у команді (шість щаблів, №450): гра фіксує його після четвертої картки; раніше — `null`.
+// Довіра тренера — ніколи не число й не шкала: гравцю її замінюють статус і слова тренера.
+export const statusOf = (state) => (state.season.base ? NUMBERS.season.statuses[state.season.base.rung] : null);
