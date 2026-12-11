@@ -51,6 +51,8 @@ export function statePanel(view) {
 
 // ===== Спільне для екранів проби: картки подій, звіт сезону, «Скіли» (№870 і далі) =====
 export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// Гроші (у грі — мільйони євро) людською мовою: «49 тис. €», «1,3 млн €», «124 млн €».
+export const money = (m) => (m < 0.9995 ? `${Math.round(m * 1000)} тис. €` : `${String(m >= 99.95 ? Math.round(m) : Math.round(m * 10) / 10).replace('.', ',')} млн €`);
 // «1 матч», «3 матчі», «21 матч».
 export const plural = (n, one, few, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
 // «17 років», «21 рік», «22 роки».

@@ -8,7 +8,8 @@
 // 11.12 (крок 3б): друга команда (`career.team === 'second'`, №560–564, №644) — той самий клуб, нижча планка, свій виміряний ріст; слави як у молодіжці, трофеїв
 // основної команди нема; наприкінці сезону герой повертається під планку основи, і тренер може покликати (`transfers.open`).
 import { NUMBERS } from './data-numbers.js';
-import { clamp, next } from './rng.js';
+import { clamp, fork, next } from './rng.js';
+import * as contracts from './contracts.js';
 
 const B = NUMBERS.bridge;
 const SECOND = NUMBERS.second;
@@ -16,18 +17,7 @@ const SEASON = NUMBERS.season;
 export const FIRST_AGE = B.ages.first;
 export const LAST_SEASON = B.ages.last - B.ages.first + 1;
 
-// Окремий потік зі зерна кар'єри (не зсуває головний): свої числа КОЖНОЇ кар'єри — як у симуляторі (№568).
-export function fork(seed, tag) {
-  let h = (seed ^ 0x9e3779b9) >>> 0;
-  for (const ch of tag) h = Math.imul(h ^ ch.charCodeAt(0), 0x85ebca6b) >>> 0;
-  return () => {
-    h = (h + 0x6d2b79f5) >>> 0;
-    let t = h;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { fork };
 
 // Зсув планки основи свого клубу (±2), поле виклику (7 ± 2), «підлога» тренувань молодого в запасі (0,85 ± 0,05), частка втрати Довіри при новому тренері, зсув норми після купівлі суперника.
 export function variance(seed) {
@@ -118,7 +108,7 @@ export function finalFacts(state) {
   const cupLost = !cupWon && (lost || lostEurope);
   const title = titleWon || (level >= 4 && next(state) < T.title_lost);
   const survival = level <= 2 && !titleWon && !cupWon && next(state) < T.survival;
-  c.world = { ...c.world, title_won: titleWon, cup_won: cupWon };
+  c.world = { ...c.world, title_won: titleWon, cup_won: cupWon, cups: Number(countryCup) + Number(europeCup) };
   return { cup: cupWon || cupLost, cup_won: cupWon, cup_lost: cupLost, title, title_won: titleWon, survival };
 }
 
@@ -194,14 +184,28 @@ export function close(state, v) {
   const st = state.stats;
   const m = minutes(state, v.rung, v.trust, v.miss);
   const brightN = bright(state, m, v.healthy ?? v.avg, v.q, v.marks, v.miss);
-  // слава: накопичувачі Поп і Реп спадають (×0,6 / ×0,85) і ростуть яскравими матчами й трофеями; у молодіжці й другій команді приріст ×0,25
-  const cut = junior ? K.youth_fame : 1;
+  // статус «у світі» — за станом ДО приросту слави цього сезону (`world_rank` у симуляторі йде перед `season_fame`)
+  const level = B.levels[state.hero.club];
+  const wr = c.money ? contracts.worldRank(state, { rating: v.rating, mark: m > 0 ? v.mark : null, level, junior }) : 0;      // без жодної хвилини оцінки нема (у симуляторі так само)
+  // слава: накопичувачі Поп і Реп спадають (×0,6 / ×0,85) і ростуть яскравими матчами й трофеями; у молодіжці й другій команді приріст — частка своя в кожній кар'єрі (№606)
+  const cut = junior ? c.money?.fame ?? K.youth_fame : 1;
   const titles = c.world && !junior ? Number(!!c.world.title_won) + Number(!!c.world.cup_won) : 0;
   const pf = (st.pop - K.p0) / K.kp;
   const rf = (st.rep - K.r0) / K.kr;
   st.pop = clamp(K.p0 + K.kp * (pf * K.pop_decay + K.fame_bright * brightN * cut), 0, 100);
   st.rep = clamp(K.r0 + K.kr * (rf * K.rep_decay + K.fame_title * titles * clamp(m, 0, 1) * cut), 0, 100);
   st.rel += K.rel_back * (SEASON.rel0 - st.rel);
+  // гроші й вартість сезону: заробіток — із щойно оновленими Поп і Реп, статус «у світі» — як порахований вище; недавні трофеї (за часткою хвилин) потрібні наступному сезону
+  let money = {};
+  if (c.money) {
+    const income = contracts.seasonIncome(state, { rating: v.rating, wr, level, junior, levels: B.levels }).total;
+    const value = contracts.seasonValue(state, { rating: v.rating, level, wr, age: c.age });
+    const own = junior ? 0 : (Number(!!c.world?.title_won) + (c.world?.cups || 0)) * clamp(m, 0, 1);
+    c.recent = [c.recent[1], own];
+    c.wr = wr;
+    c.val = value;
+    money = { income, value, wr };
+  }
   // довіра відстає від цілі
   const target = clamp(K.trust_base + K.trust_per_m * m + K.trust_per_delta * clamp(v.delta, K.trust_delta_lo, K.trust_delta_hi) + K.trust_per_fit * c.clubFit, 0, 100);
   st.trust += K.trust_pull * (target - st.trust);
@@ -222,7 +226,7 @@ export function close(state, v) {
   const br = breakthrough(state, v.rung, brightN);
   c.history.push({ season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: !!c.loan, rating: v.rating, status: v.rung, mark: v.mark, delta: v.delta, bright: brightN, minutes: m,
     trust: st.trust, called, n: br ? br.n : null, breakthrough: br && br.hit ? br.gain : null,
-    goals: v.goals, assists: v.assists, matches: v.matches, injury: v.injury ?? null, missed: v.miss || 0,
+    goals: v.goals, assists: v.assists, matches: v.matches, injury: v.injury ?? null, missed: v.miss || 0, ...money,
     title_won: !junior && !!(c.world && c.world.title_won), cup_won: !junior && !!(c.world && c.world.cup_won) });
   c.hardBack = v.injury === 2;                                  // «Назад до команди» — після важкої травми минулого сезону
   c.low = junior || c.loan ? 0 : v.rung <= 1 ? c.low + 1 : 0;    // слабкі сезони поспіль («Резерв» чи гірше) — як у симуляторі

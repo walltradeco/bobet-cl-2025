@@ -6,11 +6,13 @@ import * as match from './match.js';
 import { NUMBERS } from './data-numbers.js';
 import { castFor, CLUBS, fill } from './cast.js';
 import * as transfers from './transfers.js';
+import * as contracts from './contracts.js';
 import { between, clamp, copy, gauss, next } from './rng.js';
 import * as bridge from './bridge.js';
 import * as injury from './injury.js';
 import { CARDS } from './data-cards.js';
 import { MATCH } from './data-match.js';
+import { ratingOf } from './rating.js';
 
 // Відбиток правил і контенту, на яких почата кар'єра. Знімок героя на зупинці 21 · 26 · 30 (копія стану у фазі підсумку) несе його, щоб переграш ішов на тих самих числах і текстах (№543, №657).
 let stamped = null;
@@ -33,7 +35,7 @@ export function newCareer({ name, role, accent, character, club, seed, memory })
   if (!NUMBERS.characters[character]) throw new Error(`невідомий характер ${character}`);
   if (SEASON.norm[club] === undefined) throw new Error(`невідомий клуб старту ${club}`);      // почати можна лише з восьми (№407); далі клуб міняється
   const state = {
-    version: 5, rules: rulesStamp(), rng: seed >>> 0,
+    version: 6, rules: rulesStamp(), rng: seed >>> 0,
     hero: { name, role, accent, character, club },
     // Бачені картки, ситуації й рядки гра пам'ятає між кар'єрами (№707); «раз на кар'єру», сліди й вершини — лише в межах кар'єри.
     memory: { cards: {}, count: 0, situations: {}, lines: {}, tick: 0, ...copy(memory || {}), once: [], flags: [], top: {} },
@@ -65,6 +67,8 @@ export function newCareer({ name, role, accent, character, club, seed, memory })
     inj: injury.variance(bridge.fork(seed >>> 0, 'injury')), carry: [], hardBack: false,
     // Переходи (крок 3а): клуб старту, поправка «слабкого клубу», оренда {club, off, fit}, клуби, що мовчать, слабкі сезони поспіль, свої числа кар'єри.
     seed: seed >>> 0, home: club, off: 0, loan: null, mute: {}, low: 0, moves: 0, mv: transfers.variance(seed >>> 0),
+    // Контракти й гроші: свої числа кар'єри, контракт {club, sal, since}, статус «у світі», недавні трофеї (за часткою хвилин) і трансферна вартість минулого сезону.
+    money: contracts.variance(seed >>> 0), con: null, wr: 0, recent: [0, 0], val: 0,
   };
   openSeason(state);
   return state;
@@ -84,7 +88,8 @@ function facts(state, extra = {}) {
     starter: before !== undefined && before >= 3 && (long === undefined || long < 3),
     bench: before !== undefined && long !== undefined && before <= 2 && long >= 3,
     coach: c.world.coach, bought: c.world.bought, captain_new: false, injury_back: c.hardBack,
-    contract_ends: false, cup: false, cup_won: false, cup_lost: false, title: false, title_won: false, nat: false, nat_lost: false, survival: false,
+    // «Контракт закінчується»: наступного літа буде 3 сезони від підпису (№667); в оренді картки про це не кажуть — «{club}» там чужий.
+    contract_ends: c.con?.club === state.hero.club && contracts.due(state, c.age + 1), cup: false, cup_won: false, cup_lost: false, title: false, title_won: false, nat: false, nat_lost: false, survival: false,
     ...extra,
   };
 }
@@ -169,9 +174,7 @@ function openCard(state) {
 // Оцінка й статус — після 4-ї картки, як у симуляторі; матчі гравця додаються в кінці.
 function baseline(state) {
   const st = state.stats;
-  const w = NUMBERS.roles[state.hero.role].w;
-  const sum = Object.values(w).reduce((a, b) => a + b, 0);
-  const rating = Math.round(Object.entries(w).reduce((a, [k, v]) => a + st[k] * (v / sum), 0));
+  const rating = ratingOf(state.hero.role, st, state.career.seed);       // зі стелею (№282, №340)
   const delta = rating - bridge.norm(state);
   const relpen = Math.max(0, SEASON.rel_w * (SEASON.rel0 - st.rel));
   const score = delta + 0.12 * (st.trust - 50) + 2.5 * state.career.clubFit - relpen;
@@ -316,7 +319,27 @@ export function missMoment(state) {
   return out;
 }
 
+// Підсумки сезону + гроші: той самий міст, що спрацює на «Грати далі», прогнаний на копії — удача лежить у стані, тож числа на звіті й далі в кар'єрі однакові.
 export function summary(state) {
+  const v = totals(state);
+  const out = copy(state);
+  bridge.close(out, closing(out, v));
+  const rows = out.career.history;
+  const row = rows[rows.length - 1];
+  const prev = rows[rows.length - 2];
+  return { ...v, money: { income: row.income, value: row.value, delta: prev ? row.value - prev.value : null, earned: rows.reduce((a, r) => a + r.income, 0) } };
+}
+
+// Що міст між сезонами бере з сезону (`bridge.close`) — і на копії для звіту, і насправді в `nextSeason`.
+function closing(state, v) {
+  const s = state.season;
+  const played = s.matches;
+  const q = (played.filter((m) => m.season > 0).length - played.filter((m) => m.season < 0).length) / EPISODES;
+  return { rating: s.base.rating, rung: s.base.rung, avg: s.base.mark, mark: v.mark, q, trust: s.base.trust, delta: s.base.delta,
+    goals: v.goals, assists: v.assists, matches: v.matches, healthy: s.base.healthy, miss: s.injury.miss, marks: s.injury.marks, injury: v.injury };
+}
+
+function totals(state) {
   const s = state.season;
   const played = s.matches;
   const total = (key) => played.reduce((a, m) => a + m[key], 0);
@@ -353,11 +376,7 @@ export function nextSeason(state) {
   need(state, 'summary');
   if (state.career.seasonNo >= bridge.LAST_SEASON) throw new Error('це поки межа проби: далі сезонів нема');
   const out = copy(state);
-  const v = summary(out);
-  const played = out.season.matches;
-  const q = (played.filter((m) => m.season > 0).length - played.filter((m) => m.season < 0).length) / EPISODES;
-  const { called, second } = bridge.close(out, { rating: out.season.base.rating, rung: out.season.base.rung, avg: out.season.base.mark, mark: v.mark, q, trust: out.season.base.trust,
-    delta: out.season.base.delta, goals: v.goals, assists: v.assists, matches: v.matches, healthy: out.season.base.healthy, miss: out.season.injury.miss, marks: out.season.injury.marks, injury: v.injury });
+  const { called, second } = bridge.close(out, closing(out, totals(out)));
   const summer = transfers.open(out, { rating: out.season.base.rating, rung: out.season.base.rung, called, second });
   if (summer) {
     out.season.phase = 'window';
@@ -366,7 +385,8 @@ export function nextSeason(state) {
   return out;
 }
 
-// Рішення у трансферному вікні: { kind: 'stay' | 'second' | 'offer' | 'ask_loan' | 'loan' | 'ask_sale', i? }.
+// Рішення у літньому вікні й у розмові про контракт: { kind: 'stay' | 'second' | 'offer' | 'free' | 'ask_loan' | 'loan' | 'ask_sale' | 'demand' | 'old' | 'ask_transfer' |
+// 'invite' | 'go' | 'back' | 'next', i?, level? } — `transfers.choose`.
 export function chooseWindow(state, choice) {
   need(state, 'window');
   const out = copy(state);
@@ -385,7 +405,8 @@ export function careerView(state) {
     matches: r.matches, injury: r.injury, missed: r.missed, titleWon: r.title_won, cupWon: r.cup_won }));
   const best = rows.reduce((a, r) => (r.mark > a.mark || (r.mark === a.mark && r.rating >= a.rating) ? r : a));
   const sum = (key) => rows.reduce((a, r) => a + Number(r[key]), 0);
-  return { club: state.hero.club, rows, best, titles: sum('titleWon'), cups: sum('cupWon'), goals: sum('goals'), assists: sum('assists'), matches: sum('matches') };
+  // `earned` — зарплата й реклама за всю кар'єру (з цим сезоном), `value` — вартість наприкінці.
+  return { club: state.hero.club, rows, best, titles: sum('titleWon'), cups: sum('cupWon'), goals: sum('goals'), assists: sum('assists'), matches: sum('matches'), earned: v.money.earned, value: v.money.value };
 }
 
 // Зупинка у 21 (№631, №858): «Завершити» → підсумок кар'єри; «Грати далі» → поки чесна «межа проби» (22–26 не збудовано). З межі теж можна подивитись підсумок.

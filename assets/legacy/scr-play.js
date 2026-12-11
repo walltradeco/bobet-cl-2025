@@ -4,7 +4,7 @@ import * as game from './game/season.js';
 import { MATCH } from './game/data-match.js';
 import { pitch, stadium } from './pitch.js';
 import * as trial from './trial.js';
-import { esc, plural, shell } from './kit.js';
+import { esc, money, plural, shell } from './kit.js';
 import { castFor } from './game/cast.js';
 import * as events from './scr-events.js';
 import * as report from './scr-report.js';
@@ -140,6 +140,10 @@ const OFFER_NOTE = {
   toptop: 'Великий клуб кличе саме тебе.',
   buyloan: 'Купить і віддасть в оренду на сезон.',
   part: 'Твій клуб готовий тебе відпустити.',
+  contract: 'Покликав, бо твій контракт закінчується.',
+  value: 'Помітив, скільки ти тепер коштуєш.',
+  release: 'Твій клуб погодився тебе відпустити.',
+  plus: 'Відгукнувся, коли ти попросив трансфер.',
 };
 
 // Монограма замість емблеми (їх нема): «Манчестер Юнайтед» → «МЮ», «Мілан» → «МІЛ».
@@ -156,13 +160,77 @@ function clubPick(o, attr, i, cta) {
 // Друга команда (№560–564): пояснення простими словами, її планка й кнопка. Планка нижча за основу, бо суперники з нижчого дивізіону.
 const secondBlock = (view, cta) => `<div class="coach-order"><span class="eyebrow">Друга команда</span><strong>${esc(view.team)}</strong><p>Той самий клуб, суперники з нижчого дивізіону. Там тобі треба ${view.teamNorm}, тож і статус, і ігрового часу буде більше. Тренер основи бачить тебе щотижня й покличе, коли підростеш.</p></div><button type="button" class="button secondary play-next" data-second>${cta}</button>`;
 
+// ---------------- розмова про контракт (№667, №704, №890): зарплата за рік, 3 сезони, три вимоги; шанс відмови — відсотком
+const button = (attr, value, text, secondary = false) => `<button type="button" class="button${secondary ? ' secondary' : ''} play-next" data-${attr}="${value}">${text}</button>`;
+const talkBox = (eyebrow, title, body) => `<article class="card dialogue-scene play-box"><span class="eyebrow">${eyebrow}</span><h1 class="play-title">${title}</h1>${body}</article>`;
+const perYear = (sal) => `${money(sal)} на рік`;
+// «Лишитись» після відмови (№664, №688): перший контракт — умови клубу без надбавки, далі — стара зарплата.
+const stayText = (view) => (view.need === 'first' ? `Прийняти умови клубу — ${perYear(view.stay)}` : `Лишитись на старій зарплаті — ${perYear(view.stay)}`);
+
+function dealScreen(view) {
+  const d = view.deal;
+  const own = esc(view.own);
+  const club = esc(d.club);
+  const risk = Math.round(d.risk * 100);
+  const lead = d.type === 'own'
+    ? (d.first ? `«${club}» пропонує тобі перший дорослий контракт.` : `Твій контракт скінчився, і «${club}» пропонує новий.`)
+    : d.type === 'free' ? `Твій клуб контракт не подовжує. «${club}» готовий тебе взяти.` : `Перш ніж перейти в «${club}», треба домовитись про зарплату.`;
+  const refuse = d.type === 'own'
+    ? 'Якщо клуб відмовить, ти обереш, що далі: лишитись, попросити трансфер чи прийняти запрошення.'
+    : d.type === 'free' ? 'Якщо клуб відмовить у надбавці, ти все одно перейдеш — на його умовах.'
+      : d.after ? `Якщо «${club}» відмовить, ти лишишся в «${own}».` : `Якщо «${club}» відмовить, його пропозиція зникне, а ти лишишся там, де є.`;
+  const ask = [
+    ['Не просити', 'Відмови не буде.'],
+    ['Попросити помірно', 'Відмови не буде. ▼ Довіра тренера'],
+    ['Попросити високо', `${risk ? `Клуб може відмовити: ${risk}%.` : 'Відмови не буде.'} ▼▼ Довіра тренера`],
+  ];
+  const choices = ask.map(([name, note], k) => `<button type="button" data-demand="${k}"><b>${k + 1}</b><span><strong>${name} — ${perYear(d.sals[k])}</strong><small>${note}</small></span></button>`).join('');
+  return talkBox(d.type === 'own' ? 'Контракт зі своїм клубом' : 'Контракт у новому клубі', d.type === 'own' && d.first ? 'Перший дорослий контракт' : 'Скільки ти просиш?',
+    `<p class="play-text">${lead}</p><p class="play-note">${CLUB_LEVEL[d.level]} · ${d.land}. Контракт на 3 сезони: сума не зміниться, поки не підпишеш новий.</p><div class="match-choices">${choices}</div><p class="play-note">${refuse}</p>${d.canBack ? button('back', '', 'Назад', true) : ''}`);
+}
+
+function refusedScreen(view) {
+  const own = esc(view.own);
+  const invites = view.invites.length ? `<span class="eyebrow" style="margin-top:18px">Тебе кличуть</span><div class="pick-grid">${view.invites.map((o) => clubPick(o, 'invite', o.i, 'Домовитись →')).join('')}</div>` : '';
+  return talkBox('Контракт зі своїм клубом', 'Клуб відмовив',
+    `<p class="play-text">«${own}» таку суму платити не буде. Тренер це запам’ятає.</p>${button('old', '', stayText(view))}<p class="play-note">Контракт — на 3 сезони.</p>${invites}<p class="play-note">Або попроси трансфер: клуб може тебе відпустити чи хтось інший покличе — а може, й ніхто. ▼ Довіра тренера</p>${button('ask-transfer', '', 'Просити трансфер', true)}`);
+}
+
+function askedScreen(view) {
+  const own = esc(view.own);
+  const o = view.asked;
+  const lead = !o ? 'Жоден клуб не покликав. Доведеться лишитись.'
+    : o.kind === 'release' ? `«${own}» погодився тебе відпустити: тебе чекає «${esc(o.club)}».` : `Тебе покликав «${esc(o.club)}».`;
+  return talkBox('Трансфер', 'Ти попросив трансфер',
+    `<p class="play-text">${lead}</p>${o ? `<div class="pick-grid">${clubPick(o, 'take', 0, 'Домовитись →')}</div>` : ''}${button('old', '', stayText(view), Boolean(o))}`);
+}
+
+function signedScreen(view) {
+  const g = view.signed;
+  const club = esc(g.club);
+  const why = g.refusedBy ? `«${esc(g.refusedBy)}» такої зарплати не дав, тож ти лишаєшся тут.`
+    : g.plain ? `Надбавки «${club}» не дав — узяв на своїх умовах.`
+      : g.kind === 'old' ? 'Без надбавки.' : '';
+  return talkBox('Контракт підписано', `«${club}»`,
+    `<div class="coach-order"><span class="eyebrow">Твій контракт</span><strong>${perYear(g.sal)}</strong><p>3 сезони. Ще буде реклама: вона залежить від того, наскільки ти відомий.</p></div>${why ? `<p class="play-note">${why}</p>` : ''}${button('signed', '', g.then === 'loan' ? 'Далі: де гратимеш' : 'Далі')}`);
+}
+
+// Рядок про чинний контракт у блоці «Твій клуб».
+const contractLine = (view) => (view.contract
+  ? view.contract.left > 0 ? ` Контракт: ${perYear(view.contract.sal)}, лишилось сезонів: ${view.contract.left}.` : ' Твій контракт скінчився.'
+  : view.need === 'first' ? ' Дорослого контракту ще нема.' : '');
+
 function windowScreen(view) {
+  if (view.phase === 'deal') return dealScreen(view);
+  if (view.phase === 'refused') return refusedScreen(view);
+  if (view.phase === 'asked') return askedScreen(view);
+  if (view.phase === 'signed') return signedScreen(view);
   const own = esc(view.own);
   const you = `Твій рейтинг — ${view.rating}. «Тобі треба» — скільки зараз досить, щоб грати в основі: молодим до 21 року планка нижча.`;
   if (view.phase === 'loan') {
     const lead = !view.bought ? `«${own}» відпускає тебе на сезон. Обери, де грати.`
       : view.loans.length ? `«${own}» тебе купив. Обери, де грати цей сезон.` : `«${own}» тебе купив. Вирішуй, де грати цей сезон.`;
-    const stay = !view.bought ? '<button type="button" class="button secondary play-next" data-stay>Передумати й лишитись</button>'
+    const stay = !view.bought ? `<button type="button" class="button secondary play-next" data-stay>Передумати й лишитись${view.need ? ' (спершу контракт)' : ''}</button>`
       : view.loans.length ? '' : `<button type="button" class="button play-next" data-stay>Лишитись у клубі «${own}»</button>`;
     return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">${view.canSecond ? 'Оренда чи друга команда?' : 'Куди в оренду?'}</h1><p class="play-text">${lead}</p><p class="play-note">${you}</p><div class="pick-grid">${view.loans.map((o, i) => clubPick(o, 'loan', i, 'Поїхати →')).join('')}</div>${view.canSecond ? secondBlock(view, 'Піти в другу команду') : ''}${stay}</article>`;
   }
@@ -170,21 +238,26 @@ function windowScreen(view) {
     ? `Оренда в «${esc(view.back.from)}» скінчилась: ти знову гравець клубу «${esc(view.back.to)}».`
     : view.fromSecond
       ? (view.callUp ? `Сезон у другій команді позаду, і тренер основи кличе тебе в першу команду${view.rating < view.norm ? ', хоч до планки ще трохи' : ''}. Вирішуєш ти.` : `Сезон у другій команді позаду. Тренер основи поки не кличе.`)
-      : view.offers.length ? 'Є клуби, яким ти цікавий. Вирішуєш ти.' : 'Пропозицій нема, але щось можна змінити самому.';
+      : view.offers.length ? 'Є клуби, яким ти цікавий. Вирішуєш ти.' : view.free ? 'Інших пропозицій нема.' : view.canLoan || view.canSale || view.canSecond ? 'Пропозицій нема, але щось можна змінити самому.' : 'Пропозицій нема.';
   const second = view.canSecond && !view.callUp ? secondBlock(view, view.fromSecond ? 'Ще сезон у другій команді' : 'Піти в другу команду') : '';
   const offers = view.offers.length
-    ? `<span class="eyebrow" style="margin-top:18px">Тебе кличуть</span><div class="pick-grid">${view.offers.map((o, i) => clubPick(o, 'offer', i, 'Перейти →')).join('')}</div>` : '';
+    ? `<span class="eyebrow" style="margin-top:18px">Тебе кличуть</span><div class="pick-grid">${view.offers.map((o, i) => clubPick(o, 'offer', i, 'Домовитись →')).join('')}</div>` : '';
   const ask = [
     view.canLoan && '<p class="play-note">В основі поки гратимеш мало. Можна попроситися в оренду.</p><button type="button" class="button secondary play-next" data-ask-loan>Попроситися в оренду</button>',
     view.refused.loan && '<p class="play-note">В оренду клуб не відпускає: ти потрібен тут.</p>',
     view.sale && `<p class="play-note">Можна попроситися на трансфер: є «${esc(view.sale.club)}» (${view.sale.land}). ${bars(view.sale)}.</p><button type="button" class="button secondary play-next" data-ask-sale>Попроситися туди</button>`,
     view.refused.sale && '<p class="play-note">Клуб тебе не відпускає.</p>',
   ].filter(Boolean).join('');
-  // Кличе в основу (№563): рішення за гравцем — піти чи лишитись у другій команді.
-  const stay = view.callUp
-    ? `<button type="button" class="button play-next" data-stay>Піти в основу «${own}»</button><button type="button" class="button secondary play-next" data-second>Лишитись у другій команді</button>`
-    : `<button type="button" class="button play-next" data-stay>${view.fromSecond ? `Повернутись в основу «${own}»` : view.canSecond ? 'Лишитись в основній команді' : `Лишитись у клубі «${own}»`}</button>`;
-  return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Тобі ${view.age}. Де гратимеш?</h1><p class="play-text">${lead}</p><div class="coach-order"><span class="eyebrow">Твій клуб</span><strong>${own}</strong><p>${CLUB_LEVEL[view.level]} · ${bars(view).toLowerCase()}.${view.last ? ` Твій статус тут минулого сезону — «${view.last}».` : ''}</p></div><p class="play-note">${you}</p>${second}${offers}${ask}${stay}</article>`;
+  // Кличе в основу (№563): рішення за гравцем — піти чи лишитись у другій команді. Клуб не подовжив контракт (№753) — «лишитись» нема.
+  const talk = view.need === 'first' ? ' і підписати контракт' : view.need === 'renew' ? ' і домовитись про контракт' : '';
+  const stay = view.free
+    ? `<span class="eyebrow" style="margin-top:18px">Куди беруть</span><div class="pick-grid">${clubPick(view.free, 'free', 0, 'Домовитись →')}</div>`
+    : view.callUp
+      ? `<button type="button" class="button play-next" data-stay>Піти в основу «${own}»</button><button type="button" class="button secondary play-next" data-second>Лишитись у другій команді</button>`
+      : `<button type="button" class="button play-next" data-stay>${view.fromSecond ? `Повернутись в основу «${own}»` : view.canSecond ? 'Лишитись в основній команді' : `Лишитись у клубі «${own}»`}${talk}</button>`;
+  const note = view.note ? `<p class="play-note"><strong>«${esc(view.note.club)}» такої зарплати не дав — його пропозиція зникла.</strong></p>` : '';
+  const kept = view.free ? ' Клуб контракт не подовжує.' : '';
+  return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Тобі ${view.age}. Де гратимеш?</h1><p class="play-text">${lead}</p>${note}<div class="coach-order"><span class="eyebrow">Твій клуб</span><strong>${own}</strong><p>${CLUB_LEVEL[view.level]} · ${bars(view).toLowerCase()}.${view.last ? ` Твій статус тут минулого сезону — «${view.last}».` : ''}${contractLine(view)}${kept}</p></div><p class="play-note">${you}</p>${second}${offers}${ask}${stay}</article>`;
 }
 
 // Сезонний звіт — у `scr-report.js` (екран «B» з макета, №871).
@@ -257,7 +330,7 @@ export function bind(app, { rerender, go }) {
     rerender({ fresh: true });
   };
   root.addEventListener('click', (event) => {
-    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
+    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
     if (!target) return;
     const data = target.dataset;
     if (data.skills !== undefined || data.skillsBack !== undefined) {
@@ -273,6 +346,14 @@ export function bind(app, { rerender, go }) {
     else if (data.second !== undefined) move((state) => game.chooseWindow(state, { kind: 'second' }));
     else if (data.askLoan !== undefined) move((state) => game.chooseWindow(state, { kind: 'ask_loan' }));
     else if (data.askSale !== undefined) move((state) => game.chooseWindow(state, { kind: 'ask_sale' }));
+    else if (data.demand !== undefined) move((state) => game.chooseWindow(state, { kind: 'demand', level: Number(data.demand) }));
+    else if (data.back !== undefined) move((state) => game.chooseWindow(state, { kind: 'back' }));
+    else if (data.old !== undefined) move((state) => game.chooseWindow(state, { kind: 'old' }));
+    else if (data.askTransfer !== undefined) move((state) => game.chooseWindow(state, { kind: 'ask_transfer' }));
+    else if (data.invite !== undefined) move((state) => game.chooseWindow(state, { kind: 'invite', i: Number(data.invite) }));
+    else if (data.take !== undefined) move((state) => game.chooseWindow(state, { kind: 'go' }));
+    else if (data.free !== undefined) move((state) => game.chooseWindow(state, { kind: 'free' }));
+    else if (data.signed !== undefined) move((state) => game.chooseWindow(state, { kind: 'next' }));
     else if (data.finish !== undefined) move(game.finish);             // після 21: «Завершити» (№858)
     else if (data.on !== undefined) move(game.playOn);                 // після 21: «Грати далі» → межа проби
     else go('#create/1');

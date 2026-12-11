@@ -55,8 +55,8 @@ export function summaryOf(state, form) {
   const status = statusOf(state);
   const cool = stepOf(state.stats.trust) <= 1;
   // Після 4-ї картки рейтинг сезону вже зафіксований грою (той самий, що у звіті й підсумку кар'єри), раніше — рахуємо наживо.
-  const rating = state.season.base ? state.season.base.rating : ratingOf(hero.role, state.stats);
-  const ratingWas = start ? ratingOf(hero.role, start) : null;
+  const rating = state.season.base ? state.season.base.rating : ratingOf(hero.role, state.stats, state.career.seed);
+  const ratingWas = start ? ratingOf(hero.role, start, state.career.seed) : null;
   return {
     emblem: letters(hero.name), name: hero.name,
     where: `${form.subposition} · ${hero.club} · ${where.team === 'adult' ? 'основна команда' : where.team === 'second' ? `друга команда «${where.second}»` : 'молодіжна команда'}`,
@@ -107,6 +107,7 @@ export function skillsView(s) {
     <button type="button" class="breadcrumb ev-back" data-skills-back>← Назад до гри</button>
     <div class="skills-title"><div><span class="eyebrow">Профіль героя</span><h1 class="display">Скіли</h1><p class="lede">Радар показує, де ти сильніший за ${s.normAcc}, а де ні.</p></div><span class="difficulty-badge normal">Нормально</span></div>
     <article class="card hybrid-overview"><div class="player-summary"><div class="player-emblem pastel">${esc(s.emblem)}</div><div><span class="eyebrow">${esc(s.where)}</span><h2>${esc(s.name)}</h2><p>${s.names.map(esc).join(' · ')}</p></div><div class="overall"><span>Рейтинг</span><strong>${s.rating}</strong>${ratingMoved}</div></div>
+      ${s.rating >= 90 ? '<p class="play-note">Понад 90 рейтинг росте дуже повільно, навіть коли скіли ростуть: 91 — звичайна межа, вище 94 не буває.</p>' : ''}
       <div class="hybrid-radar"><div>${radar(s)}</div><div class="status-notes">${facts}</div></div></article>
     <div class="ev-skillgrid">
       <article class="skill-visibility-card normal"><header><span class="difficulty-badge normal">Скіли</span><small>цифри від 0 до 100</small></header>

@@ -3,7 +3,8 @@
 import { NUMBERS } from './game/data-numbers.js';
 import { castFor } from './game/cast.js';
 import { skillNames } from './game/match.js';
-import { esc, plural, stepOf, STEPS, years } from './kit.js';
+import { esc, money, plural, stepOf, STEPS, years } from './kit.js';
+import { ratingOf } from './game/rating.js';
 
 const SKILL_STATS = ['sk1', 'sk2', 'sk3', 'fit', 'ment', 'disc'];
 const NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна' };
@@ -37,13 +38,9 @@ const COACH_QUOTE_COOL = {
 // У старій збереженій пробі їх нема — тоді звіт покаже лише «зараз».
 export const startOf = (state) => state.season.start || null;
 
-// Цифри на «Нормально» (10.12, №888): показники цілими, загальний рейтинг — середнє з вагами ролі, як у грі (`baseline`).
+// Цифри на «Нормально» (10.12, №888): показники цілими; загальний рейтинг рахує гра (`game/rating.js`: середнє з вагами ролі, понад 90 — зі стелею).
 export const num0 = (value) => Math.round(value);
-export function ratingOf(role, stats) {
-  const w = NUMBERS.roles[role].w;
-  const sum = Object.values(w).reduce((a, b) => a + b, 0);
-  return Math.round(Object.entries(w).reduce((a, [k, v]) => a + stats[k] * (v / sum), 0));
-}
+export { ratingOf };
 
 // Лишилось порожнім, щоб не чіпати виклик у `scr-play.js` (його веде підчат «довжини»): виклик `report.remember(...)` можна прибрати.
 export const remember = () => {};
@@ -71,7 +68,7 @@ export function summaryOf(view, state, form) {
   const label = (key) => NAMES[key] || names[Number(key.slice(2)) - 1];
   const row = (name, to, from) => ({ name, to, from, dir: from === null ? 0 : Math.sign(to - from) });
   const rows = [
-    row('Рейтинг', view.rating, start ? ratingOf(hero.role, start) : null),
+    row('Рейтинг', view.rating, start ? ratingOf(hero.role, start, state.career.seed) : null),
     ...SKILL_STATS.map((key) => row(label(key), num0(state.stats[key]), start ? num0(start[key]) : null)),
   ];
   const notes = start
@@ -87,6 +84,8 @@ export function summaryOf(view, state, form) {
       ['Матчі дали оцінці', Math.abs(view.fromMatches) < 0.05 ? 'без змін' : `${view.fromMatches > 0 ? '+' : '−'}${Math.abs(view.fromMatches).toFixed(1).replace('.', ',')}`],
       ...(view.injury === null ? [] : [['Травма', `${INJURY[view.injury]} · без тебе ${plural(view.out, 'матч', 'матчі', 'матчів')}`]])],
     ladder: NUMBERS.season.statuses, status: view.status,
+    // Гроші сезону (№670, №890): вартість і заробіток (зарплата + реклама). У молодіжці й другій команді — лише частка дорослих грошей (№606).
+    money: view.money ? { ...view.money, junior: view.team !== 'adult' } : null,
     rows, hasFrom: Boolean(start), notes,
     coach: { name: castFor(hero).coach[''], quote: (stepOf(state.stats.trust) <= 1 ? COACH_QUOTE_COOL : COACH_QUOTE)[view.status] },
     last: Boolean(view.last),
@@ -99,6 +98,14 @@ export function summaryOf(view, state, form) {
 }
 
 const num = (value) => String(value).replace('.', ',');
+const change = (m) => (Math.abs(m) < 0.0005 ? 'без змін' : `${m > 0 ? '+' : '−'}${money(Math.abs(m))}`);
+const moneyLine = (label, value) => `<div class="season-change"><span>${label}</span><strong>${value}</strong></div>`;
+
+function moneyBlock(m) {
+  if (!m) return '';
+  return `<div class="season-dashboard-grid ev-money"><div><span class="eyebrow">Трансферна вартість</span>${moneyLine('Наприкінці сезону', money(m.value))}${m.delta === null ? '' : moneyLine('За сезон', change(m.delta))}</div>
+      <aside><span class="eyebrow">Заробив: зарплата й реклама</span>${moneyLine('За цей сезон', money(m.income))}${moneyLine('За кар’єру', money(m.earned))}${m.junior ? '<p class="ev-steady">У молодіжній і другій командах платять лише частку дорослих грошей.</p>' : ''}</aside></div>`;
+}
 
 export function reportView(s) {
   const stat = ([value, label]) => `<div><strong>${num(value)}</strong><span>${label}</span></div>`;
@@ -106,9 +113,9 @@ export function reportView(s) {
   const ladder = s.ladder.map((name) => `<i class="${name === s.status ? 'active' : ''}"${name === s.status ? ' aria-current="true"' : ''}>${esc(name)}</i>`).join('');
   const changed = s.rows.filter((r) => r.from !== null && r.from !== r.to);
   const same = s.rows.filter((r) => r.from === null || r.from === r.to);
-  const change = (r) => `<div class="season-change ev-step ${r.dir > 0 ? 'up' : 'down'}"><span>${esc(r.name)}</span><strong>${r.from} → ${r.to}</strong></div>`;
+  const stepRow = (r) => `<div class="season-change ev-step ${r.dir > 0 ? 'up' : 'down'}"><span>${esc(r.name)}</span><strong>${r.from} → ${r.to}</strong></div>`;
   const rows = s.hasFrom
-    ? `${changed.map(change).join('')}${same.length ? `<p class="ev-steady">${changed.length ? 'Без змін' : 'За сезон цифри не змінились'}: ${same.map((r) => `${esc(r.name)} — ${r.to}`).join(', ')}.</p>` : ''}`
+    ? `${changed.map(stepRow).join('')}${same.length ? `<p class="ev-steady">${changed.length ? 'Без змін' : 'За сезон цифри не змінились'}: ${same.map((r) => `${esc(r.name)} — ${r.to}`).join(', ')}.</p>` : ''}`
     : same.map((r) => line([esc(r.name), r.to])).join('');   // стара проба без знімка старту: лише «зараз»
   const notes = s.notes.length
     ? `<span class="eyebrow ev-sub">Про тебе кажуть</span><ul class="ev-notes">${s.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
@@ -118,6 +125,7 @@ export function reportView(s) {
     <div class="season-stat-row">${s.numbers.map(stat).join('')}</div>
     <div class="season-dashboard-grid"><div><span class="eyebrow">Матчі команди</span>${s.team.map(line).join('')}</div>
       <aside><span class="eyebrow">Твій рік</span>${s.year.map(line).join('')}</aside></div>
+    ${moneyBlock(s.money)}
     <div class="season-dashboard-grid ev-changes"><div><span class="eyebrow">Статус у команді</span><div class="team-status-ladder ev-ladder" role="img" aria-label="Статус у команді: ${esc(s.status)}">${ladder}</div>${notes}</div>
       <aside><span class="eyebrow">Що змінилося</span>${rows}<blockquote class="ev-coach"><p>«${esc(s.coach.quote)}»</p><cite>${esc(s.coach.name)}, тренер</cite></blockquote></aside></div>
     <footer><div><strong>${esc(s.footer.title)}</strong><span>${esc(s.footer.text)}</span></div><div class="ev-actions"><button type="button" class="button ghost" data-skills>Скіли героя</button>${s.last ? '<button type="button" class="button ghost" data-finish>Завершити</button><button type="button" class="button" data-on>Грати далі</button>' : '<button type="button" class="button" data-continue>Грати далі</button>'}</div></footer>
@@ -141,6 +149,8 @@ export function careerReport(view, current) {
     <div class="ev-path"><span class="eyebrow">Шлях по роках</span><table><thead><tr><th scope="col">Вік</th><th scope="col">Статус</th><th scope="col">Оцінка</th><th scope="col">Рейтинг</th></tr></thead><tbody>${view.rows.map(row).join('')}</tbody></table></div>
     <div class="season-dashboard-grid ev-changes"><div><span class="eyebrow">Найкращий сезон</span><div class="season-change"><span>${years(best.age)} · ${esc(best.status)}</span><strong>${num(best.mark.toFixed(1))}</strong></div></div>
       <aside><span class="eyebrow">Трофеї клубу</span>${cabinet}</aside></div>
+    <div class="season-dashboard-grid ev-money"><div><span class="eyebrow">Заробив: зарплата й реклама</span>${moneyLine('За кар’єру', money(view.earned))}</div>
+      <aside><span class="eyebrow">Трансферна вартість</span>${moneyLine('Наприкінці', money(view.value))}</aside></div>
     <footer><div><strong>Дякуємо за гру</strong><span>Наступна проба покаже інші рішення.</span></div><div class="ev-actions"><button type="button" class="button ghost" data-skills>Скіли героя</button><button type="button" class="button" data-again>Нова проба</button></div></footer>
   </section>`;
 }

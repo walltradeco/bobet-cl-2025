@@ -29,7 +29,7 @@ const write = (key, value) => {
 };
 
 const saved = read(KEY);
-let current = saved?.game?.version === 5 ? saved : null;      // 5 — переходи (крок 3а): старі збереження без нових полів не відкриваються
+let current = saved?.game?.version === 6 ? saved : null;      // 6 — контракти: старі збереження без нових полів не відкриваються
 
 function save() {
   write(KEY, current);
