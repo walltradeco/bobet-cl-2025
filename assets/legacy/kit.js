@@ -55,6 +55,8 @@ export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const money = (m) => (m < 0.9995 ? `${Math.round(m * 1000)} тис. €` : `${String(m >= 99.95 ? Math.round(m) : Math.round(m * 10) / 10).replace('.', ',')} млн €`);
 // «1 матч», «3 матчі», «21 матч».
 export const plural = (n, one, few, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
+// Лише слово при числі — для плиток, де число стоїть окремо: «1 гол», «3 голи», «5 голів».
+export const pluralWord = (n, one, few, many) => plural(n, one, few, many).slice(String(n).length + 1);
 // «17 років», «21 рік», «22 роки».
 export const years = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'рік' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'роки' : 'років'}`;
 export const tag = (kind, text) => `<span class="play-tag ${kind}">${text}</span>`;

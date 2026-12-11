@@ -76,7 +76,9 @@ const matchBox = (view, hero, note, inner) => `<section class="match-stage play-
 // Права колонка матчу: настанова тренера й лічильник моментів (оцінка матчу — лише після свистка).
 function side(view, now, total) {
   const line = Array.from({ length: total }, (_, i) => `<span class="${i + 1 === now ? 'active' : i + 1 < now ? 'done' : ''}">${i + 1}</span>`).join('');
-  return `<aside class="match-side"><div class="coach-order"><span class="eyebrow">Настанова тренера</span><strong>${capital(view.plan)}</strong><p>${esc(view.instruction)}</p></div><div class="moment-line" style="--moments:${total}" role="img" aria-label="${now ? `Момент ${now} з ${total}` : `Моментів у матчі: ${total}`}">${line}</div></aside>`;
+  // Перед матчем настанова вже написана над кнопкою «Почати матч» — тут її не повторюємо.
+  const order = now ? `<div class="coach-order"><span class="eyebrow">Настанова тренера</span><strong>${capital(view.plan)}</strong><p>${esc(view.instruction)}</p></div>` : '';
+  return `<aside class="match-side">${order}<span class="eyebrow">Твої моменти</span><div class="moment-line" style="--moments:${total}" role="img" aria-label="${now ? `Момент ${now} з ${total}` : `Моментів у матчі: ${total}`}">${line}</div></aside>`;
 }
 
 // `big` — момент під тиском: «Трансляція» замість «Тактичної дошки», порядок елементів той самий.
@@ -130,7 +132,7 @@ function whistle(view, hero) {
   const [kind, label, why] = SEASON_GRADE[view.season];
   const own = [view.goals && `голи: ${view.goals}`, view.assists && `асисти: ${view.assists}`, view.saves && `порятунки: ${view.saves}`, view.missed && `згаяні моменти: ${view.missed}`].filter(Boolean).join(' · ');
   return matchBox(view, hero, `Фінальний свисток · ${view.result}`,
-    `<p class="play-text play-lead">${esc(view.whistle)}</p><div class="coach-order"><span class="eyebrow">Тренер після матчу</span><p class="play-quote">${esc(view.verdict)}</p>${view.coach ? `<div class="play-effects"><span class="${view.coach > 0 ? 'up' : 'down'}">${view.coach > 0 ? '▲' : '▼'} Довіра тренера</span></div>` : ''}</div><p class="play-note">${own ? `Твоє в матчі — ${own}.` : 'Без голів, асистів і порятунків.'}</p><div class="play-grade">${tag(kind, `Для сезону: ${label}`)}<p>${why}</p></div>${nextButton(view.episode === view.episodes ? 'Підсумок сезону' : 'Далі')}`);
+    `<p class="play-text play-lead">${esc(view.whistle)}</p><div class="coach-order"><span class="eyebrow">Тренер після матчу</span><p class="play-quote">${esc(view.verdict)}</p>${view.coach ? `<div class="play-effects"><span class="${view.coach > 0 ? 'up' : 'down'}">${view.coach > 0 ? '▲' : '▼'} Довіра тренера</span></div>` : ''}</div><p class="play-note">${own ? `Твоє в матчі — ${own}.` : 'Без голів, асистів і порятунків.'}</p><div class="play-grade">${tag(kind, `Для сезону: ${label}`)}<p>${why}</p></div>${nextButton(view.episode === view.episodes && !view.more ? 'Підсумок сезону' : 'Далі')}`);
 }
 
 // Трансферне вікно між сезонами (кроки 3а й 3б): пропозиції клубів, оренда, друга команда, прохання піти. Рішення приймає гравець. Показуємо лише те, що є
@@ -226,7 +228,7 @@ function windowScreen(view) {
   if (view.phase === 'asked') return askedScreen(view);
   if (view.phase === 'signed') return signedScreen(view);
   const own = esc(view.own);
-  const you = `Твій рейтинг — ${view.rating}. «Тобі треба» — скільки зараз досить, щоб грати в основі: молодим до 21 року планка нижча.`;
+  const you = `Твій рейтинг — ${view.rating}. «Тобі треба» — орієнтир, щоб грати в основі (молодим до 21 року треба менше); статус залежить ще й від довіри тренера, клубу та удачі.`;
   if (view.phase === 'loan') {
     const lead = !view.bought ? `«${own}» відпускає тебе на сезон. Обери, де грати.`
       : view.loans.length ? `«${own}» тебе купив. Обери, де грати цей сезон.` : `«${own}» тебе купив. Вирішуй, де грати цей сезон.`;
@@ -235,9 +237,9 @@ function windowScreen(view) {
     return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">${view.canSecond ? 'Оренда чи друга команда?' : 'Куди в оренду?'}</h1><p class="play-text">${lead}</p><p class="play-note">${you}</p><div class="pick-grid">${view.loans.map((o, i) => clubPick(o, 'loan', i, 'Поїхати →')).join('')}</div>${view.canSecond ? secondBlock(view, 'Піти в другу команду') : ''}${stay}</article>`;
   }
   const lead = view.back
-    ? `Оренда в «${esc(view.back.from)}» скінчилась: ти знову гравець клубу «${esc(view.back.to)}».`
+    ? `Оренду в клубі «${esc(view.back.from)}» завершено: ти знову гравець клубу «${esc(view.back.to)}».`
     : view.fromSecond
-      ? (view.callUp ? `Сезон у другій команді позаду, і тренер основи кличе тебе в першу команду${view.rating < view.norm ? ', хоч до планки ще трохи' : ''}. Вирішуєш ти.` : `Сезон у другій команді позаду. Тренер основи поки не кличе.`)
+      ? (view.callUp ? `Сезон у другій команді позаду, і тренер основи кличе тебе в першу команду${view.rating < view.norm ? ', хоч твій рейтинг ще трохи нижчий за «тобі треба»' : ''}. Вирішуєш ти.` : `Сезон у другій команді позаду. Тренер основи поки не кличе.`)
       : view.offers.length ? 'Є клуби, яким ти цікавий. Вирішуєш ти.' : view.free ? 'Інших пропозицій нема.' : view.canLoan || view.canSale || view.canSecond ? 'Пропозицій нема, але щось можна змінити самому.' : 'Пропозицій нема.';
   const second = view.canSecond && !view.callUp ? secondBlock(view, view.fromSecond ? 'Ще сезон у другій команді' : 'Піти в другу команду') : '';
   const offers = view.offers.length
@@ -260,6 +262,21 @@ function windowScreen(view) {
   return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Тобі ${view.age}. Де гратимеш?</h1><p class="play-text">${lead}</p>${note}<div class="coach-order"><span class="eyebrow">Твій клуб</span><strong>${own}</strong><p>${CLUB_LEVEL[view.level]} · ${bars(view).toLowerCase()}.${view.last ? ` Твій статус тут минулого сезону — «${view.last}».` : ''}${contractLine(view)}${kept}</p></div><p class="play-note">${you}</p>${second}${offers}${ask}${stay}</article>`;
 }
 
+// Новий клуб чи команда — один рядок перед першою карткою сезону.
+function movedNote(view, current) {
+  if (view.episode !== 1 || !['card', 'injury'].includes(view.type)) return '';
+  const { career: c, hero } = current.game;
+  const last = c.history[c.history.length - 1];
+  if (!last) return '';
+  const club = `«${esc(hero.club)}»`;
+  let text = '';
+  if (c.loan) text = `Цей сезон ти граєш у клубі ${club} в оренді.`;
+  else if (c.team === 'second') text = last.team === 'second' ? '' : `Цей сезон ти граєш у другій команді «${esc(game.info(current.game).second)}».`;
+  else if (last.club !== hero.club) text = last.loan ? `Ти знову гравець клубу ${club}.` : `Тепер ти гравець клубу ${club}.`;
+  else if (last.team !== 'adult' && c.team === 'adult') text = 'Тепер ти в основній команді.';
+  return text ? `<p class="ev-now">${text}</p>` : '';
+}
+
 // Сезонний звіт — у `scr-report.js` (екран «B» з макета, №871).
 const summary = (view, current) => report.render(view, current);
 
@@ -272,14 +289,14 @@ function inner(current) {
   if (view.type === 'summary') return summary(view, current);
   if (view.type === 'career') return report.careerReport(view, current);   // «Завершити» після 21 (№858)
   if (view.type === 'limit') return report.limitReport(view, current);     // «Грати далі» після 21: межа проби
-  return SCREENS[view.type](view, current.game.hero, current.game.match, current.game);
+  return movedNote(view, current) + SCREENS[view.type](view, current.game.hero, current.game.match, current.game);
 }
 
 const empty = (title, text) => shell(`<div class="content compact"><article class="card state-panel"><h2>${title}</h2><p>${text}</p><button type="button" class="button" data-go="#create/1">Створити героя</button></article></div>`);
 
 export function render() {
   const current = trial.get();
-  if (!current) return empty('Проби ще нема', 'Створи героя, і пробний сезон почнеться.');
+  if (!current) return empty('Проби ще нема', 'Створи героя, і пробна кар’єра почнеться.');
   try {
     const boost = current.boost ? `<span class="play-boost">Тест: сильніший герой</span>` : '';
     const done = ['summary', 'limit', 'career'].includes(current.game.season.phase);      // у вікні переходів унизу лишаються «Скіли» й «Кинути пробу»
@@ -289,7 +306,7 @@ export function render() {
     return shell(`<div class="content compact play-root">${boost}${inner(current)}${done ? '' : `<div class="play-foot">${skillsButton}<button type="button" class="button ghost" data-drop>Кинути пробу</button></div>`}</div>`);
   } catch (error) {
     console.error(error);
-    return empty('Проба зламалась', 'Збережений сезон не відкрився. Почни новий — і напиши, на якому кроці це сталось.');
+    return empty('Проба зламалась', 'Збережена проба не відкрилась. Почни нову — і напиши, на якому кроці це сталось.');
   }
 }
 

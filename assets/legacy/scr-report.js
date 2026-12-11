@@ -3,14 +3,17 @@
 import { NUMBERS } from './game/data-numbers.js';
 import { castFor } from './game/cast.js';
 import { skillNames } from './game/match.js';
-import { esc, money, plural, stepOf, STEPS, years } from './kit.js';
+import { esc, money, plural, pluralWord, stepOf, STEPS, years } from './kit.js';
 import { ratingOf } from './game/rating.js';
+import { MATCHES } from './game/injury.js';
 
 const SKILL_STATS = ['sk1', 'sk2', 'sk3', 'fit', 'ment', 'disc'];
 const NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна' };
 const ORDINAL = ['', 'Перший', 'Другий', 'Третій', 'Четвертий', 'П’ятий'];
 const TEAM = { youth: 'молодіжна команда', adult: 'основна команда', second: 'друга команда' };
 const INJURY = ['легка', 'середня', 'важка'];                       // тяжкість травми (№859)
+const WORDS = { matches: ['матч', 'матчі', 'матчів'], goals: ['гол', 'голи', 'голів'], assists: ['асист', 'асисти', 'асистів'], saves: ['порятунок', 'порятунки', 'порятунків'], trophies: ['трофей', 'трофеї', 'трофеїв'] };
+const count = (n, key) => [n, pluralWord(n, ...WORDS[key])];
 // Показники, про зрушення яких пишемо речення (набір Б коротких текстів).
 const NOTE_STATS = ['trust', 'disc', 'fit', 'ment', 'rel', 'rep', 'pop'];
 
@@ -51,6 +54,8 @@ function note(key, from, to, state) {
   const a = stepOf(from);
   const b = stepOf(to);
   if (a === b) return null;
+  // Репутація щороку трохи спадає сама: про падіння кажемо лише від 5 пунктів (Богдан 11.12).
+  if (key === 'rep' && to < from && num0(from) - num0(to) < 5) return null;
   let kind = null;
   if (b > a && b >= 3) kind = STEPS[b];
   else if (b < a && b <= 1) kind = STEPS[b];
@@ -58,6 +63,12 @@ function note(key, from, to, state) {
   const list = kind && pool[kind];
   if (!list) return null;
   return { weight: Math.abs(b - a), text: list[(a + b + key.charCodeAt(0) + state.memory.count) % list.length] };
+}
+
+// Що здобув клуб цього сезону (лише в основній команді; інакше `null`).
+function trophyLine(t) {
+  const won = t ? [t.title && 'став чемпіоном ліги', t.cup && 'узяв кубок'].filter(Boolean) : [];
+  return won.length ? `Клуб ${won.join(' і ')}.` : null;
 }
 
 // Усе, що малює звіт, у вигляді простого обʼєкта. `state` — гра, `view` — результат `game.summary(state)`, `form` — форма створення героя.
@@ -78,7 +89,8 @@ export function summaryOf(view, state, form) {
     title: ORDINAL[view.season] ? `${ORDINAL[view.season]} сезон` : `Сезон ${view.season}`,
     who: `${hero.name} · ${hero.club}${view.loan ? ' (оренда)' : ''}, ${view.team === 'second' ? `${TEAM.second} «${view.second}»` : TEAM[view.team]} · ${form.subposition} · ${years(view.age)}`,
     mark: view.mark,
-    numbers: [[view.matches, 'матчі'], [view.goals, 'голи'], [view.assists, 'асисти'], [view.saves, 'порятунки']],
+    numbers: [count(view.matches, 'matches'), count(view.goals, 'goals'), count(view.assists, 'assists'), count(view.saves, 'saves')],
+    trophies: trophyLine(view.trophies),
     team: [['Перемоги', view.results.win], ['Нічиї', view.results.draw], ['Поразки', view.results.loss], ...(view.missed ? [['Згаяні моменти', view.missed]] : [])],
     year: [['Вдалі матчі', view.grades.good], ['Звичайні', view.grades.even], ['Провальні', view.grades.bad],
       ['Матчі дали оцінці', Math.abs(view.fromMatches) < 0.05 ? 'без змін' : `${view.fromMatches > 0 ? '+' : '−'}${Math.abs(view.fromMatches).toFixed(1).replace('.', ',')}`],
@@ -87,13 +99,16 @@ export function summaryOf(view, state, form) {
     // Гроші сезону (№670, №890): вартість і заробіток (зарплата + реклама). У молодіжці й другій команді — лише частка дорослих грошей (№606).
     money: view.money ? { ...view.money, junior: view.team !== 'adult' } : null,
     rows, hasFrom: Boolean(start), notes,
+    // Жодного матчу через травму — короткий підсумок без оцінки (Богдан 11.12). 34 — матчів у сезоні (`game/injury.js`).
+    skipped: view.matches === 0 ? `Сезон пропущено через травму: без тебе ${plural(view.out, 'матч', 'матчі', 'матчів')} із ${MATCHES}. Оцінки за такий сезон нема.` : null,
+    breakthrough: (view.breakthrough || []).map(({ key, from, to }) => ({ name: label(key), from: num0(from), to: num0(to) })).filter((r) => r.from !== r.to),
     coach: { name: castFor(hero).coach[''], quote: (stepOf(state.stats.trust) <= 1 ? COACH_QUOTE_COOL : COACH_QUOTE)[view.status] },
     last: Boolean(view.last),
     // Після сезону у 21 — зупинка (№631, №858): короткий шлях 17 → 21 і вибір «Завершити» чи «Грати далі».
     footer: view.last
       ? { title: 'Шлях 17–21 пройдено', text: `${NUMBERS.season.statuses[view.history[0].status] === view.status ? `П’ять сезонів позаду, зараз ти «${view.status}».`
         : `Починав у молодіжці як «${NUMBERS.season.statuses[view.history[0].status]}», тепер ти «${view.status}».`} Можна завершити тут або грати далі.` }
-      : { title: 'Сезон пройдено', text: `У наступному сезоні тобі ${view.age + 1}.` },
+      : { title: view.matches === 0 ? 'Сезон позаду' : 'Сезон пройдено', text: `У наступному сезоні тобі ${view.age + 1}.` },
   };
 }
 
@@ -117,17 +132,29 @@ export function reportView(s) {
   const rows = s.hasFrom
     ? `${changed.map(stepRow).join('')}${same.length ? `<p class="ev-steady">${changed.length ? 'Без змін' : 'За сезон цифри не змінились'}: ${same.map((r) => `${esc(r.name)} — ${r.to}`).join(', ')}.</p>` : ''}`
     : same.map((r) => line([esc(r.name), r.to])).join('');   // стара проба без знімка старту: лише «зараз»
+  const breakLine = s.breakthrough.length
+    ? `<p class="ev-break"><strong>Прорив:</strong> ${s.breakthrough.map((r) => `${esc(r.name)} ${r.from} → ${r.to}`).join(', ')}</p>`
+    : '';
   const notes = s.notes.length
     ? `<span class="eyebrow ev-sub">Про тебе кажуть</span><ul class="ev-notes">${s.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
     : '';
+  const grade = s.skipped ? '' : `<div class="season-grade"><strong>${num(s.mark.toFixed(1))}</strong><span>оцінка сезону</span></div>`;
+  const games = s.skipped
+    ? `<p class="ev-trophy">${esc(s.skipped)}</p>${s.trophies ? `<p class="ev-trophy">${esc(s.trophies)}</p>` : ''}`
+    : `<div class="season-stat-row">${s.numbers.map(stat).join('')}</div>
+    ${s.trophies ? `<p class="ev-trophy">${esc(s.trophies)}</p>` : ''}
+    <div class="season-dashboard-grid"><div><span class="eyebrow">Твої матчі</span>${s.team.map(line).join('')}</div>
+      <aside><span class="eyebrow">Твій рік</span>${s.year.map(line).join('')}</aside></div>`;
+  // У пропущеному сезоні статусу й репліки тренера не показуємо: герой не грав.
+  const verdict = s.skipped
+    ? `<div class="season-dashboard-grid ev-changes ev-one"><div><span class="eyebrow">Що змінилося</span>${rows}${breakLine}</div></div>`
+    : `<div class="season-dashboard-grid ev-changes"><div><span class="eyebrow">Статус у команді</span><div class="team-status-ladder ev-ladder" role="img" aria-label="Статус у команді: ${esc(s.status)}">${ladder}</div>${notes}</div>
+      <aside><span class="eyebrow">Що змінилося</span>${rows}${breakLine}<blockquote class="ev-coach"><p>«${esc(s.coach.quote)}»</p><cite>${esc(s.coach.name)}, тренер</cite></blockquote></aside></div>`;
   return `<section class="season-stage dashboard-season play-box ev-report">
-    <header><div><span class="eyebrow">Підсумок сезону</span><h2>${esc(s.title)}</h2><p>${esc(s.who)}</p></div><div class="season-grade"><strong>${num(s.mark.toFixed(1))}</strong><span>оцінка сезону</span></div></header>
-    <div class="season-stat-row">${s.numbers.map(stat).join('')}</div>
-    <div class="season-dashboard-grid"><div><span class="eyebrow">Матчі команди</span>${s.team.map(line).join('')}</div>
-      <aside><span class="eyebrow">Твій рік</span>${s.year.map(line).join('')}</aside></div>
+    <header><div><span class="eyebrow">Підсумок сезону</span><h2>${esc(s.title)}</h2><p>${esc(s.who)}</p></div>${grade}</header>
+    ${games}
     ${moneyBlock(s.money)}
-    <div class="season-dashboard-grid ev-changes"><div><span class="eyebrow">Статус у команді</span><div class="team-status-ladder ev-ladder" role="img" aria-label="Статус у команді: ${esc(s.status)}">${ladder}</div>${notes}</div>
-      <aside><span class="eyebrow">Що змінилося</span>${rows}<blockquote class="ev-coach"><p>«${esc(s.coach.quote)}»</p><cite>${esc(s.coach.name)}, тренер</cite></blockquote></aside></div>
+    ${verdict}
     <footer><div><strong>${esc(s.footer.title)}</strong><span>${esc(s.footer.text)}</span></div><div class="ev-actions"><button type="button" class="button ghost" data-skills>Скіли героя</button>${s.last ? '<button type="button" class="button ghost" data-finish>Завершити</button><button type="button" class="button" data-on>Грати далі</button>' : '<button type="button" class="button" data-continue>Грати далі</button>'}</div></footer>
   </section>`;
 }
@@ -136,7 +163,7 @@ export function reportView(s) {
 export function careerReport(view, current) {
   const hero = current.game.hero;
   const stat = ([value, label]) => `<div><strong>${num(value)}</strong><span>${label}</span></div>`;
-  const row = (r) => `<tr><th scope="row">${r.age}<small>${{ youth: 'молодіжка · ', second: 'друга команда · ' }[r.team] || ''}${esc(r.club)}${r.loan ? ' · оренда' : ''}${r.injury === null ? '' : ' · травма'}</small></th><td>${esc(r.status)}</td><td>${num(r.mark.toFixed(1))}</td><td>${r.rating}</td></tr>`;
+  const row = (r) => `<tr><th scope="row">${r.age}<small>${{ youth: 'молодіжка · ', second: 'друга команда · ' }[r.team] || ''}${esc(r.club)}${r.loan ? ' · оренда' : ''}${r.injury === null ? '' : ' · травма'}</small></th><td>${esc(r.status)}</td><td>${r.matches ? num(r.mark.toFixed(1)) : '—'}</td><td>${r.rating}</td></tr>`;
   const prizes = [view.titles && ['Чемпіонства', view.titles], view.cups && ['Кубки', view.cups]].filter(Boolean);
   const cabinet = prizes.length
     ? prizes.map(([label, value]) => `<div class="season-change"><span>${label}</span><strong>${value}</strong></div>`).join('')
@@ -145,7 +172,7 @@ export function careerReport(view, current) {
   const last = view.rows[view.rows.length - 1];
   return `<section class="season-stage dashboard-season play-box ev-report ev-career">
     <header><div><span class="eyebrow">Кар’єру завершено</span><h2>Шлях 17–21</h2><p>${esc(`${hero.name} · ${hero.club} · ${current.form.subposition}`)}</p></div><div class="season-grade"><strong>${last.rating}</strong><span>рейтинг у ${last.age}</span></div></header>
-    <div class="season-stat-row">${[[view.matches, 'матчі'], [view.goals, 'голи'], [view.assists, 'асисти'], [view.titles + view.cups, 'трофеї']].map(stat).join('')}</div>
+    <div class="season-stat-row">${[count(view.matches, 'matches'), count(view.goals, 'goals'), count(view.assists, 'assists'), count(view.titles + view.cups, 'trophies')].map(stat).join('')}</div>
     <div class="ev-path"><span class="eyebrow">Шлях по роках</span><table><thead><tr><th scope="col">Вік</th><th scope="col">Статус</th><th scope="col">Оцінка</th><th scope="col">Рейтинг</th></tr></thead><tbody>${view.rows.map(row).join('')}</tbody></table></div>
     <div class="season-dashboard-grid ev-changes"><div><span class="eyebrow">Найкращий сезон</span><div class="season-change"><span>${years(best.age)} · ${esc(best.status)}</span><strong>${num(best.mark.toFixed(1))}</strong></div></div>
       <aside><span class="eyebrow">Трофеї клубу</span>${cabinet}</aside></div>

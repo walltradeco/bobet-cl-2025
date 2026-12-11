@@ -62,11 +62,13 @@ export function summaryOf(state, form) {
     where: `${form.subposition} · ${hero.club} · ${where.team === 'adult' ? 'основна команда' : where.team === 'second' ? `друга команда «${where.second}»` : 'молодіжна команда'}`,
     names: axes.map((a) => a.name),
     axes, discipline: axis('disc', 'Дисципліна'), rating, ratingWas,
-    norm: where.norm, normName: { adult: 'Тобі треба для основи', second: 'Тобі треба в другій команді', youth: 'Норма клубу' }[where.team],
-    normAcc: { adult: 'планку основи для тебе', second: 'планку другої команди', youth: 'норму клубу' }[where.team],
+    norm: where.norm, normName: { adult: 'Тобі треба для основи', second: 'Тобі треба в другій команді', youth: 'Тобі треба в молодіжці' }[where.team],
     facts: [['Підпозиція', form.subposition], ['Фізичний акцент', hero.accent], ['Статус у команді', status || 'ще не визначено'],
-      ...(where.team === 'youth' ? [] : [[where.team === 'second' ? 'Основа: рівень · тобі треба' : 'Рівень основи · тобі треба', `${Math.round(where.full)} · ${Math.round(where.need)}`]]),
-      ...(where.team === 'second' ? [['Друга команда: тобі треба', String(Math.round(where.norm))]] : [])],
+      ...(where.team === 'youth' ? [] : [
+        ...(where.team === 'second' || where.full > where.need ? [['Рівень основи', String(Math.round(where.full))]] : []),
+        ['Тобі треба для основи', String(Math.round(where.need))],
+      ]),
+      ...(where.team === 'second' ? [['Тобі треба в другій команді', String(Math.round(where.norm))]] : [])],
     ladder: NUMBERS.season.statuses, status,
     coach: { name: castFor(hero).coach[''], quote: status ? (cool ? COACH_NOW_COOL : COACH_NOW)[status] : COACH_WAIT },
   };
@@ -105,7 +107,7 @@ export function skillsView(s) {
   const facts = s.facts.map(([label, value]) => `<div><span>${label}</span><strong>${esc(value)}</strong></div>`).join('');
   return `<section class="play-box ev-skills">
     <button type="button" class="breadcrumb ev-back" data-skills-back>← Назад до гри</button>
-    <div class="skills-title"><div><span class="eyebrow">Профіль героя</span><h1 class="display">Скіли</h1><p class="lede">Радар показує, де ти сильніший за ${s.normAcc}, а де ні.</p></div><span class="difficulty-badge normal">Нормально</span></div>
+    <div class="skills-title"><div><span class="eyebrow">Профіль героя</span><h1 class="display">Скіли</h1><p class="lede">Пунктир на радарі — «тобі треба»: видно, де ти вище нього, а де нижче.</p></div><span class="difficulty-badge normal">Нормально</span></div>
     <article class="card hybrid-overview"><div class="player-summary"><div class="player-emblem pastel">${esc(s.emblem)}</div><div><span class="eyebrow">${esc(s.where)}</span><h2>${esc(s.name)}</h2><p>${s.names.map(esc).join(' · ')}</p></div><div class="overall"><span>Рейтинг</span><strong>${s.rating}</strong>${ratingMoved}</div></div>
       ${s.rating >= 90 ? '<p class="play-note">Понад 90 рейтинг росте дуже повільно, навіть коли скіли ростуть: 91 — звичайна межа, вище 94 не буває.</p>' : ''}
       <div class="hybrid-radar"><div>${radar(s)}</div><div class="status-notes">${facts}</div></div></article>

@@ -91,9 +91,13 @@ export function dealInjury(state, S) {
   return list.length ? chooseCard(state, list) : null;
 }
 
+// Кульмінація сезону (Богдан 11.12): картки про вже зіграний сезон показуються після останнього матчу, перед підсумком;
+// картки «посеред вирішального матчу» поки не роздаються.
+export const FINAL_AFTER = ['6.3', '6.6', '6.12', '13.4', '13.5', '15.2', '15.3', '15.9'];
+export const FINAL_MID = ['10.8', '10.9', '13.3', '15.10'];
 export function dealFinal(state, S) {
   for (const kind of ['nat', 'cup', 'title', 'own']) {
-    const list = pool(state, 'final', kind, S);
+    const list = pool(state, 'final', kind, S).filter((c) => !FINAL_MID.includes(c.id));
     if (list.length) return chooseCard(state, list);
   }
   return null;

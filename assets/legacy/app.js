@@ -115,7 +115,7 @@ function startCareer() {
 
 function openDropDialog(trigger) {
   modalReturn = trigger;
-  const what = state.run?.trial ? 'Пробний сезон зітреться. Нова проба покаже інші рішення.' : 'Активне проходження завершиться без фінальної кінцівки. Вже отримані ачівки лишаться у профілі.';
+  const what = state.run?.trial ? 'Пробна кар’єра зітреться разом з усіма сезонами. Нова проба покаже інші рішення.' : 'Активне проходження завершиться без фінальної кінцівки. Вже отримані ачівки лишаться у профілі.';
   modal.innerHTML = '<section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button type="button" class="icon-button modal-close" data-close-modal aria-label="Закрити">×</button><span class="eyebrow danger-text">Незворотна дія</span><h2 id="modalTitle">Точно кинути кар’єру?</h2><p>' + what + '</p><div class="modal-actions"><button type="button" class="button danger" data-confirm-drop>Так, кинути</button><button type="button" class="button secondary" data-close-modal>Скасувати</button></div></section>';
   modal.hidden = false;
   app.inert = true;

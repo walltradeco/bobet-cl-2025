@@ -55,6 +55,10 @@ const cast = (list) => (list.length
   ? `<ul class="ev-cast" aria-label="Хто в сцені">${list.map((p) => `<li><i class="portrait" aria-hidden="true">${esc(letters(p.name))}</i><span><strong>${esc(p.name)}</strong><small>${p.role}</small></span></li>`).join('')}</ul>`
   : '');
 
+// Картка після останнього матчу (11.12) підписана так, щоб було зрозуміло, чому вона йде за матчем.
+const label = (view, kind) => (view.over ? 'Після останнього матчу' : KIND[kind]);
+const after = (view) => (view.over ? 'Підсумок сезону' : view.noMatch ? 'Далі' : 'До матчу');
+
 // «Кадр»: сцена, підпис місця, справа — що навколо.
 function frame(view, state, kind, list) {
   const speaker = list.length ? list.slice(0, 2).map((p) => `${p.name} · ${p.role}`).join('  /  ') : KIND[kind];
@@ -64,7 +68,7 @@ function frame(view, state, kind, list) {
     <div class="scene-fact"><span>Складність</span><strong>Нормально</strong></div>
     <p>Ризиковані відповіді позначені на кнопці. Чим це скінчиться, видно лише після вибору.</p></aside>`;
   return `<div class="scene-layout play-box ev-frame"><article class="card scene-main">
-    <div class="scene-progress"><span>Епізод ${view.episode}/${view.episodes}</span><span>${KIND[kind]}</span></div>
+    <div class="scene-progress"><span>Епізод ${view.episode}/${view.episodes}</span><span>${label(view, kind)}</span></div>
     <div class="scene-dialogue"><span class="speaker">${esc(speaker.toUpperCase())}</span><h1>${esc(view.title)}</h1><p class="ev-text">${esc(view.text)}</p></div>
     ${hot(view)}<div class="scene-choices">${choices(view)}</div></article>${side}</div>`;
 }
@@ -72,7 +76,7 @@ function frame(view, state, kind, list) {
 // «Діалог»: хто в сцені, текст, відповіді стопкою. Репліку героя перед вибором не показуємо (10.12, №885).
 function dialogue(view, state, kind, list) {
   return `<article class="card dialogue-scene play-box ev-dialogue">
-    <div class="scene-progress"><span>Епізод ${view.episode}/${view.episodes}</span><span>${KIND[kind]}</span></div>
+    <div class="scene-progress"><span>Епізод ${view.episode}/${view.episodes}</span><span>${label(view, kind)}</span></div>
     ${cast(list)}<h1 class="play-title">${esc(view.title)}</h1><p class="play-text">${esc(view.text)}</p>
     ${hot(view)}<div class="scene-choices stacked">${choices(view)}</div></article>`;
 }
@@ -81,7 +85,7 @@ function dialogue(view, state, kind, list) {
 function file(view, state, kind, list) {
   const context = [...list.map((p) => `${esc(p.name)} · ${p.role}`), ...(statusOf(state) ? [`Статус: ${statusOf(state)}`] : [])].map((t) => `<span>${t}</span>`).join('');
   return `<div class="dossier-scene play-box ev-file"><article class="card event-file">
-    <span class="file-stamp">Епізод ${view.episode}/${view.episodes}</span><span class="eyebrow">${KIND[kind]}</span>
+    <span class="file-stamp">Епізод ${view.episode}/${view.episodes}</span><span class="eyebrow">${label(view, kind)}</span>
     <h1>${esc(view.title)}</h1><p class="event-lead">${esc(view.text)}</p><div class="event-context">${context}</div></article>
     <article class="card decision-file"><span class="eyebrow">Твоя відповідь</span>${hot(view)}<div class="scene-choices">${choices(view)}</div></article></div>`;
 }
@@ -102,10 +106,10 @@ export function result(view, hero, state) {
   const effects = Object.entries(view.changes).map(([key, d]) => `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${esc(statNames[key] || key)}</span>`).join('');
   const head = `<div class="scene-progress"><span>Епізод ${view.episode}/${view.episodes}</span><span>Наслідок</span></div>`;
   if (view.missed) {
-    return `<article class="card dialogue-scene play-box ev-result">${head}<div class="card missed-decision ev-missed"><span>не встиг</span><h3>Поки ти думав, вирішили без тебе.</h3><p>Герой лишився в тіні: обрано найпасивнішу відповідь.</p></div>${effects ? `<div class="play-effects">${effects}</div>` : ''}${nextButton(view.noMatch ? 'Далі' : 'До матчу')}</article>`;
+    return `<article class="card dialogue-scene play-box ev-result">${head}<div class="card missed-decision ev-missed"><span>не встиг</span><h3>Поки ти думав, вирішили без тебе.</h3><p>Ти лишився в тіні: обрано найпасивнішу відповідь.</p></div>${effects ? `<div class="play-effects">${effects}</div>` : ''}${nextButton(after(view))}</article>`;
   }
   const kicker = who ? `Реакція · ${esc(who.name)}, ${who.role}` : 'Що з цього вийшло';
   const risk = view.risk ? tag(view.won ? 'good' : 'bad', view.won ? 'Ризик вдався' : 'Ризик не вдався') : '';
   return `<article class="card dialogue-scene play-box ev-result">${head}<div class="outcome-card narrative ev-outcome"><div class="reaction-avatar" aria-hidden="true">${esc(letters(who ? who.name : hero.name))}</div>
-    <div><span class="outcome-kicker">${kicker}</span>${risk}<p class="play-text play-lead">${esc(view.text)}</p>${effects ? `<div class="play-effects">${effects}</div>` : ''}</div></div>${nextButton(view.noMatch ? 'Далі' : 'До матчу')}</article>`;
+    <div><span class="outcome-kicker">${kicker}</span>${risk}<p class="play-text play-lead">${esc(view.text)}</p>${effects ? `<div class="play-effects">${effects}</div>` : ''}</div></div>${nextButton(after(view))}</article>`;
 }
