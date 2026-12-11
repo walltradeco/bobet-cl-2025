@@ -2547,11 +2547,10 @@ function renderBanner(){
     <div class="bar"><i style="width:${Math.round(played/n*100)}%"></i></div>${lines.join('')}</div>`;
 }
 function renderTours(){
-  const now=Date.now();
   document.getElementById('h2tour').textContent='🏁 Вікенд '+S.tour;
   renderBanner();
   document.getElementById('turnRow').innerHTML=stageRounds(S.stage).map(r=>{
-    const future=new Date(r.deadline_at).getTime()>now && r.number!==S.tour;
+    const future=!revealed(r) && r.number!==S.tour;   // 11.12: відкритий вікенд (усі підтвердили) не тьмяний ще до дедлайну
     return `<div class="turnc ${future?'future':''}" aria-selected="${r.number===S.tour}" data-tour="${r.number}">Вікенд ${r.number}</div>`;
   }).join('');
   document.querySelectorAll('.turnc').forEach(ch=>ch.onclick=()=>{
