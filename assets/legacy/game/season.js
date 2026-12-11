@@ -213,13 +213,15 @@ export function screen(state) {
     };
   }
   if (s.phase === 'card-result') return { type: 'card-result', ...head, ...s.last, noMatch: isMissed(state) };   // матч пропущено через травму
-  if (s.phase === 'match') return { type: 'match-intro', ...head, big: bigMatch(state) };
+  if (s.phase === 'match') return { type: 'match-intro', ...head, big: bigMatch(state), team: state.career.team,
+    second: state.career.team === 'second' ? transfers.secondTeam(state.hero.club) : null };
   const m = state.match;
-  const board = { score: [m.us, m.them], opponent: m.opponent, big: m.big, plan: match.PLAN_UA[m.plan], instruction: m.instruction, team: state.career.team };
+  const board = { score: [m.us, m.them], opponent: m.opponent, big: m.big, plan: match.PLAN_UA[m.plan], instruction: m.instruction, team: state.career.team,
+    second: state.career.team === 'second' ? transfers.secondTeam(state.hero.club) : null };
   if (s.phase === 'kickoff') return { type: 'kickoff', ...head, ...board, total: m.n };
   if (s.phase === 'moment') return { type: 'moment', ...head, ...board, ...m.view };
   if (s.phase === 'moment-result') return { type: 'moment-result', ...head, ...board, ...s.last };
-  return { type: 'whistle', ...head, ...s.last, team: state.career.team };
+  return { type: 'whistle', ...head, ...s.last, team: state.career.team, second: state.career.team === 'second' ? transfers.secondTeam(state.hero.club) : null };
 }
 
 // П'ятий матч — кульмінація сезону: дербі з моментом під тиском (один із п'яти, як частка великих матчів у пробі).
@@ -332,6 +334,7 @@ export function summary(state) {
     // Для екрану звіту: який це сезон, скільки років, у якій команді, чи це межа проби, і підсумки попередніх сезонів (№855–857).
     season: state.career.seasonNo, age: state.career.age, team: state.career.team, club: state.hero.club, loan: state.career.loan?.club ?? null,
     last: state.career.seasonNo >= bridge.LAST_SEASON, history: state.career.history,
+    second: state.career.team === 'second' ? transfers.secondTeam(state.hero.club) : null,
     norm: bridge.norm(state), delta: s.base.delta,
   };
 }
@@ -339,7 +342,9 @@ export function summary(state) {
 // Де герой зараз — для будь-якого екрану (табло, Скіли, «Кар'єра»): який це сезон, скільки років, у якій команді, норма команди, чи це межа проби.
 export function info(state) {
   const c = state.career;
-  return { season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: c.loan?.club ?? null, norm: bridge.norm(state), full: bridge.clubLevel(state, state.hero.club), last: c.seasonNo >= bridge.LAST_SEASON };
+  // `need` — скільки зараз досить для ОСНОВИ клубу (у другій команді `norm` — її власна, нижча); `second` — назва другої команди, якщо герой грає за неї.
+  return { season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: c.loan?.club ?? null, norm: bridge.norm(state), full: bridge.clubLevel(state, state.hero.club),
+    need: c.team === 'second' ? bridge.bar(state) + c.off : bridge.norm(state), second: c.team === 'second' ? transfers.secondTeam(state.hero.club) : null, last: c.seasonNo >= bridge.LAST_SEASON };
 }
 
 // «Грати далі» після підсумку: міст між сезонами (`bridge.close`), літнє вікно переходів (крок 3а), якщо є про що говорити, і наступний сезон.
@@ -351,9 +356,9 @@ export function nextSeason(state) {
   const v = summary(out);
   const played = out.season.matches;
   const q = (played.filter((m) => m.season > 0).length - played.filter((m) => m.season < 0).length) / EPISODES;
-  const { called } = bridge.close(out, { rating: out.season.base.rating, rung: out.season.base.rung, avg: out.season.base.mark, mark: v.mark, q, trust: out.season.base.trust,
+  const { called, second } = bridge.close(out, { rating: out.season.base.rating, rung: out.season.base.rung, avg: out.season.base.mark, mark: v.mark, q, trust: out.season.base.trust,
     delta: out.season.base.delta, goals: v.goals, assists: v.assists, matches: v.matches, healthy: out.season.base.healthy, miss: out.season.injury.miss, marks: out.season.injury.marks, injury: v.injury });
-  const summer = transfers.open(out, { rating: out.season.base.rating, rung: out.season.base.rung, called });
+  const summer = transfers.open(out, { rating: out.season.base.rating, rung: out.season.base.rung, called, second });
   if (summer) {
     out.season.phase = 'window';
     out.season.window = summer;
@@ -361,7 +366,7 @@ export function nextSeason(state) {
   return out;
 }
 
-// Рішення у трансферному вікні: { kind: 'stay' | 'offer' | 'ask_loan' | 'loan' | 'ask_sale', i? }.
+// Рішення у трансферному вікні: { kind: 'stay' | 'second' | 'offer' | 'ask_loan' | 'loan' | 'ask_sale', i? }.
 export function chooseWindow(state, choice) {
   need(state, 'window');
   const out = copy(state);

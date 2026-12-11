@@ -59,12 +59,14 @@ export function summaryOf(state, form) {
   const ratingWas = start ? ratingOf(hero.role, start) : null;
   return {
     emblem: letters(hero.name), name: hero.name,
-    where: `${form.subposition} · ${hero.club} · ${where.team === 'adult' ? 'основна команда' : 'молодіжна команда'}`,
+    where: `${form.subposition} · ${hero.club} · ${where.team === 'adult' ? 'основна команда' : where.team === 'second' ? `друга команда «${where.second}»` : 'молодіжна команда'}`,
     names: axes.map((a) => a.name),
     axes, discipline: axis('disc', 'Дисципліна'), rating, ratingWas,
-    norm: where.norm, normName: where.team === 'adult' ? 'Тобі треба для основи' : 'Норма клубу', normAcc: where.team === 'adult' ? 'планку основи для тебе' : 'норму клубу',
+    norm: where.norm, normName: { adult: 'Тобі треба для основи', second: 'Тобі треба в другій команді', youth: 'Норма клубу' }[where.team],
+    normAcc: { adult: 'планку основи для тебе', second: 'планку другої команди', youth: 'норму клубу' }[where.team],
     facts: [['Підпозиція', form.subposition], ['Фізичний акцент', hero.accent], ['Статус у команді', status || 'ще не визначено'],
-      ...(where.team === 'adult' ? [['Рівень основи · тобі треба', `${Math.round(where.full)} · ${Math.round(where.norm)}`]] : [])],
+      ...(where.team === 'youth' ? [] : [[where.team === 'second' ? 'Основа: рівень · тобі треба' : 'Рівень основи · тобі треба', `${Math.round(where.full)} · ${Math.round(where.need)}`]]),
+      ...(where.team === 'second' ? [['Друга команда: тобі треба', String(Math.round(where.norm))]] : [])],
     ladder: NUMBERS.season.statuses, status,
     coach: { name: castFor(hero).coach[''], quote: status ? (cool ? COACH_NOW_COOL : COACH_NOW)[status] : COACH_WAIT },
   };

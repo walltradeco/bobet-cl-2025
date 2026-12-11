@@ -5,10 +5,13 @@
 // До 18 — ріст за командою й щаблем; з 19 — свої виміряні числа за віком (`bridge.late`): ріст, тренер, купівля, пари прориву.
 // 10.12 (крок 3а): клуб героя міняється (`game/transfers.js`) — планка рахується для будь-якого з клубів світу, а підсумки клубу (кубок, титул, виживання) —
 // формулою симулятора з таблиць клубу й внеску героя.
+// 11.12 (крок 3б): друга команда (`career.team === 'second'`, №560–564, №644) — той самий клуб, нижча планка, свій виміряний ріст; слави як у молодіжці, трофеїв
+// основної команди нема; наприкінці сезону герой повертається під планку основи, і тренер може покликати (`transfers.open`).
 import { NUMBERS } from './data-numbers.js';
 import { clamp, next } from './rng.js';
 
 const B = NUMBERS.bridge;
+const SECOND = NUMBERS.second;
 const SEASON = NUMBERS.season;
 export const FIRST_AGE = B.ages.first;
 export const LAST_SEASON = B.ages.last - B.ages.first + 1;
@@ -55,10 +58,11 @@ export const youthEase = (state) => (state.career.age <= B.adult.ease_to ? B.adu
 export const clubLevel = (state, club) => clubBar(state, club) + youthEase(state);
 
 // Норма команди на цей сезон: молодіжка — як на 17 (різниця ≤ 0,1), доросла — планка основи клубу + зсув клубу в цій кар'єрі (+ купівля суперника на позицію,
-// + поправка «слабкого клубу рівня 2», №556).
+// + поправка «слабкого клубу рівня 2», №556), друга команда — планка основи мінус `gap` (суперники з нижчого дивізіону, №564; куплені в основу її не міняють).
 export function norm(state) {
   const c = state.career;
   if (c.team === 'youth') return SEASON.norm[state.hero.club];
+  if (c.team === 'second') return clubBar(state, state.hero.club) + c.off - SECOND.gap;
   return clubBar(state, state.hero.club) + c.off + ((c.world && c.world.bump) || 0);
 }
 
@@ -71,7 +75,7 @@ export const rungFrom = (x, cuts) => cuts.filter((c) => x >= c).length;
 export function openWorld(state) {
   const c = state.career;
   const L = B.late[c.age];                                    // з 19 років — свої частоти (№858)
-  const coach = next(state) < (L ? L.coach : B.world.coach[c.team]);
+  const coach = next(state) < (L ? L.coach : B.world.coach[c.team]);      // тренер основи — і для другої команди (той самий клуб)
   const bought = c.team === 'adult' && next(state) < (L ? L.bought : B.world.bought);
   c.world = { coach, bought, bump: bought ? c.var.bump : 0 };
   if (coach) {
@@ -84,6 +88,7 @@ export function openWorld(state) {
 // Ріст показників за сезон замість «Твого тижня»: виміряне середнє команди (молодіжка / доросла), помножене на щабель минулого сезону й поділене на середній множник вибірки.
 export function growth(state) {
   const c = state.career;
+  if (c.team === 'second') return { ...SECOND.growth[c.age] };   // №564: свій множник тренування, не залежить від щабля — виміряно на симуляторі
   const L = B.late[c.age];
   if (L) return { ...L.growth[c.prevRung] };                  // 19–21: виміряне для віку й щабля минулого сезону
   const G = B.growth[c.team];
@@ -94,7 +99,7 @@ export function growth(state) {
 }
 
 // Кульмінація (5-та картка) дорослої команди: кубок, титул, виживання — формулою симулятора (`season_titles` + `final_state`): основа з таблиці клубу, а внесок
-// героя (різниця до норми, коли щабель «Основа» й вище) додає шансів. У молодіжці титулів основи нема.
+// героя (різниця до норми, коли щабель «Основа» й вище) додає шансів. У молодіжці й другій команді титулів основи нема (№550, №644).
 export function finalFacts(state) {
   const c = state.career;
   if (c.team !== 'adult') return {};
@@ -184,12 +189,14 @@ export function close(state, v) {
   const c = state.career;
   const K = B.carry;
   const youth = c.team === 'youth';
+  const second = c.team === 'second';
+  const junior = youth || second;                                // №644: друга команда щодо слави, трофеїв і слабких сезонів — «як молодіжка»
   const st = state.stats;
   const m = minutes(state, v.rung, v.trust, v.miss);
   const brightN = bright(state, m, v.healthy ?? v.avg, v.q, v.marks, v.miss);
-  // слава: накопичувачі Поп і Реп спадають (×0,6 / ×0,85) і ростуть яскравими матчами й трофеями; у молодіжці приріст ×0,25
-  const cut = youth ? K.youth_fame : 1;
-  const titles = c.world && !youth ? Number(!!c.world.title_won) + Number(!!c.world.cup_won) : 0;
+  // слава: накопичувачі Поп і Реп спадають (×0,6 / ×0,85) і ростуть яскравими матчами й трофеями; у молодіжці й другій команді приріст ×0,25
+  const cut = junior ? K.youth_fame : 1;
+  const titles = c.world && !junior ? Number(!!c.world.title_won) + Number(!!c.world.cup_won) : 0;
   const pf = (st.pop - K.p0) / K.kp;
   const rf = (st.rep - K.r0) / K.kr;
   st.pop = clamp(K.p0 + K.kp * (pf * K.pop_decay + K.fame_bright * brightN * cut), 0, 100);
@@ -208,19 +215,23 @@ export function close(state, v) {
       prevRung = Math.min(v.rung, rungFrom(gap, B.adult.cuts));
     }
   }
+  // з другої команди (№563): статус у другій в основу не переноситься — щабель не вищий за «очікуваний» там, а тренер основи кличе з «планка − sec»
+  const overMain = second ? v.rating - bar(state) - c.off : null;
+  if (second) prevRung = Math.min(v.rung, rungFrom(overMain, B.adult.cuts));
+  const callUp = second && c.age + 1 <= SECOND.ages[1] && overMain >= -(c.mv.sec ?? SECOND.call);
   const br = breakthrough(state, v.rung, brightN);
   c.history.push({ season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: !!c.loan, rating: v.rating, status: v.rung, mark: v.mark, delta: v.delta, bright: brightN, minutes: m,
     trust: st.trust, called, n: br ? br.n : null, breakthrough: br && br.hit ? br.gain : null,
     goals: v.goals, assists: v.assists, matches: v.matches, injury: v.injury ?? null, missed: v.miss || 0,
-    title_won: !youth && !!(c.world && c.world.title_won), cup_won: !youth && !!(c.world && c.world.cup_won) });
+    title_won: !junior && !!(c.world && c.world.title_won), cup_won: !junior && !!(c.world && c.world.cup_won) });
   c.hardBack = v.injury === 2;                                  // «Назад до команди» — після важкої травми минулого сезону
-  c.low = youth || c.loan ? 0 : v.rung <= 1 ? c.low + 1 : 0;     // слабкі сезони поспіль («Резерв» чи гірше) — як у симуляторі
+  c.low = junior || c.loan ? 0 : v.rung <= 1 ? c.low + 1 : 0;    // слабкі сезони поспіль («Резерв» чи гірше) — як у симуляторі
   c.rungs[c.age] = v.rung;
   c.prevRung = prevRung;
-  c.prevDelta = v.delta;
+  c.prevDelta = second ? overMain : v.delta;
   c.stint += 1;
-  if (called) c.team = 'adult';
+  if (called || second) c.team = 'adult';                        // з другої команди повертаємось у клуб; лишитись у ній можна у вікні
   c.age += 1;
   c.seasonNo += 1;
-  return { called, breakthrough: br };
+  return { called, breakthrough: br, second: second ? { callUp } : null };
 }

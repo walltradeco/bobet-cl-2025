@@ -60,13 +60,15 @@ function injury(view, hero) {
 }
 
 function matchIntro(view) {
-  return `<article class="card dialogue-scene play-box">${progress(view, 'Матч')}<h1 class="play-title">${view.big ? capital(view.big) : `Матч ${view.episode}`}</h1><p class="play-text">${view.big ? 'Останній матч сезону. Трибуни повні, і всі пам’ятатимуть, як ти його зіграв.' : 'Молодіжна команда виходить на поле.'}</p>${nextButton('Вийти на поле')}</article>`;
+  const who = view.team === 'youth' ? 'Молодіжна команда' : view.team === 'second' ? esc(view.second) : 'Основна команда';
+  return `<article class="card dialogue-scene play-box">${progress(view, 'Матч')}<h1 class="play-title">${view.big ? capital(view.big) : `Матч ${view.episode}`}</h1><p class="play-text">${view.big ? 'Останній матч сезону. Трибуни повні, і всі пам’ятатимуть, як ти його зіграв.' : `${who} виходить на поле.`}</p>${nextButton('Вийти на поле')}</article>`;
 }
 
 const badge = (name) => esc(name.replace(/[^А-ЯІЇЄҐа-яіїєґ]/g, '').slice(0, 3).toUpperCase());
 
 function board(view, hero, note, score = view.score) {
-  return `<header class="match-score"><div><span>${badge(hero.club)}</span><strong>${esc(hero.club)}${view.team === 'adult' ? '' : ' · молодь'}</strong></div><b>${score[0]} : ${score[1]}</b><div><span>${badge(view.opponent)}</span><strong>${esc(view.opponent)}</strong></div><em>${view.big ? `${capital(view.big)} · ` : ''}${note}</em></header>`;
+  const side = view.team === 'second' ? view.second : hero.club;      // друга команда зветься власним іменем (№559, №560)
+  return `<header class="match-score"><div><span>${badge(hero.club)}</span><strong>${esc(side)}${view.team === 'youth' ? ' · молодь' : ''}</strong></div><b>${score[0]} : ${score[1]}</b><div><span>${badge(view.opponent)}</span><strong>${esc(view.opponent)}</strong></div><em>${view.big ? `${capital(view.big)} · ` : ''}${note}</em></header>`;
 }
 
 const matchBox = (view, hero, note, inner) => `<section class="match-stage play-box play-match">${board(view, hero, note)}<div class="match-focus">${inner}</div></section>`;
@@ -131,8 +133,8 @@ function whistle(view, hero) {
     `<p class="play-text play-lead">${esc(view.whistle)}</p><div class="coach-order"><span class="eyebrow">Тренер після матчу</span><p class="play-quote">${esc(view.verdict)}</p>${view.coach ? `<div class="play-effects"><span class="${view.coach > 0 ? 'up' : 'down'}">${view.coach > 0 ? '▲' : '▼'} Довіра тренера</span></div>` : ''}</div><p class="play-note">${own ? `Твоє в матчі — ${own}.` : 'Без голів, асистів і порятунків.'}</p><div class="play-grade">${tag(kind, `Для сезону: ${label}`)}<p>${why}</p></div>${nextButton(view.episode === view.episodes ? 'Підсумок сезону' : 'Далі')}`);
 }
 
-// Трансферне вікно між сезонами (крок 3а): пропозиції клубів, оренда, прохання піти. Рішення приймає гравець. Показуємо лише те, що є в правилах
-// (№888, №890): норму основи клубу й твій рейтинг цифрами; «обіцяної ролі», зарплати й терміну контракту нема.
+// Трансферне вікно між сезонами (кроки 3а й 3б): пропозиції клубів, оренда, друга команда, прохання піти. Рішення приймає гравець. Показуємо лише те, що є
+// в правилах (№888, №890): норму основи клубу, норму другої команди й твій рейтинг цифрами; «обіцяної ролі», зарплати й терміну контракту нема.
 const CLUB_LEVEL = { 5: 'Топ-клуб', 4: 'Сильний клуб', 3: 'Міцний клуб', 2: 'Скромний клуб' };
 const OFFER_NOTE = {
   toptop: 'Великий клуб кличе саме тебе.',
@@ -151,25 +153,38 @@ function clubPick(o, attr, i, cta) {
   return `<button type="button" class="pick" data-${attr}="${i}"><b class="avatar">${monogram(o.club)}</b><strong>${esc(o.club)}</strong><span>${o.land} · ${CLUB_LEVEL[o.level]}</span><span>${bars(o)}</span>${note ? `<span>${note}</span>` : ''}<em>${cta}</em></button>`;
 }
 
+// Друга команда (№560–564): пояснення простими словами, її планка й кнопка. Планка нижча за основу, бо суперники з нижчого дивізіону.
+const secondBlock = (view, cta) => `<div class="coach-order"><span class="eyebrow">Друга команда</span><strong>${esc(view.team)}</strong><p>Той самий клуб, суперники з нижчого дивізіону. Там тобі треба ${view.teamNorm}, тож і статус, і ігрового часу буде більше. Тренер основи бачить тебе щотижня й покличе, коли підростеш.</p></div><button type="button" class="button secondary play-next" data-second>${cta}</button>`;
+
 function windowScreen(view) {
   const own = esc(view.own);
   const you = `Твій рейтинг — ${view.rating}. «Тобі треба» — скільки зараз досить, щоб грати в основі: молодим до 21 року планка нижча.`;
   if (view.phase === 'loan') {
-    const lead = view.bought ? `«${own}» тебе купив і віддає в оренду на сезон. Обери, де грати.` : `«${own}» відпускає тебе на сезон. Обери, де грати.`;
-    return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Куди в оренду?</h1><p class="play-text">${lead}</p><p class="play-note">${you}</p><div class="pick-grid">${view.loans.map((o, i) => clubPick(o, 'loan', i, 'Поїхати →')).join('')}</div>${view.bought ? '' : '<button type="button" class="button secondary play-next" data-stay>Передумати й лишитись</button>'}</article>`;
+    const lead = !view.bought ? `«${own}» відпускає тебе на сезон. Обери, де грати.`
+      : view.loans.length ? `«${own}» тебе купив. Обери, де грати цей сезон.` : `«${own}» тебе купив. Вирішуй, де грати цей сезон.`;
+    const stay = !view.bought ? '<button type="button" class="button secondary play-next" data-stay>Передумати й лишитись</button>'
+      : view.loans.length ? '' : `<button type="button" class="button play-next" data-stay>Лишитись у клубі «${own}»</button>`;
+    return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">${view.canSecond ? 'Оренда чи друга команда?' : 'Куди в оренду?'}</h1><p class="play-text">${lead}</p><p class="play-note">${you}</p><div class="pick-grid">${view.loans.map((o, i) => clubPick(o, 'loan', i, 'Поїхати →')).join('')}</div>${view.canSecond ? secondBlock(view, 'Піти в другу команду') : ''}${stay}</article>`;
   }
   const lead = view.back
     ? `Оренда в «${esc(view.back.from)}» скінчилась: ти знову гравець клубу «${esc(view.back.to)}».`
-    : view.offers.length ? 'Є клуби, яким ти цікавий. Вирішуєш ти.' : 'Пропозицій нема, але щось можна змінити самому.';
+    : view.fromSecond
+      ? (view.callUp ? `Сезон у другій команді позаду, і тренер основи кличе тебе в першу команду${view.rating < view.norm ? ', хоч до планки ще трохи' : ''}. Вирішуєш ти.` : `Сезон у другій команді позаду. Тренер основи поки не кличе.`)
+      : view.offers.length ? 'Є клуби, яким ти цікавий. Вирішуєш ти.' : 'Пропозицій нема, але щось можна змінити самому.';
+  const second = view.canSecond && !view.callUp ? secondBlock(view, view.fromSecond ? 'Ще сезон у другій команді' : 'Піти в другу команду') : '';
   const offers = view.offers.length
     ? `<span class="eyebrow" style="margin-top:18px">Тебе кличуть</span><div class="pick-grid">${view.offers.map((o, i) => clubPick(o, 'offer', i, 'Перейти →')).join('')}</div>` : '';
   const ask = [
-    view.canLoan && '<p class="play-note">Ти мало граєш. Можна попроситися в оренду.</p><button type="button" class="button secondary play-next" data-ask-loan>Попроситися в оренду</button>',
+    view.canLoan && '<p class="play-note">В основі поки гратимеш мало. Можна попроситися в оренду.</p><button type="button" class="button secondary play-next" data-ask-loan>Попроситися в оренду</button>',
     view.refused.loan && '<p class="play-note">В оренду клуб не відпускає: ти потрібен тут.</p>',
     view.sale && `<p class="play-note">Можна попроситися на трансфер: є «${esc(view.sale.club)}» (${view.sale.land}). ${bars(view.sale)}.</p><button type="button" class="button secondary play-next" data-ask-sale>Попроситися туди</button>`,
     view.refused.sale && '<p class="play-note">Клуб тебе не відпускає.</p>',
   ].filter(Boolean).join('');
-  return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Тобі ${view.age}. Де гратимеш?</h1><p class="play-text">${lead}</p><div class="coach-order"><span class="eyebrow">Твій клуб</span><strong>${own}</strong><p>${CLUB_LEVEL[view.level]} · ${bars(view).toLowerCase()}.${view.last ? ` Твій статус тут минулого сезону — «${view.last}».` : ''}</p></div><p class="play-note">${you}</p>${offers}${ask}<button type="button" class="button play-next" data-stay>Лишитись у клубі «${own}»</button></article>`;
+  // Кличе в основу (№563): рішення за гравцем — піти чи лишитись у другій команді.
+  const stay = view.callUp
+    ? `<button type="button" class="button play-next" data-stay>Піти в основу «${own}»</button><button type="button" class="button secondary play-next" data-second>Лишитись у другій команді</button>`
+    : `<button type="button" class="button play-next" data-stay>${view.fromSecond ? `Повернутись в основу «${own}»` : view.canSecond ? 'Лишитись в основній команді' : `Лишитись у клубі «${own}»`}</button>`;
+  return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Тобі ${view.age}. Де гратимеш?</h1><p class="play-text">${lead}</p><div class="coach-order"><span class="eyebrow">Твій клуб</span><strong>${own}</strong><p>${CLUB_LEVEL[view.level]} · ${bars(view).toLowerCase()}.${view.last ? ` Твій статус тут минулого сезону — «${view.last}».` : ''}</p></div><p class="play-note">${you}</p>${second}${offers}${ask}${stay}</article>`;
 }
 
 // Сезонний звіт — у `scr-report.js` (екран «B» з макета, №871).
@@ -242,7 +257,7 @@ export function bind(app, { rerender, go }) {
     rerender({ fresh: true });
   };
   root.addEventListener('click', (event) => {
-    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-ask-loan],[data-ask-sale],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
+    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
     if (!target) return;
     const data = target.dataset;
     if (data.skills !== undefined || data.skillsBack !== undefined) {
@@ -255,6 +270,7 @@ export function bind(app, { rerender, go }) {
     else if (data.offer !== undefined) move((state) => game.chooseWindow(state, { kind: 'offer', i: Number(data.offer) }));
     else if (data.loan !== undefined) move((state) => game.chooseWindow(state, { kind: 'loan', i: Number(data.loan) }));
     else if (data.stay !== undefined) move((state) => game.chooseWindow(state, { kind: 'stay' }));
+    else if (data.second !== undefined) move((state) => game.chooseWindow(state, { kind: 'second' }));
     else if (data.askLoan !== undefined) move((state) => game.chooseWindow(state, { kind: 'ask_loan' }));
     else if (data.askSale !== undefined) move((state) => game.chooseWindow(state, { kind: 'ask_sale' }));
     else if (data.finish !== undefined) move(game.finish);             // після 21: «Завершити» (№858)
