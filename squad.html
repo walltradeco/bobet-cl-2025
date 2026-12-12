@@ -326,7 +326,12 @@ table.f1 tbody tr:last-child td{border-bottom:none}
 .sq-lock.none{border-style:solid;color:var(--dim)}
 .lockbox{margin:6px 0 12px;padding:14px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:14px;line-height:1.5;background:var(--panel2)}
 /* 🔥 All-in: усі 8 у рамці й без притушення лавки; ⚡ 2x позиційного буста — чип як К/V */
-.squad-tiles.aiframe{display:inline-flex;padding:6px 8px;border:2px solid #ff8a3d;border-radius:12px;box-shadow:0 0 14px rgba(255,138,61,.22)}
+.squad-tiles.aiframe,.squad-tiles.apframe{display:inline-flex;position:relative;margin-top:6px;padding:6px 8px;border:2px solid #ff8a3d;border-radius:12px;box-shadow:0 0 14px rgba(255,138,61,.22)}
+/* 12.12 (Богдан): 🤖 Автопілот — така сама рамка, але синя (колір його рядка в «Бусти й капітани»), і ОБИДВІ рамки (🔥 All-in теж) мають підпис на рамці. Ціль ×2 Автопілота до матчів невідома, тож позначаємо склад. Лавка Автопілота не світиться — вона лише в бонусі/заміні */
+.squad-tiles.apframe{border-color:#5E97D0;box-shadow:0 0 14px rgba(94,151,208,.22)}
+.squad-tiles .apchip{position:absolute;top:-11px;left:12px;background:var(--panel2);color:#8fc0ee;border:1px solid #5E97D0;border-radius:6px;padding:0 7px;font-family:var(--mono);font-size:10px;font-weight:700;line-height:15px;white-space:nowrap}
+.squad-tiles .apchip.ai{color:#ffb86b;border-color:#ff8a3d}
+.stile .cc.ap{background:#1d3550;color:#bfe0ff;border-color:#5E97D0}   /* 🤖 ×2 — гравець, якому Автопілот дав подвоєння */
 .stile.bn.ai:not(.dnp){opacity:1}
 .stile .cc.p{background:var(--panel2);color:#ffb86b;border-color:#ffb86b}
 /* підсумок бустів і капітанів (відкривається разом зі складами) */
@@ -2476,7 +2481,7 @@ function tileHtml(x,isBench){
   if(rl) tip+= rl==='К'? ' · капітан' : ' · віце';
   if(x.pb) tip+=' · буст '+POSB[x.pb].name;
   const badge = x.bonusOnly? `<span class="cc" data-tiph data-tip="Автопілот: запасний, що не заходить на заміну — його очки додаються один раз (бонус)">🤖 +${x.pts}</span>`
-                : x.dbl? `<span class="cc" data-tiph data-tip="${rl==='К'?'Капітан':rl==='V'?'Віце':x.pb?'Буст '+POSB[x.pb].name:'Автопілот'}: очки ×2">${rl?rl+' ':(x.pb?'⚡ ':'')}×2</span>`
+                : x.dbl? `<span class="cc${(!rl&&!x.pb)?' ap':''}" data-tiph data-tip="${rl==='К'?'Капітан':rl==='V'?'Віце':x.pb?'Буст '+POSB[x.pb].name:'Автопілот'}: очки ×2">${rl?rl+' ':(x.pb?'⚡ ':'🤖 ')}×2</span>`   /* 12.12: без К/V і без позиційного буста ×2 дає лише Автопілот → значок 🤖 */
                 : (rl? `<span class="cc ${rl==='V'?'v':'w'}" data-tiph data-tip="${rl==='К'?'Капітан':'Віце'}">${rl}</span>`
                    : (x.pb? `<span class="cc p" data-tiph data-tip="Буст ${POSB[x.pb].name}: ×2, якщо зіграє">⚡ 2x</span>` : ''));
   return `<div class="${cls}" style="--club:${clubCol(x.cid)}" data-tiph data-tip="${esc(tip)}">
@@ -2491,12 +2496,14 @@ function tiles(pid){
   if(rnd && !revealed(rnd)) return lockTile(pid,rnd);       // раніше тут була заглушка зі складу в ростері — це не справжній лайнап
   if(rnd && !liveRowsOf(pid,rnd.id) && !S.lineup.some(l=>l.participant_id===pid && l.round_id===rnd.id))
     return '<div class="sq-lock none"><span>склад на цей вікенд не виставлено</span></div>';
-  const ab=rnd? boostOf(pid,rnd.id) : null, allin=!!(ab && ab.boost==='squad_all_in');
+  const ab=rnd? boostOf(pid,rnd.id) : null, allin=!!(ab && ab.boost==='squad_all_in'), auto=!!(ab && ab.boost==='squad_autopilot');
+  const apT=(auto && ab.target_player)? plOf(ab.target_player) : null;   // 12.12: хто отримав ×2 (відомо, коли хтось зіграв)
+  const apTip='🤖 Автопілот: ×2 отримує найкращий серед гравців, чиї очки зараховуються (основа, що зіграла, і запасний, що зайшов на заміну)'+((apT && apT.name)? ' · зараз ×2 на '+lastName(apT.name) : ' · хто саме — стане відомо, коли хтось зіграє');
   const cells=startFive(pid).slice(0,5).map(x=>{ x.ai=allin; return tileHtml(x,false); });
   while(cells.length<5) cells.push('<div class="stile empty"><span class="ab">—</span></div>');
   const bcells=benchThree(pid).slice(0,3).map(x=>{ x.ai=allin; return tileHtml(x,true); });
   while(bcells.length<3) bcells.push('<div class="stile bn empty"><span class="ab">—</span></div>');
-  return `<div class="squad-tiles${allin?' aiframe':''}"${allin?' data-tiph data-tip="🔥 All-in: очки дають усі 8 гравців"':''}>${cells.join('')}<span class="sq-gap" aria-hidden="true"></span>${bcells.join('')}</div>`;
+  return `<div class="squad-tiles${allin?' aiframe':auto?' apframe':''}"${allin?' data-tiph data-tip="🔥 All-in: очки дають усі 8 гравців"':auto?` data-tiph data-tip="${esc(apTip)}"`:''}>${auto?'<span class="apchip">🤖 Автопілот ×2</span>':allin?'<span class="apchip ai">🔥 All-in · усі 8</span>':''}${cells.join('')}<span class="sq-gap" aria-hidden="true"></span>${bcells.join('')}</div>`;
 }
 
 // банер вікенду (рішення Богдана 11.10): скільки матчів зіграно і чому вікенд ще не закрито. Рахується з розкладу (market_fixtures) — окремих даних нема;
