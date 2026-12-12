@@ -135,7 +135,7 @@ function whistle(view, hero) {
     `<p class="play-text play-lead">${esc(view.whistle)}</p><div class="coach-order"><span class="eyebrow">Тренер після матчу</span><p class="play-quote">${esc(view.verdict)}</p>${view.coach ? `<div class="play-effects"><span class="${view.coach > 0 ? 'up' : 'down'}">${view.coach > 0 ? '▲' : '▼'} Довіра тренера</span></div>` : ''}</div><p class="play-note">${own ? `Твоє в матчі — ${own}.` : 'Без голів, асистів і порятунків.'}</p><div class="play-grade">${tag(kind, `Для сезону: ${label}`)}<p>${why}</p></div>${nextButton(view.episode === view.episodes && !view.more ? 'Підсумок сезону' : 'Далі')}`);
 }
 
-// Трансферне вікно між сезонами (кроки 3а й 3б): пропозиції клубів, оренда, друга команда, прохання піти. Рішення приймає гравець. Показуємо лише те, що є
+// Трансферне вікно між сезонами (кроки 3а й 3б): пропозиції клубів, оренда, друга команда, прохання піти, продаж без згоди з 22 (№905). Рішення приймає гравець. Показуємо лише те, що є
 // в правилах (№888, №890): норму основи клубу, норму другої команди й твій рейтинг цифрами; «обіцяної ролі», зарплати й терміну контракту нема.
 const CLUB_LEVEL = { 5: 'Топ-клуб', 4: 'Сильний клуб', 3: 'Міцний клуб', 2: 'Скромний клуб' };
 const OFFER_NOTE = {
@@ -176,10 +176,11 @@ function dealScreen(view) {
   const risk = Math.round(d.risk * 100);
   const lead = d.type === 'own'
     ? (d.first ? `«${club}» пропонує тобі перший дорослий контракт.` : `Твій контракт скінчився, і «${club}» пропонує новий.`)
-    : d.type === 'free' ? `Твій клуб контракт не подовжує. «${club}» готовий тебе взяти.` : `Перш ніж перейти в «${club}», треба домовитись про зарплату.`;
+    : d.type === 'free' ? `Твій клуб контракт не подовжує. «${club}» готовий тебе взяти.`
+      : d.type === 'force' ? `«${own}» тебе продає, а «${club}» готовий взяти.` : `Перш ніж перейти в «${club}», треба домовитись про зарплату.`;
   const refuse = d.type === 'own'
     ? 'Якщо клуб відмовить, ти обереш, що далі: лишитись, попросити трансфер чи прийняти запрошення.'
-    : d.type === 'free' ? 'Якщо клуб відмовить у надбавці, ти все одно перейдеш — на його умовах.'
+    : d.type === 'free' || d.type === 'force' ? 'Якщо клуб відмовить у надбавці, ти все одно перейдеш — на його умовах.'
       : d.after ? `Якщо «${club}» відмовить, ти лишишся в «${own}».` : `Якщо «${club}» відмовить, його пропозиція зникне, а ти лишишся там, де є.`;
   const ask = [
     ['Не просити', 'Відмови не буде.'],
@@ -228,7 +229,8 @@ function windowScreen(view) {
   if (view.phase === 'asked') return askedScreen(view);
   if (view.phase === 'signed') return signedScreen(view);
   const own = esc(view.own);
-  const you = `Твій рейтинг — ${view.rating}. «Тобі треба» — орієнтир, щоб грати в основі (молодим до 21 року треба менше); статус залежить ще й від довіри тренера, клубу та удачі.`;
+  const young = !view.ease ? '' : view.age <= 21 ? ' (молодим до 21 року треба менше)' : ` (тобі поки на ${view.ease} менше за рівень основи, з 24 — як усім)`;
+  const you = `Твій рейтинг — ${view.rating}. «Тобі треба» — орієнтир, щоб грати в основі${young}; статус залежить ще й від довіри тренера, клубу та удачі.`;
   if (view.phase === 'loan') {
     const lead = !view.bought ? `«${own}» відпускає тебе на сезон. Обери, де грати.`
       : view.loans.length ? `«${own}» тебе купив. Обери, де грати цей сезон.` : `«${own}» тебе купив. Вирішуй, де грати цей сезон.`;
@@ -236,14 +238,18 @@ function windowScreen(view) {
       : view.loans.length ? '' : `<button type="button" class="button play-next" data-stay>Лишитись у клубі «${own}»</button>`;
     return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">${view.canSecond ? 'Оренда чи друга команда?' : 'Куди в оренду?'}</h1><p class="play-text">${lead}</p><p class="play-note">${you}</p><div class="pick-grid">${view.loans.map((o, i) => clubPick(o, 'loan', i, 'Поїхати →')).join('')}</div>${view.canSecond ? secondBlock(view, 'Піти в другу команду') : ''}${stay}</article>`;
   }
+  const sold = view.forced.length > 0;                // №905: клуб продає — лишитись не можна
   const lead = view.back
     ? `Оренду в клубі «${esc(view.back.from)}» завершено: ти знову гравець клубу «${esc(view.back.to)}».`
     : view.fromSecond
       ? (view.callUp ? `Сезон у другій команді позаду, і тренер основи кличе тебе в першу команду${view.rating < view.norm ? ', хоч твій рейтинг ще трохи нижчий за «тобі треба»' : ''}. Вирішуєш ти.` : `Сезон у другій команді позаду. Тренер основи поки не кличе.`)
-      : view.offers.length ? 'Є клуби, яким ти цікавий. Вирішуєш ти.' : view.free ? 'Інших пропозицій нема.' : view.canLoan || view.canSale || view.canSecond ? 'Пропозицій нема, але щось можна змінити самому.' : 'Пропозицій нема.';
+      : sold ? `Два слабкі сезони поспіль — «${own}» вирішив тебе продати. Лишитись не вийде: обери, куди перейти.`
+        : view.offers.length ? 'Є клуби, яким ти цікавий. Вирішуєш ти.' : view.free ? 'Інших пропозицій нема.' : view.canLoan || view.canSale || view.canSecond ? 'Пропозицій нема, але щось можна змінити самому.' : 'Пропозицій нема.';
   const second = view.canSecond && !view.callUp ? secondBlock(view, view.fromSecond ? 'Ще сезон у другій команді' : 'Піти в другу команду') : '';
+  const buyers = sold
+    ? `<span class="eyebrow" style="margin-top:18px">Куди тебе продають</span><div class="pick-grid">${view.forced.map((o, i) => clubPick(o, 'forced', i, 'Домовитись →')).join('')}</div>` : '';
   const offers = view.offers.length
-    ? `<span class="eyebrow" style="margin-top:18px">Тебе кличуть</span><div class="pick-grid">${view.offers.map((o, i) => clubPick(o, 'offer', i, 'Домовитись →')).join('')}</div>` : '';
+    ? `<span class="eyebrow" style="margin-top:18px">${sold ? 'Є ще пропозиції' : 'Тебе кличуть'}</span><div class="pick-grid">${view.offers.map((o, i) => clubPick(o, 'offer', i, 'Домовитись →')).join('')}</div>` : '';
   const ask = [
     view.canLoan && '<p class="play-note">В основі поки гратимеш мало. Можна попроситися в оренду.</p><button type="button" class="button secondary play-next" data-ask-loan>Попроситися в оренду</button>',
     view.refused.loan && '<p class="play-note">В оренду клуб не відпускає: ти потрібен тут.</p>',
@@ -252,14 +258,15 @@ function windowScreen(view) {
   ].filter(Boolean).join('');
   // Кличе в основу (№563): рішення за гравцем — піти чи лишитись у другій команді. Клуб не подовжив контракт (№753) — «лишитись» нема.
   const talk = view.need === 'first' ? ' і підписати контракт' : view.need === 'renew' ? ' і домовитись про контракт' : '';
-  const stay = view.free
-    ? `<span class="eyebrow" style="margin-top:18px">Куди беруть</span><div class="pick-grid">${clubPick(view.free, 'free', 0, 'Домовитись →')}</div>`
-    : view.callUp
-      ? `<button type="button" class="button play-next" data-stay>Піти в основу «${own}»</button><button type="button" class="button secondary play-next" data-second>Лишитись у другій команді</button>`
-      : `<button type="button" class="button play-next" data-stay>${view.fromSecond ? `Повернутись в основу «${own}»` : view.canSecond ? 'Лишитись в основній команді' : `Лишитись у клубі «${own}»`}${talk}</button>`;
+  const stay = sold ? ''
+    : view.free
+      ? `<span class="eyebrow" style="margin-top:18px">Куди беруть</span><div class="pick-grid">${clubPick(view.free, 'free', 0, 'Домовитись →')}</div>`
+      : view.callUp
+        ? `<button type="button" class="button play-next" data-stay>Піти в основу «${own}»</button><button type="button" class="button secondary play-next" data-second>Лишитись у другій команді</button>`
+        : `<button type="button" class="button play-next" data-stay>${view.fromSecond ? `Повернутись в основу «${own}»` : view.canSecond ? 'Лишитись в основній команді' : `Лишитись у клубі «${own}»`}${talk}</button>`;
   const note = view.note ? `<p class="play-note"><strong>«${esc(view.note.club)}» такої зарплати не дав — його пропозиція зникла.</strong></p>` : '';
-  const kept = view.free ? ' Клуб контракт не подовжує.' : '';
-  return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Тобі ${view.age}. Де гратимеш?</h1><p class="play-text">${lead}</p>${note}<div class="coach-order"><span class="eyebrow">Твій клуб</span><strong>${own}</strong><p>${CLUB_LEVEL[view.level]} · ${bars(view).toLowerCase()}.${view.last ? ` Твій статус тут минулого сезону — «${view.last}».` : ''}${contractLine(view)}${kept}</p></div><p class="play-note">${you}</p>${second}${offers}${ask}${stay}</article>`;
+  const kept = view.free ? ' Клуб контракт не подовжує.' : sold ? ' Клуб тебе продає.' : '';
+  return `<article class="card dialogue-scene play-box"><span class="eyebrow">Трансферне вікно</span><h1 class="play-title">Тобі ${view.age}. ${sold ? 'Клуб тебе продає' : 'Де гратимеш?'}</h1><p class="play-text">${lead}</p>${note}<div class="coach-order"><span class="eyebrow">Твій клуб</span><strong>${own}</strong><p>${CLUB_LEVEL[view.level]} · ${bars(view).toLowerCase()}.${view.last ? ` Твій статус тут минулого сезону — «${view.last}».` : ''}${contractLine(view)}${kept}</p></div><p class="play-note">${you}</p>${second}${buyers}${offers}${ask}${stay}</article>`;
 }
 
 // Новий клуб чи команда — один рядок перед першою карткою сезону.
@@ -287,8 +294,8 @@ function inner(current) {
   if (skillsOpen && skills.canOpen(view)) return skills.render(current);
   if (view.type === 'window') return windowScreen(view);
   if (view.type === 'summary') return summary(view, current);
-  if (view.type === 'career') return report.careerReport(view, current);   // «Завершити» після 21 (№858)
-  if (view.type === 'limit') return report.limitReport(view, current);     // «Грати далі» після 21: межа проби
+  if (view.type === 'career') return report.careerReport(view, current);   // «Завершити» на зупинці (№858)
+  if (view.type === 'limit') return report.limitReport(view, current);     // «Грати далі» після 26: межа проби
   return movedNote(view, current) + SCREENS[view.type](view, current.game.hero, current.game.match, current.game);
 }
 
@@ -347,7 +354,7 @@ export function bind(app, { rerender, go }) {
     rerender({ fresh: true });
   };
   root.addEventListener('click', (event) => {
-    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
+    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-forced],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
     if (!target) return;
     const data = target.dataset;
     if (data.skills !== undefined || data.skillsBack !== undefined) {
@@ -370,9 +377,10 @@ export function bind(app, { rerender, go }) {
     else if (data.invite !== undefined) move((state) => game.chooseWindow(state, { kind: 'invite', i: Number(data.invite) }));
     else if (data.take !== undefined) move((state) => game.chooseWindow(state, { kind: 'go' }));
     else if (data.free !== undefined) move((state) => game.chooseWindow(state, { kind: 'free' }));
+    else if (data.forced !== undefined) move((state) => game.chooseWindow(state, { kind: 'forced', i: Number(data.forced) }));
     else if (data.signed !== undefined) move((state) => game.chooseWindow(state, { kind: 'next' }));
-    else if (data.finish !== undefined) move(game.finish);             // після 21: «Завершити» (№858)
-    else if (data.on !== undefined) move(game.playOn);                 // після 21: «Грати далі» → межа проби
+    else if (data.finish !== undefined) move(game.finish);             // на зупинці (21, 26): «Завершити» (№858)
+    else if (data.on !== undefined) move(game.playOn);                 // у кінці проби (26): «Грати далі» → межа проби
     else go('#create/1');
   });
   const view = game.screen(trial.get().game);

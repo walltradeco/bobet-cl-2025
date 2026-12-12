@@ -30,6 +30,8 @@ const write = (key, value) => {
 
 const saved = read(KEY);
 let current = saved?.game?.version === 6 ? saved : null;      // 6 — контракти: старі збереження без нових полів не відкриваються
+// До 11.12 після 21 була «межа проби», а тепер гра триває: така збережена проба повертається на підсумок, звідки можна грати далі.
+if (current?.game.season.phase === 'limit' && !game.info(current.game).last) current.game.season.phase = 'summary';
 
 function save() {
   write(KEY, current);

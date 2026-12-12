@@ -9,7 +9,7 @@ import { MATCHES } from './game/injury.js';
 
 const SKILL_STATS = ['sk1', 'sk2', 'sk3', 'fit', 'ment', 'disc'];
 const NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна' };
-const ORDINAL = ['', 'Перший', 'Другий', 'Третій', 'Четвертий', 'П’ятий'];
+const ORDINAL = ['', 'Перший', 'Другий', 'Третій', 'Четвертий', 'П’ятий', 'Шостий', 'Сьомий', 'Восьмий', 'Дев’ятий', 'Десятий'];
 const TEAM = { youth: 'молодіжна команда', adult: 'основна команда', second: 'друга команда' };
 const INJURY = ['легка', 'середня', 'важка'];                       // тяжкість травми (№859)
 const WORDS = { matches: ['матч', 'матчі', 'матчів'], goals: ['гол', 'голи', 'голів'], assists: ['асист', 'асисти', 'асистів'], saves: ['порятунок', 'порятунки', 'порятунків'], trophies: ['трофей', 'трофеї', 'трофеїв'] };
@@ -103,14 +103,17 @@ export function summaryOf(view, state, form) {
     skipped: view.matches === 0 ? `Сезон пропущено через травму: без тебе ${plural(view.out, 'матч', 'матчі', 'матчів')} із ${MATCHES}. Оцінки за такий сезон нема.` : null,
     breakthrough: (view.breakthrough || []).map(({ key, from, to }) => ({ name: label(key), from: num0(from), to: num0(to) })).filter((r) => r.from !== r.to),
     coach: { name: castFor(hero).coach[''], quote: (stepOf(state.stats.trust) <= 1 ? COACH_QUOTE_COOL : COACH_QUOTE)[view.status] },
+    stop: Boolean(view.stop),
     last: Boolean(view.last),
-    // Після сезону у 21 — зупинка (№631, №858): короткий шлях 17 → 21 і вибір «Завершити» чи «Грати далі».
-    footer: view.last
-      ? { title: 'Шлях 17–21 пройдено', text: `${NUMBERS.season.statuses[view.history[0].status] === view.status ? `П’ять сезонів позаду, зараз ти «${view.status}».`
-        : `Починав у молодіжці як «${NUMBERS.season.statuses[view.history[0].status]}», тепер ти «${view.status}».`} Можна завершити тут або грати далі.` }
+    // Зупинки (№631, №856, №858): у 21 — короткий шлях і вибір «Завершити» чи «Грати далі»; у 26 проба поки закінчується.
+    footer: view.stop
+      ? { title: `Шлях 17–${view.age} пройдено`, text: `${NUMBERS.season.statuses[view.history[0].status] === view.status ? `${SEASONS[view.history.length + 1] || 'Сезони'} позаду, зараз ти «${view.status}».`
+        : `Починав у молодіжці як «${NUMBERS.season.statuses[view.history[0].status]}», тепер ти «${view.status}».`} ${view.last ? 'Поки це кінець проби — можна переглянути весь свій шлях.' : 'Можна завершити тут або грати далі.'}` }
       : { title: view.matches === 0 ? 'Сезон позаду' : 'Сезон пройдено', text: `У наступному сезоні тобі ${view.age + 1}.` },
   };
 }
+
+const SEASONS = { 5: 'П’ять сезонів', 10: 'Десять сезонів' };
 
 const num = (value) => String(value).replace('.', ',');
 const change = (m) => (Math.abs(m) < 0.0005 ? 'без змін' : `${m > 0 ? '+' : '−'}${money(Math.abs(m))}`);
@@ -155,7 +158,7 @@ export function reportView(s) {
     ${games}
     ${moneyBlock(s.money)}
     ${verdict}
-    <footer><div><strong>${esc(s.footer.title)}</strong><span>${esc(s.footer.text)}</span></div><div class="ev-actions"><button type="button" class="button ghost" data-skills>Скіли героя</button>${s.last ? '<button type="button" class="button ghost" data-finish>Завершити</button><button type="button" class="button" data-on>Грати далі</button>' : '<button type="button" class="button" data-continue>Грати далі</button>'}</div></footer>
+    <footer><div><strong>${esc(s.footer.title)}</strong><span>${esc(s.footer.text)}</span></div><div class="ev-actions"><button type="button" class="button ghost" data-skills>Скіли героя</button>${s.stop ? `<button type="button" class="button ghost" data-finish>Завершити</button><button type="button" class="button" ${s.last ? 'data-on' : 'data-continue'}>Грати далі</button>` : '<button type="button" class="button" data-continue>Грати далі</button>'}</div></footer>
   </section>`;
 }
 
@@ -171,7 +174,7 @@ export function careerReport(view, current) {
   const best = view.best;
   const last = view.rows[view.rows.length - 1];
   return `<section class="season-stage dashboard-season play-box ev-report ev-career">
-    <header><div><span class="eyebrow">Кар’єру завершено</span><h2>Шлях 17–21</h2><p>${esc(`${hero.name} · ${hero.club} · ${current.form.subposition}`)}</p></div><div class="season-grade"><strong>${last.rating}</strong><span>рейтинг у ${last.age}</span></div></header>
+    <header><div><span class="eyebrow">Кар’єру завершено</span><h2>Шлях 17–${last.age}</h2><p>${esc(`${hero.name} · ${hero.club} · ${current.form.subposition}`)}</p></div><div class="season-grade"><strong>${last.rating}</strong><span>рейтинг у ${last.age}</span></div></header>
     <div class="season-stat-row">${[count(view.matches, 'matches'), count(view.goals, 'goals'), count(view.assists, 'assists'), count(view.titles + view.cups, 'trophies')].map(stat).join('')}</div>
     <div class="ev-path"><span class="eyebrow">Шлях по роках</span><table><thead><tr><th scope="col">Вік</th><th scope="col">Статус</th><th scope="col">Оцінка</th><th scope="col">Рейтинг</th></tr></thead><tbody>${view.rows.map(row).join('')}</tbody></table></div>
     <div class="season-dashboard-grid ev-changes"><div><span class="eyebrow">Найкращий сезон</span><div class="season-change"><span>${years(best.age)} · ${esc(best.status)}</span><strong>${num(best.mark.toFixed(1))}</strong></div></div>
@@ -182,11 +185,11 @@ export function careerReport(view, current) {
   </section>`;
 }
 
-// «Грати далі» після 21: чесна межа проби — 22–26 ще не збудовано (№858).
+// «Грати далі» після 26: чесна межа проби — далі ще не збудовано (№858).
 export function limitReport(view, current) {
   return `<section class="season-stage dashboard-season play-box ev-report">
-    <header><div><span class="eyebrow">Далі — з 22 років</span><h2>Це поки межа проби</h2><p>${esc(`${current.game.hero.name} · ${view.club}`)}</p></div></header>
-    <footer><div><strong>Сезони після 21 ще будуються</strong><span>Свій шлях 17–21 можна переглянути в підсумку.</span></div><div class="ev-actions"><button type="button" class="button ghost" data-again>Нова проба</button><button type="button" class="button" data-finish>Підсумок кар’єри</button></div></footer>
+    <header><div><span class="eyebrow">Далі — з ${view.age + 1} років</span><h2>Це поки межа проби</h2><p>${esc(`${current.game.hero.name} · ${view.club}`)}</p></div></header>
+    <footer><div><strong>Сезони після ${view.age} ще будуються</strong><span>Свій шлях 17–${view.age} можна переглянути в підсумку.</span></div><div class="ev-actions"><button type="button" class="button ghost" data-again>Нова проба</button><button type="button" class="button" data-finish>Підсумок кар’єри</button></div></footer>
   </section>`;
 }
 

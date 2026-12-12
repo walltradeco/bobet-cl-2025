@@ -1,12 +1,12 @@
 // Переходи між клубами (Choice, пробна версія): літнє вікно після сезону в дорослій команді — пропозиції клубів, оренда, коли мало граєш, прохання піти, друга
-// команда клубу й розмова про контракт (перший дорослий, подовження, торг у новому клубі, відмова). Правила й числа — `tools/stories_core/transfers.py` (`offseason`,
-// `summer_end`, `own_contract`, `ask_transfer`, `extra_offers`, `second_ok`, `bought_may_second`; №552, №555–558, №560–564, №588, №596, №601, №644, №658–665,
-// №675–676, №686–689, №693, №697, №699–703, №712, №753–754); числа — `data-numbers.js` (`moves`, `second`, `money`, `bridge.clubs`). Різниця з симулятором: тут
-// вирішує гравець, а не «поведінка гравців симулятора». Не зроблено: привілеї («Мережа», пропозиції топ-клубів). Вигляду тут нема; звіряє `tools/stories_game_check.py`
-// (п. 9, п. 10, п. 11).
+// команда клубу, продаж без згоди з 22 і розмова про контракт (перший дорослий, подовження, торг у новому клубі, відмова). Правила й числа —
+// `tools/stories_core/transfers.py` (`offseason`, `sell`, `summer_end`, `own_contract`, `ask_transfer`, `extra_offers`, `second_ok`, `bought_may_second`;
+// №552, №555–558, №560–564, №588, №596, №601, №644, №658–665, №675–676, №686–689, №693, №697, №699–703, №712, №753–754, №905); числа — `data-numbers.js`
+// (`moves`, `second`, `money`, `bridge.clubs`). Різниця з симулятором: тут вирішує гравець, а не «поведінка гравців симулятора» (продаючи, клуб пропонує 2–3
+// команди — №905, у симуляторі одна). Не зроблено: привілеї («Мережа», пропозиції топ-клубів). Вигляду тут нема; звіряє `tools/stories_game_check.py` (п. 9–11).
 import { NUMBERS } from './data-numbers.js';
 import { clamp, gauss, next } from './rng.js';
-import { clubBar, clubLevel, fork, norm, rungFrom } from './bridge.js';
+import { clubBar, clubLevel, fork, norm, rungFrom, youthEase } from './bridge.js';
 import * as contracts from './contracts.js';
 
 const B = NUMBERS.bridge;
@@ -110,17 +110,41 @@ export function loanOptions(state, level, owner, rating) {
     const ok = whoTakes(state, 2, rating, M.loan.low_off);
     if (ok.length) levels.push({ level: 2, off: M.loan.low_off, ok });
   }
+  return pickList(state, levels, M.loan.n, new Set([owner]));
+}
+
+// До `n` клубів із рівнів `levels` (від найсильнішого): є кілька рівнів — два з найсильнішого, решта — з наступного.
+function pickList(state, levels, n, taken) {
   const out = [];
-  const taken = new Set([owner]);
   for (const { level: L, off, ok } of levels) {
-    while (out.length < M.loan.n) {
+    while (out.length < n) {
       const x = pickClub(state, L, false, taken, ok);
       if (!x) break;
       taken.add(x);
       out.push({ club: x, level: L, off });
-      if (levels.length > 1 && out.length >= 2) break;                  // є кілька рівнів: два з найсильнішого, решта — з наступного
+      if (levels.length > 1 && out.length >= 2) break;
     }
-    if (out.length >= M.loan.n) break;
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+// Продаж без згоди (з 22, №552, №905): клуби, де герой підходить (від свого рівня вниз), 2–3 на вибір; не набралось — слабкі клуби рівня 2.
+export function forcedOptions(state, rating, offers = []) {
+  const own = state.hero.club;
+  const fit = state.career.mv.fit;
+  const taken = new Set([own, ...offers.map((o) => o.club)]);      // хто вже кличе сам, лишається в пропозиціях
+  const levels = [];
+  for (let L = B.levels[own]; L >= 2; L -= 1) {
+    const ok = whoTakes(state, L, rating, -fit).filter((x) => !taken.has(x));
+    if (ok.length) levels.push({ level: L, off: 0, ok });
+  }
+  const out = pickList(state, levels, M.sale.force_n, taken);
+  while (out.length < 2) {
+    const x = pickClub(state, 2, false, taken, null);
+    if (!x) break;
+    taken.add(x);
+    out.push({ club: x, level: 2, off: M.loan.low_off });
   }
   return out;
 }
@@ -241,20 +265,25 @@ export function open(state, { rating, rung, called, second = null }) {
     const options = loanOptions(state, B.levels[own], own, rating);
     if (options.length) loan = { ok: next(state) < c.mv.loanOk, options };
   }
-  // №552: два слабкі сезони поспіль — клуб готовий розійтись (охочість клубу S мінус «свій клуб»); до 21 року лише пропонує. Понад 21 вікна в пробі нема.
-  if (c.low >= 2 && age - 1 <= M.sale.young_to && next(state) < clamp(B.clubs[own][4] / 10 - M.fit_sell * c.clubFit, 0, 1)) {
-    const out = saleTarget(state, rating);
-    if (!offers.some((o) => o.club === out.club)) offers.push({ ...out, kind: 'part' });
+  // №552: два слабкі сезони поспіль — клуб готовий розійтись (охочість клубу S мінус «свій клуб»). До 21 лише пропонує; з 22 продає без згоди (№905):
+  // гравець обирає, куди, а лишитись, піти в оренду чи просити щось у свого клубу вже не можна.
+  let forced = null;
+  if (c.low >= 2 && next(state) < clamp(B.clubs[own][4] / 10 - M.fit_sell * c.clubFit, 0, 1)) {
+    if (age - 1 <= M.sale.young_to) {
+      const out = saleTarget(state, rating);
+      if (!offers.some((o) => o.club === out.club)) offers.push({ ...out, kind: 'part' });
+    } else forced = forcedOptions(state, rating, offers);
   }
-  const sale = status <= 1 && (age > M.loan.max_age || c.low >= 2) ? { ok: next(state) < c.mv.saleOk, offer: saleTarget(state, rating) } : null;      // №588
+  if (forced) loan = null;
+  const sale = !forced && status <= 1 && (age > M.loan.max_age || c.low >= 2) ? { ok: next(state) < c.mv.saleOk, offer: saleTarget(state, rating) } : null;      // №588
   const toSecond = canSecond(state, { rating, status });
-  const need = contracts.need(state);                                    // 'first' · 'renew' · null: розмова зі своїм клубом, якщо герой у ньому лишиться
+  const need = forced ? null : contracts.need(state);                    // 'first' · 'renew' · null: розмова зі своїм клубом, якщо герой у ньому лишиться
   // №753: клуб може не подовжити слабкому — тоді «лишитись» нема, є слабший клуб
   const free = need === 'renew' && !contracts.renews(state, status) ? inviteDown(state, rating, B.levels[own] - 1, offers) : null;
-  const choices = back || second || offers.length || loan || sale || toSecond || free;
+  const choices = back || second || offers.length || loan || sale || toSecond || free || forced;
   if (!choices && !need) return null;
   const last = back || called || second ? null : rung;                   // статус минулого сезону в ЦЬОГО клубу (для екрана; після оренди, молодіжки чи другої команди нема)
-  const window = { phase: 'offers', rating, status, last, club: own, back, offers, loan, sale, refused: {}, bought: null,
+  const window = { phase: 'offers', rating, status, last, club: own, back, offers, loan, sale, forced, refused: {}, bought: null,
     second: toSecond, fromSecond: Boolean(second), callUp: Boolean(second?.callUp), secondBought: false, need, free, deal: null, asked: null, signed: null, note: null, pen: 0 };
   if (!choices) Object.assign(window, { phase: 'deal', deal: { type: 'own', from: null, after: false } });      // вирішувати нема чого — одразу про контракт
   return window;
@@ -277,6 +306,7 @@ function target(state, w) {
   if (type === 'own') return { club: own, level: B.levels[own], off: state.career.off };
   if (type === 'sale') return w.sale.offer;
   if (type === 'free') return w.free;
+  if (type === 'force') return w.forced[i];
   return w.offers[i];
 }
 
@@ -285,7 +315,7 @@ const offerFor = (state, w, t) => contracts.offerSal(state, t.club, t.level, w.r
 // Контракт підписано: чужі пропозиції мовчать; куплений на виріст далі обирає, де грати.
 function signed(state, w, info, then = null) {
   silence(state, w);
-  Object.assign(w, { phase: 'signed', signed: { ...info, then }, deal: null, asked: null, sale: null, free: null, note: null, need: null });
+  Object.assign(w, { phase: 'signed', signed: { ...info, then }, deal: null, asked: null, sale: null, free: null, forced: null, note: null, need: null });
   return false;
 }
 
@@ -327,8 +357,10 @@ function demand(state, w, level) {
     return signed(state, w, { club: t.club, sal: state.career.con.sal, kind: w.need });
   }
   const offer = type === 'offer' ? w.offers.splice(i, 1)[0] : t;
-  if (!got.refused) return sealMove(state, w, offer, base, got.up, got.pen, { kind: type === 'free' ? 'free' : 'new' });
-  if (type === 'free') return sealMove(state, w, offer, base, 0, 0, { kind: 'free', plain: true });      // №753: без команди не лишається — умови клубу без надбавки
+  const kind = type === 'free' ? 'free' : type === 'force' ? 'sold' : 'new';
+  if (!got.refused) return sealMove(state, w, offer, base, got.up, got.pen, { kind });
+  // №753 і №905: без команди не лишається (клуб не подовжив чи продає) — переходить на умовах клубу без надбавки
+  if (type === 'free' || type === 'force') return sealMove(state, w, offer, base, 0, 0, { kind, plain: true });
   if (after) return stayOld(state, w, { refusedBy: offer.club });          // після відмови свого клубу відмовив і новий — лишається на старій сумі
   if (type === 'sale') w.refused.sale = true;
   Object.assign(w, { phase: 'offers', deal: null, note: { club: offer.club } });                     // №702: відмова зриває лише його пропозицію
@@ -368,12 +400,13 @@ export function choose(state, choice) {
     at('offers', 'loan');
     if (w.bought && w.loan.options.length) throw new Error('купили на виріст — обери, де грати');
     if (w.free) throw new Error('клуб не подовжує контракт — лишитись не можна');
+    if (w.forced) throw new Error('клуб тебе продає — лишитись не можна');
     if (w.need) return toDeal(w, 'own');                                 // лишаєшся, а контракту нема чи скінчився — спершу розмова про нього
     silence(state, w);
     return true;
   }
   if (choice.kind === 'second') {                                        // друга команда: клуб той самий, тож Довіра, Стосунки й відповідність лишаються (№562)
-    const can = w.phase === 'offers' ? !w.free && (w.second || w.callUp) : w.phase === 'loan' && w.secondBought;
+    const can = w.phase === 'offers' ? !w.free && !w.forced && (w.second || w.callUp) : w.phase === 'loan' && w.secondBought;
     if (!can) throw new Error('у другу команду зараз не можна');
     state.career.team = 'second';                                        // №674: у другій команді торгу нема
     state.career.low = 0;
@@ -389,6 +422,11 @@ export function choose(state, choice) {
     at('offers');
     if (!w.free) throw new Error('такого клубу нема');
     return toDeal(w, 'free');
+  }
+  if (choice.kind === 'forced') {                                        // №905: клуб продає — обираєш, куди
+    at('offers');
+    if (!w.forced?.[choice.i]) throw new Error('такого клубу нема');
+    return toDeal(w, 'force', choice.i);
   }
   if (choice.kind === 'ask_loan') {
     at('offers');
@@ -461,7 +499,7 @@ export function view(state, land) {
   const w = state.season.window;
   const c = state.career;
   const show = (o) => ({ club: o.club, land: land(o.club), level: B.levels[o.club], kind: o.kind || null, norm: Math.round(clubBar(state, o.club) + (o.off || 0)), full: Math.round(clubLevel(state, o.club)) });
-  const open = w.phase === 'offers' && !w.free;
+  const open = w.phase === 'offers' && !w.free && !w.forced;
   let deal = null;
   if (w.phase === 'deal') {
     const t = target(state, w);
@@ -478,7 +516,9 @@ export function view(state, land) {
     canSale: open && Boolean(w.sale) && !w.refused.sale,
     refused: w.refused,
     team: secondTeam(w.club), teamNorm: Math.round(clubBar(state, w.club) + c.off - S.gap),      // №564: планка другої команди нижча на `gap`
-    canSecond: Boolean(w.phase === 'offers' ? !w.free && (w.second || w.callUp) : w.secondBought), callUp: Boolean(w.callUp && !w.free), fromSecond: Boolean(w.fromSecond),
+    canSecond: Boolean(w.phase === 'offers' ? !w.free && !w.forced && (w.second || w.callUp) : w.secondBought), callUp: Boolean(w.callUp && !w.free), fromSecond: Boolean(w.fromSecond),
+    forced: w.phase === 'offers' && w.forced ? w.forced.map(show) : [],      // №905: куди клуб продає
+    ease: youthEase(state),                                              // на скільки молодому нижча планка (№770, №900)
     // контракт зі своїм клубом: сума й скільки сезонів лишилось (0 — скінчився); null — ще нема
     contract: c.con && c.con.club === w.club ? { sal: c.con.sal, left: contracts.left(state, w.club) } : null,
     need: w.need, free: w.free ? show(w.free) : null, deal, note: w.note,

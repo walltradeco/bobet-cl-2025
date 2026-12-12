@@ -1,8 +1,9 @@
 // Міст між сезонами (Choice, пробна версія): що симулятор робить між кінцем сезону й початком наступного (`tools/stories_core/season.py`, цикл кар'єри):
 // хвилини й яскраві матчі → слава → довіра → виклик у доросле → прорив → вік. Усе — чисті функції над стороною стану; кидки беруться зі стану, тож збереження й відкат
 // повертають ту саму удачу. Числа лежать у `data-numbers.js` (`bridge`, збирає `tools/stories_game_build.py`); звіряє `tools/stories_game_check.py` (п. 8).
-// Вигляду тут нема. Рішення Богдана 09.12: №855 (два сезони, 17 і 18), №856 («Грати далі»), №857 (виклик у доросле є); 10.12: №858 (сезони 19–21, зупинка у 21).
-// До 18 — ріст за командою й щаблем; з 19 — свої виміряні числа за віком (`bridge.late`): ріст, тренер, купівля, пари прориву.
+// Вигляду тут нема. Рішення Богдана 09.12: №855 (два сезони, 17 і 18), №856 («Грати далі»), №857 (виклик у доросле є); 10.12: №858 (сезони 19–21, зупинка у 21);
+// 11.12: №900 (сезони 22–26, знижка молодим тане сходинками). До 18 — ріст за командою й щаблем; з 19 — свої виміряні числа за віком (`bridge.late`): ріст, тренер,
+// купівля, пари прориву.
 // 10.12 (крок 3а): клуб героя міняється (`game/transfers.js`) — планка рахується для будь-якого з клубів світу, а підсумки клубу (кубок, титул, виживання) —
 // формулою симулятора з таблиць клубу й внеску героя.
 // 11.12 (крок 3б): друга команда (`career.team === 'second'`, №560–564, №644) — той самий клуб, нижча планка, свій виміряний ріст; слави як у молодіжці, трофеїв
@@ -15,7 +16,8 @@ const B = NUMBERS.bridge;
 const SECOND = NUMBERS.second;
 const SEASON = NUMBERS.season;
 export const FIRST_AGE = B.ages.first;
-export const LAST_SEASON = B.ages.last - B.ages.first + 1;
+export const LAST_SEASON = B.ages.last - B.ages.first + 1;           // кінець проби (26 років)
+export const STOP_SEASON = B.ages.stop - B.ages.first + 1;           // проміжна зупинка (21 рік, №858)
 
 export { fork };
 
@@ -40,11 +42,11 @@ export function clubShift(c, club) {
   const pm = B.adult.shift_pm;
   return Math.floor(fork(c.seed, `bar|${club}`)() * (2 * pm + 1)) - pm;
 }
-export const clubBar = (state, club) => B.adult.bar[club] + clubShift(state.career, club);
-
-// `clubBar` — планка, яку треба перерости САМЕ ЦЬОМУ герою: до `ease_to` років вона на `ease_k` нижча за рівень гравців основи (№770).
-// Екран показує обидва числа (№892): «рівень основи» й «тобі треба».
-export const youthEase = (state) => (state.career.age <= B.adult.ease_to ? B.adult.ease_k : 0);
+// `clubBar` — планка, яку треба перерости САМЕ ЦЬОМУ герою: молодому вона нижча за рівень гравців основи — на `ease_k` до `ease_to` років (№770), далі знижка тане
+// сходинками `ease_steps` (№900: 10 у 22, 5 у 23), з 24 її нема. `bridge.adult.bar` у даних — уже зі знижкою `ease_k`. Екран показує обидва числа (№892):
+// «рівень основи» й «тобі треба». `age` — вік сезону, для якого питаємо (без нього — теперішній).
+export const youthEase = (state, age = state.career.age) => (age <= B.adult.ease_to ? B.adult.ease_k : B.adult.ease_steps?.[age] ?? 0);
+export const clubBar = (state, club, age = state.career.age) => B.adult.bar[club] + B.adult.ease_k - youthEase(state, age) + clubShift(state.career, club);
 export const clubLevel = (state, club) => clubBar(state, club) + youthEase(state);
 
 // Норма команди на цей сезон: молодіжка — як на 17 (різниця ≤ 0,1), доросла — планка основи клубу + зсув клубу в цій кар'єрі (+ купівля суперника на позицію,
@@ -56,8 +58,8 @@ export function norm(state) {
   return clubBar(state, state.hero.club) + c.off + ((c.world && c.world.bump) || 0);
 }
 
-// Планка основи свого клубу на наступний сезон — з неї рахується виклик із молодіжки (молодіжка — лише в клубі старту, без поправок).
-export const bar = (state) => clubBar(state, state.hero.club);
+// Планка основи свого клубу (за віком `age`) — з неї рахується виклик із молодіжки (молодіжка — лише в клубі старту, без поправок) і повернення з другої команди.
+export const bar = (state, age) => clubBar(state, state.hero.club, age);
 
 export const rungFrom = (x, cuts) => cuts.filter((c) => x >= c).length;
 
@@ -80,7 +82,7 @@ export function growth(state) {
   const c = state.career;
   if (c.team === 'second') return { ...SECOND.growth[c.age] };   // №564: свій множник тренування, не залежить від щабля — виміряно на симуляторі
   const L = B.late[c.age];
-  if (L) return { ...L.growth[c.prevRung] };                  // 19–21: виміряне для віку й щабля минулого сезону
+  if (L) return { ...L.growth[c.prevRung] };                  // 19–26: виміряне для віку й щабля минулого сезону
   const G = B.growth[c.team];
   const mult = c.team === 'adult' ? Math.max(B.mult.youth[c.prevRung], c.var.floor) : B.mult.youth[c.prevRung];
   const out = {};
@@ -158,7 +160,7 @@ export function breakthrough(state, rung, brightN) {
   const p = base * T.k[n] * T.pmul[Number(c.age >= 22)];
   if (!(next(state) < p)) return { n, p, hit: false };
   let pool = T.pool[0] + (T.pool[1] - T.pool[0]) * next(state);
-  pool *= 1 + (T.young_kn[n] - 1) * clamp((state.stats.disc - (T.disc_gate - T.disc_w / 2)) / T.disc_w, 0, 1);
+  if (c.age <= T.young_age) pool *= 1 + (T.young_kn[n] - 1) * clamp((state.stats.disc - (T.disc_gate - T.disc_w / 2)) / T.disc_w, 0, 1);      // «вундеркінд» — лише юним (№335–337)
   const pairs = (B.late[c.age] && B.late[c.age].pairs) || T.pairs;
   let x = next(state) * pairs.reduce((a, [, , w]) => a + w, 0);
   const pair = pairs.find(([, , w]) => (x -= w) < 0) || pairs[0];
@@ -213,14 +215,14 @@ export function close(state, v) {
   let called = false;
   let prevRung = v.rung;
   if (youth) {
-    const gap = v.rating - bar(state);
+    const gap = v.rating - bar(state, c.age + 1);              // планка — для віку наступного сезону, як у симуляторі
     if (c.age >= B.adult.to || gap >= -c.var.call) {
       called = true;
       prevRung = Math.min(v.rung, rungFrom(gap, B.adult.cuts));
     }
   }
   // з другої команди (№563): статус у другій в основу не переноситься — щабель не вищий за «очікуваний» там, а тренер основи кличе з «планка − sec»
-  const overMain = second ? v.rating - bar(state) - c.off : null;
+  const overMain = second ? v.rating - bar(state, c.age + 1) - c.off : null;
   if (second) prevRung = Math.min(v.rung, rungFrom(overMain, B.adult.cuts));
   const callUp = second && c.age + 1 <= SECOND.ages[1] && overMain >= -(c.mv.sec ?? SECOND.call);
   const br = breakthrough(state, v.rung, brightN);

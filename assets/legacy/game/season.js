@@ -1,4 +1,5 @@
-// Пробна версія Choice: герой і сезони з 17 до 21 року — у кожному 5 епізодів «картка + матч» і підсумок; після 21 — зупинка «Завершити / Грати далі» (№855–858).
+// Пробна версія Choice: герой і сезони з 17 до 26 років — у кожному 5 епізодів «картка + матч» і підсумок; у 21 — зупинка «Завершити / Грати далі» (№855–858),
+// у 26 проба поки закінчується (11.12: сезони 22–26).
 // Травми (№859): матчі, на які припав пропуск, не граються — замість них картка про відновлення (`injury.js`).
 // Чисті функції: приймають стан і повертають новий (його можна зберегти в браузері й відкотити). Вигляду тут нема.
 import * as cards from './cards.js';
@@ -371,9 +372,9 @@ function totals(state) {
     goals: total('goals'), assists: total('assists'), saves: total('saves'), missed: total('missed'),
     // Травма сезону (№859): найтяжча (0 легка · 1 середня · 2 важка, null — не було), скільки матчів сезону пропущено.
     injury: s.injury.list.length ? Math.max(...s.injury.list.map((x) => x.tier)) : null, out: s.injury.miss,
-    // Для екрану звіту: який це сезон, скільки років, у якій команді, чи це межа проби, і підсумки попередніх сезонів (№855–857).
+    // Для екрану звіту: який це сезон, скільки років, у якій команді, чи це зупинка (21) чи кінець проби (26), і підсумки попередніх сезонів (№855–857).
     season: state.career.seasonNo, age: state.career.age, team: state.career.team, club: state.hero.club, loan: state.career.loan?.club ?? null,
-    last: state.career.seasonNo >= bridge.LAST_SEASON, history: state.career.history,
+    stop: atStop(state), last: state.career.seasonNo >= bridge.LAST_SEASON, history: state.career.history,
     second: state.career.team === 'second' ? transfers.secondTeam(state.hero.club) : null,
     norm: bridge.norm(state), delta: s.base.delta,
     // Що здобув клуб за сезон (рядок у звіті); поза основною командою трофеїв нема.
@@ -429,10 +430,13 @@ export function careerView(state) {
   return { club: state.hero.club, rows, best, titles: sum('titleWon'), cups: sum('cupWon'), goals: sum('goals'), assists: sum('assists'), matches: sum('matches'), earned: v.money.earned, value: v.money.value };
 }
 
-// Зупинка у 21 (№631, №858): «Завершити» → підсумок кар'єри; «Грати далі» → поки чесна «межа проби» (22–26 не збудовано). З межі теж можна подивитись підсумок.
+// Зупинки (№631, №856, №858): у 21 — «Завершити» (підсумок кар'єри) чи «Грати далі» (наступний сезон, `nextSeason`); у 26 проба поки закінчується — «Завершити»
+// чи «Грати далі» → чесна «межа проби». З межі теж можна подивитись підсумок.
+const atStop = (state) => state.career.seasonNo === bridge.STOP_SEASON || state.career.seasonNo >= bridge.LAST_SEASON;
+
 export function finish(state) {
   if (state.season.phase !== 'limit') need(state, 'summary');
-  if (state.career.seasonNo < bridge.LAST_SEASON) throw new Error('завершити можна після 21 року');
+  if (!atStop(state)) throw new Error('завершити можна на зупинці: у 21 чи в кінці проби');
   const out = copy(state);
   out.season.phase = 'career';
   return out;
@@ -440,7 +444,7 @@ export function finish(state) {
 
 export function playOn(state) {
   need(state, 'summary');
-  if (state.career.seasonNo < bridge.LAST_SEASON) throw new Error('до 21 року — наступний сезон, а не межа');
+  if (state.career.seasonNo < bridge.LAST_SEASON) throw new Error('до кінця проби — наступний сезон, а не межа');
   const out = copy(state);
   out.season.phase = 'limit';
   return out;
