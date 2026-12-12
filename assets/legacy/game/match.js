@@ -74,7 +74,8 @@ const hasGoal = (sit) => Object.values(sit.outs).some((r) => r.startsWith('го�
 
 // Ситуації матчу: спершу небачені; гольових для героя — не більш як дві, зрідка три (№838). Якщо без гола писати ще нема чим, беремо гольові.
 function pickSituations(state, pos, n, big) {
-  const mine = MATCH.situations.filter((s) => s.pos === pos);
+  const grown = state.career.age >= MATCH.adult_age;      // №902: нові ситуації (`adult`) показуються лише з 22 років
+  const mine = MATCH.situations.filter((s) => s.pos === pos && (grown || !s.adult));
   if (!mine.length) throw new Error(`ситуацій для позиції ${pos} ще нема`);
   const seen = state.memory.situations;
   const picked = [];
