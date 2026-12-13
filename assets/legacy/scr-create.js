@@ -3,10 +3,11 @@ import { CHARACTERS, CLUBS, DIFFICULTIES, EVENT_RATES, PEOPLE, PHYSICAL_COPY, PO
 import { disclaimer, disclaimerText, esc, fullName, heroSvg, shell } from './kit.js';
 import { OPEN } from './trial.js';
 import { NUMBERS } from './game/data-numbers.js';
+import { COUNTRIES } from './game/countries.js';
 
-const LABELS = ['Ім’я', 'Позиція', 'Підпозиція', 'Фізичний акцент', 'Характер', 'Клуб', 'Темп', 'Складність', 'Налаштування'];
-const TITLES = ['Як звати героя?', 'Яка група позиції?', 'Яка його роль на полі?', 'У чому фізичний акцент?', 'Який у нього характер?', 'Де почнеться історія?', 'Який темп гри?', 'Скільки інформації бачиш?', 'Яким буде його світ?'];
-const LEADS = ['Ім’я обов’язкове; прізвище можна не вказувати.', 'Позиція задає загальну групу ролей.', 'Підпозиція визначає техніку, інтелект і пару фізичних акцентів.', 'Один із двох рівноцінних фізичних акцентів стає третьою вершиною радара.', 'Вісім однаково сильних стилів із клубною сумісністю.', 'Випадковий клуб, вибір із трьох або весь список.', 'Скільки рішень ти хочеш контролювати.', 'Складність змінює видимість чисел, шансів і наслідків.', 'Особисті сцени, частота подій та реальні імена.'];
+const LABELS = ['Ім’я й збірна', 'Позиція', 'Підпозиція', 'Фізичний акцент', 'Характер', 'Клуб', 'Темп', 'Складність', 'Налаштування'];
+const TITLES = ['Як звати героя і за яку збірну він гратиме?', 'Яка група позиції?', 'Яка його роль на полі?', 'У чому фізичний акцент?', 'Який у нього характер?', 'Де почнеться історія?', 'Який темп гри?', 'Скільки інформації бачиш?', 'Яким буде його світ?'];
+const LEADS = ['Ім’я обов’язкове; прізвище можна не вказувати. Збірну обираєш раз і назавжди: клуб на неї не впливає.', 'Позиція задає загальну групу ролей.', 'Підпозиція визначає техніку, інтелект і пару фізичних акцентів.', 'Один із двох рівноцінних фізичних акцентів стає третьою вершиною радара.', 'Вісім однаково сильних стилів із клубною сумісністю.', 'Випадковий клуб, вибір із трьох або весь список.', 'Скільки рішень ти хочеш контролювати.', 'Складність змінює видимість чисел, шансів і наслідків.', 'Особисті сцени, частота подій та реальні імена.'];
 export const STEPS = LABELS.length;
 
 const pressName = (h) => h.lastName.trim() || h.firstName.trim() || 'Герой';
@@ -35,7 +36,7 @@ function radar(subposition, accent) {
 function body(step, state) {
   const h = state.hero;
   if (step === 1) {
-    return `<div class="name-grid"><div class="field"><div class="field-head"><h3>Ім’я</h3><small id="firstNameCount">${h.firstName.length} / 20</small></div><input id="heroFirstName" class="text-input" maxlength="20" autocomplete="off" value="${esc(h.firstName)}" placeholder="Марко" aria-describedby="nameError"><small id="nameError" class="field-error" ${state.nameError ? '' : 'hidden'}>Введи ім’я героя</small></div><div class="field"><div class="field-head"><h3>Прізвище</h3><small>необов’язково</small></div><input id="heroLastName" class="text-input" maxlength="24" autocomplete="off" value="${esc(h.lastName)}" placeholder="Черненко"></div></div><article class="name-preview"><span class="eyebrow">Так тебе називатимуть</span><div><span>Особисті сцени</span><b id="sceneNamePreview">${esc(h.firstName.trim() || 'Ім’я')}</b></div><div><span>Преса й коментатор</span><b id="pressNamePreview">${esc(pressName(h))}</b></div></article><div id="nameNote">${nameNote(state)}</div>`;
+    return `<div class="name-grid"><div class="field"><div class="field-head"><h3>Ім’я</h3><small id="firstNameCount">${h.firstName.length} / 20</small></div><input id="heroFirstName" class="text-input" maxlength="20" autocomplete="off" value="${esc(h.firstName)}" placeholder="Марко" aria-describedby="nameError"><small id="nameError" class="field-error" ${state.nameError ? '' : 'hidden'}>Введи ім’я героя</small></div><div class="field"><div class="field-head"><h3>Прізвище</h3><small>необов’язково</small></div><input id="heroLastName" class="text-input" maxlength="24" autocomplete="off" value="${esc(h.lastName)}" placeholder="Черненко"></div></div><article class="name-preview"><span class="eyebrow">Так тебе називатимуть</span><div><span>Особисті сцени</span><b id="sceneNamePreview">${esc(h.firstName.trim() || 'Ім’я')}</b></div><div><span>Преса й коментатор</span><b id="pressNamePreview">${esc(pressName(h))}</b></div></article><div id="nameNote">${nameNote(state)}</div><div class="field"><div class="field-head"><h3>Збірна</h3><small>на весь шлях · клуб на неї не впливає</small></div><div class="pick-grid three">${COUNTRIES.map((c) => pick(h, 'country', c.id, c.style)).join('')}</div><small id="countryError" class="field-error" ${state.countryError ? '' : 'hidden'}>Обери збірну</small></div>`;
   }
   if (step === 2) return `<div class="field"><div class="field-head"><h3>Позиція</h3><small>визначає стартові скіли</small></div><div class="pick-grid">${POSITIONS.map(([v, sub]) => (OPEN.positions.includes(v) ? pick(h, 'position', v, sub) : pick(h, 'position', v, 'Тексти матчу ще пишуться', true))).join('')}</div></div>`;
   if (step === 3) {
@@ -70,7 +71,7 @@ function body(step, state) {
 
 export function render({ state, step }) {
   const h = state.hero;
-  const summary = [['Клуб', h.club], ['Позиція', h.position], ['Підпозиція', h.subposition], ['Фізичний акцент', h.physicalAccent], ['Характер', h.character], ['Темп', h.tempo], ['Складність', h.difficulty]];
+  const summary = [['Збірна', h.country || 'не обрана'], ['Клуб', h.club], ['Позиція', h.position], ['Підпозиція', h.subposition], ['Фізичний акцент', h.physicalAccent], ['Характер', h.character], ['Темп', h.tempo], ['Складність', h.difficulty]];
   const back = step > 1
     ? `<button class="button secondary" type="button" data-go="#create/${step - 1}">Назад</button>`
     : '<button class="button ghost" type="button" data-go="#home">Скасувати</button>';
@@ -84,9 +85,10 @@ export function bind(root, { state, step, go, rerender, startCareer }) {
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if ((step === 1 || step === STEPS) && !h.firstName.trim()) {
-      state.nameError = true;
-      if (step === 1) { rerender(); root.querySelector('#heroFirstName')?.focus(); } else go('#create/1');
+    if ((step === 1 || step === STEPS) && (!h.firstName.trim() || !h.country)) {
+      state.nameError = !h.firstName.trim();
+      state.countryError = !h.country;
+      if (step === 1) { rerender(); root.querySelector(state.nameError ? '#heroFirstName' : '#countryError')?.focus?.(); } else go('#create/1');
       return;
     }
     if (step === STEPS) startCareer();
@@ -95,6 +97,7 @@ export function bind(root, { state, step, go, rerender, startCareer }) {
 
   form.querySelectorAll('[data-choice]').forEach((button) => button.addEventListener('click', () => {
     h[button.dataset.choice] = button.dataset.value;
+    if (button.dataset.choice === 'country') state.countryError = false;
     if (!POSITION_ROLES[h.position].includes(h.subposition)) h.subposition = POSITION_ROLES[h.position][0];
     if (!SUBPOSITIONS[h.subposition][2].includes(h.physicalAccent)) h.physicalAccent = SUBPOSITIONS[h.subposition][2][0];
     if (h.duration === 'Дебют') h.tempo = 'Крок за кроком';

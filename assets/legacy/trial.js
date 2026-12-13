@@ -29,7 +29,7 @@ const write = (key, value) => {
 };
 
 const saved = read(KEY);
-let current = saved?.game?.version === 6 ? saved : null;      // 6 — контракти: старі збереження без нових полів не відкриваються
+let current = saved?.game?.version === 7 && Array.isArray(saved.game.season?.queue) ? saved : null;      // 7 — збірна героя (крок Г, 12.12): старі збереження без країни не відкриваються (6 — контракти)
 // До 11.12 після 21 була «межа проби», а тепер гра триває: така збережена проба повертається на підсумок, звідки можна грати далі.
 if (current?.game.season.phase === 'limit' && !game.info(current.game).last) current.game.season.phase = 'summary';
 
@@ -43,7 +43,7 @@ export const get = () => current;
 export function start(form) {
   const name = [form.firstName, form.lastName].map((s) => (s || '').trim()).filter(Boolean).join(' ');
   current = {
-    form: { firstName: form.firstName.trim(), lastName: form.lastName.trim(), position: form.position, subposition: form.subposition, realNames: form.realNames },
+    form: { firstName: form.firstName.trim(), lastName: form.lastName.trim(), position: form.position, subposition: form.subposition, realNames: form.realNames, country: form.country },
     boost: null,
     game: game.newCareer({
       name,
@@ -51,6 +51,7 @@ export function start(form) {
       accent: form.physicalAccent,
       character: dataCharacter(form.character),
       club: form.club,
+      country: form.country,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
       memory: read(MEMORY) || undefined,
     }),
@@ -93,6 +94,6 @@ export function runCard() {
   return {
     trial: true, firstName: form.firstName, lastName: form.lastName, position: form.position, subposition: form.subposition,
     club: state.hero.club, difficulty: OPEN.difficulty, age: game.info(state).age, season: game.info(state).season, realNames: form.realNames,
-    episode: state.season.episode + 1, done: ['summary', 'window', 'limit', 'career'].includes(state.season.phase),
+    episode: state.season.episode + 1, done: ['summary', 'stage', 'window', 'limit', 'career'].includes(state.season.phase),
   };
 }

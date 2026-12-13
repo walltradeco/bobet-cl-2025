@@ -3920,5 +3920,50 @@ export const NUMBERS = {
   ],
   "soft": 1.5,
   "k": 1.0
+ },
+ "nat": {
+  "strong": 0.05,
+  "euro_k": 1.2,
+  "rating_from": 75,
+  "rating_cap": 20,
+  "rating_k": 0.004,
+  "fame": 0.6,
+  "rung_min": 3,
+  "wr_min": {
+   "strong": 3,
+   "ukr": 2
+  },
+  "copa": {
+   "Бразилія": 0.1,
+   "Аргентина": 0.1
+  },
+  "ukr_semi": 0.04,
+  "stage": {
+   "strong": [
+    0.4,
+    0.35
+   ],
+   "ukr": [
+    0.55
+   ]
+  },
+  "count": {
+   "matches": 10,
+   "share": 0.5,
+   "share_at": 75,
+   "share_k": 0.025,
+   "share_min": 0.3,
+   "noise": 2,
+   "goals": {
+    "ST": 0.4,
+    "ATK": 0.28,
+    "MF": 0.14,
+    "DF": 0.05
+   },
+   "goal_at": 80,
+   "goal_k": 0.04,
+   "goal_min": 0.3,
+   "pm": 10
+  }
  }
 };

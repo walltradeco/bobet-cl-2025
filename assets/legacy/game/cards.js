@@ -1,13 +1,14 @@
 // Картки-сцени: яка випадає і що змінює. Дзеркало `tools/stories_core/episodes.py` (звіряє `tools/stories_game_check.py`).
 // Усі функції тут міняють переданий стан; копію робить `season.js`.
 import { CARDS } from './data-cards.js';
+import { NAT_CARDS } from './nat-cards.js';
 import { NUMBERS } from './data-numbers.js';
 import { clamp, int, next } from './rng.js';
 
 const N = NUMBERS.cards;
 const BY_SLOT = { start: {}, mid: {}, final: {} };
 for (const card of CARDS) (BY_SLOT[card.slot][card.kind] ||= []).push(card);
-export const cardById = new Map(CARDS.map((c) => [c.id, c]));
+export const cardById = new Map([...CARDS, ...NAT_CARDS].map((c) => [c.id, c]));      // картки турніру збірної (крок Г) — лише за id, у пули клубних карток (`BY_SLOT`) не йдуть
 
 // Криза популярності — лише як падіння (№836): пам'ятаємо, як високо показник піднімався.
 export function markTop(state) {

@@ -56,8 +56,8 @@ const cast = (list) => (list.length
   : '');
 
 // Картка після останнього матчу (11.12) підписана так, щоб було зрозуміло, чому вона йде за матчем.
-const label = (view, kind) => (view.over ? 'Після останнього матчу' : KIND[kind]);
-const after = (view) => (view.over ? 'Підсумок сезону' : view.noMatch ? 'Далі' : 'До матчу');
+const label = (view, kind) => (view.over && kind !== 'nat' ? 'Після останнього матчу' : KIND[kind]);
+const after = (view) => (view.over ? (view.more ? 'Далі' : 'Підсумок сезону') : view.noMatch ? 'Далі' : 'До матчу');
 
 // «Кадр»: сцена, підпис місця, справа — що навколо.
 function frame(view, state, kind, list) {

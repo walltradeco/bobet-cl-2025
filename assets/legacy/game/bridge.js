@@ -9,6 +9,7 @@
 // 11.12 (крок 3б): друга команда (`career.team === 'second'`, №560–564, №644) — той самий клуб, нижча планка, свій виміряний ріст; слави як у молодіжці, трофеїв
 // основної команди нема; наприкінці сезону герой повертається під планку основи, і тренер може покликати (`transfers.open`).
 import { NUMBERS } from './data-numbers.js';
+import { NAT, count as natCount } from './nat.js';
 import { clamp, fork, next } from './rng.js';
 import * as contracts from './contracts.js';
 
@@ -59,6 +60,7 @@ export function norm(state) {
 }
 
 // Планка основи свого клубу (за віком `age`) — з неї рахується виклик із молодіжки (молодіжка — лише в клубі старту, без поправок) і повернення з другої команди.
+export const levelOf = (club) => B.levels[club];
 export const bar = (state, age) => clubBar(state, state.hero.club, age);
 
 export const rungFrom = (x, cuts) => cuts.filter((c) => x >= c).length;
@@ -110,7 +112,7 @@ export function finalFacts(state) {
   const cupLost = !cupWon && (lost || lostEurope);
   const title = titleWon || (level >= 4 && next(state) < T.title_lost);
   const survival = level <= 2 && !titleWon && !cupWon && next(state) < T.survival;
-  c.world = { ...c.world, title_won: titleWon, cup_won: cupWon, cups: Number(countryCup) + Number(europeCup) };
+  c.world = { ...c.world, title_won: titleWon, cup_won: cupWon, cups: Number(countryCup) + Number(europeCup), cup_country: countryCup, cup_europe: europeCup };      // кубок країни й Ліга чемпіонів окремо — для «Книги титулів» (крок Б, 13.12)
   return { cup: cupWon || cupLost, cup_won: cupWon, cup_lost: cupLost, title, title_won: titleWon, survival };
 }
 
@@ -195,7 +197,8 @@ export function close(state, v) {
   const pf = (st.pop - K.p0) / K.kp;
   const rf = (st.rep - K.r0) / K.kr;
   st.pop = clamp(K.p0 + K.kp * (pf * K.pop_decay + K.fame_bright * brightN * cut), 0, 100);
-  st.rep = clamp(K.r0 + K.kr * (rf * K.rep_decay + K.fame_title * titles * clamp(m, 0, 1) * cut), 0, 100);
+  const natFame = c.natTitle ? NAT.fame * cut : 0;                // крок Г: титул збірної росте Реп так само, але від хвилин не залежить (як `fame_nat` симулятора)
+  st.rep = clamp(K.r0 + K.kr * (rf * K.rep_decay + K.fame_title * titles * clamp(m, 0, 1) * cut + natFame), 0, 100);
   st.rel += K.rel_back * (SEASON.rel0 - st.rel);
   // гроші й вартість сезону: заробіток — із щойно оновленими Поп і Реп, статус «у світі» — як порахований вище; недавні трофеї (за часткою хвилин) потрібні наступному сезону
   let money = {};
@@ -203,11 +206,13 @@ export function close(state, v) {
     const income = contracts.seasonIncome(state, { rating: v.rating, wr, level, junior, levels: B.levels }).total;
     const value = contracts.seasonValue(state, { rating: v.rating, level, wr, age: c.age });
     const own = junior ? 0 : (Number(!!c.world?.title_won) + (c.world?.cups || 0)) * clamp(m, 0, 1);
-    c.recent = [c.recent[1], own];
+    c.recent = [c.recent[1], own + (c.natTitle ? 2 : 0)];      // крок Г: титул збірної важить 2 серед «недавніх» і від хвилин не залежить (як `car.recent[1] = n_main + 2 × nat_t`)
     c.wr = wr;
     c.val = value;
     money = { income, value, wr };
   }
+  c.natTitle = false;                                           // свіжий титул збірної враховано (крок Г)
+  natCount(state, { wr, rung: v.rung, rating: v.rating, miss: v.miss || 0, junior });      // матчі й голи за збірну (№744): лише лічильник
   // довіра відстає від цілі
   const target = clamp(K.trust_base + K.trust_per_m * m + K.trust_per_delta * clamp(v.delta, K.trust_delta_lo, K.trust_delta_hi) + K.trust_per_fit * c.clubFit, 0, 100);
   st.trust += K.trust_pull * (target - st.trust);
@@ -229,7 +234,8 @@ export function close(state, v) {
   c.history.push({ season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: !!c.loan, rating: v.rating, status: v.rung, mark: v.mark, delta: v.delta, bright: brightN, minutes: m,
     trust: st.trust, called, n: br ? br.n : null, breakthrough: br && br.hit ? br.gain : null,
     goals: v.goals, assists: v.assists, matches: v.matches, injury: v.injury ?? null, missed: v.miss || 0, ...money,
-    title_won: !junior && !!(c.world && c.world.title_won), cup_won: !junior && !!(c.world && c.world.cup_won) });
+    title_won: !junior && !!(c.world && c.world.title_won), cup_won: !junior && !!(c.world && c.world.cup_won),
+    cup_country: !junior && !!(c.world && c.world.cup_country), cup_europe: !junior && !!(c.world && c.world.cup_europe) });
   c.hardBack = v.injury === 2;                                  // «Назад до команди» — після важкої травми минулого сезону
   c.low = junior || c.loan ? 0 : v.rung <= 1 ? c.low + 1 : 0;    // слабкі сезони поспіль («Резерв» чи гірше) — як у симуляторі
   c.rungs[c.age] = v.rung;

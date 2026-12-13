@@ -9,7 +9,7 @@ export const DEMO_RUN = {
 };
 
 export const NEW_HERO = {
-  firstName: '', lastName: '', position: 'Нападник', subposition: 'Нападник',
+  firstName: '', lastName: '', country: '', position: 'Нападник', subposition: 'Нападник',
   physicalAccent: 'Швидкість', character: 'Трудяга', club: 'Мілан', clubMode: 'three',
   duration: 'Дебют', tempo: 'Крок за кроком', difficulty: 'Нормально', person: 'Друг',
   events: 'Помірно', realNames: true, injuries: false, scandals: false,

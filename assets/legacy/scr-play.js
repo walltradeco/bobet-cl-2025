@@ -8,6 +8,7 @@ import { esc, money, plural, shell } from './kit.js';
 import { castFor } from './game/cast.js';
 import * as events from './scr-events.js';
 import * as report from './scr-report.js';
+import * as stageScreen from './scr-stage.js';
 import * as skills from './scr-skills.js';
 
 const LETTERS = 'ABCD';
@@ -25,6 +26,7 @@ const SEASON_GRADE = {
 let ticker = 0;
 let clock = { key: '' };
 let skillsOpen = false; // екран «Скіли» поверх поточного (№872); лише там, де нема таймера
+let farewellOpen = false; // розмова з тренером поверх «Підсумку етапу» (№903); не зберігається
 
 export function stop() {
   window.clearInterval(ticker);
@@ -296,6 +298,7 @@ function inner(current) {
   if (view.type === 'summary') return summary(view, current);
   if (view.type === 'career') return report.careerReport(view, current);   // «Завершити» на зупинці (№858)
   if (view.type === 'limit') return report.limitReport(view, current);     // «Грати далі» після 26: межа проби
+  if (view.type === 'stage') return stageScreen.render(view, current, { open: farewellOpen });      // «Підсумок етапу» в 26 (№903)
   return movedNote(view, current) + SCREENS[view.type](view, current.game.hero, current.game.match, current.game);
 }
 
@@ -306,9 +309,10 @@ export function render() {
   if (!current) return empty('Проби ще нема', 'Створи героя, і пробна кар’єра почнеться.');
   try {
     const boost = current.boost ? `<span class="play-boost">Тест: сильніший герой</span>` : '';
-    const done = ['summary', 'limit', 'career'].includes(current.game.season.phase);      // у вікні переходів унизу лишаються «Скіли» й «Кинути пробу»
+    const done = ['summary', 'stage', 'limit', 'career'].includes(current.game.season.phase);      // у вікні переходів унизу лишаються «Скіли» й «Кинути пробу»
     const canSkills = skills.canOpen(game.screen(current.game));
     if (!canSkills) skillsOpen = false;
+    if (game.screen(current.game).type !== 'stage' || skillsOpen) farewellOpen = false;
     const skillsButton = canSkills && !skillsOpen ? '<button type="button" class="button ghost" data-skills>Скіли</button>' : '';
     return shell(`<div class="content compact play-root">${boost}${inner(current)}${done ? '' : `<div class="play-foot">${skillsButton}<button type="button" class="button ghost" data-drop>Кинути пробу</button></div>`}</div>`);
   } catch (error) {
@@ -354,12 +358,27 @@ export function bind(app, { rerender, go }) {
     rerender({ fresh: true });
   };
   root.addEventListener('click', (event) => {
-    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-forced],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back]');
+    if (event.target.classList?.contains('coach-modal')) {            // клік повз вікно тренера закриває його
+      farewellOpen = false;
+      rerender({ fresh: true });
+      return;
+    }
+    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-forced],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back],[data-to-stage],[data-farewell],[data-farewell-close],[data-year],[data-retire]');
     if (!target) return;
     const data = target.dataset;
     if (data.skills !== undefined || data.skillsBack !== undefined) {
       skillsOpen = data.skills !== undefined;
       rerender({ fresh: true });
+    } else if (data.farewell !== undefined || data.farewellClose !== undefined) {
+      farewellOpen = data.farewell !== undefined;
+      rerender({ fresh: true });
+    } else if (data.toStage !== undefined) move(game.toStage);           // зі звіту сезону в 26 (чи з межі проби) → «Підсумок етапу»
+    else if (data.year !== undefined) {                                   // «Лишаюсь ще на рік»: сезонів 27+ поки нема → межа проби
+      farewellOpen = false;
+      move(game.playOn);
+    } else if (data.retire !== undefined) {                               // «Рішення остаточне» / «Попрощатися»
+      farewellOpen = false;
+      move(game.retire);
     } else if (data.pick !== undefined) move((state) => game.chooseCard(state, Number(data.pick)));
     else if (data.move !== undefined) move((state) => game.chooseMoment(state, data.move));
     else if (data.next !== undefined) move(game.proceed);
@@ -385,4 +404,15 @@ export function bind(app, { rerender, go }) {
   });
   const view = game.screen(trial.get().game);
   if (view.type === 'card' || view.type === 'moment') startTimer(root, view, rerender);
+  closeFarewell = () => {
+    farewellOpen = false;
+    rerender({ fresh: true });
+  };
+  if (farewellOpen && view.type === 'stage') window.setTimeout(() => root.querySelector('.coach-actions .primary')?.focus({ preventScroll: true }), 0);      // після того, як застосунок сам поверне фокус на вміст
 }
+
+// Esc закриває розмову з тренером; слухач один на сторінку, «закрити» щоразу вказує на поточну перемальовку.
+let closeFarewell = null;
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && farewellOpen && closeFarewell) closeFarewell();
+});

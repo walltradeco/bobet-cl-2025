@@ -79,24 +79,27 @@ function pickSituations(state, pos, n, big) {
   if (!mine.length) throw new Error(`ситуацій для позиції ${pos} ще нема`);
   const seen = state.memory.situations;
   const picked = [];
+  const taken = new Set();                                 // 13.12: з кожної групи («склад на полі», «погода») — не більше одного моменту за матч
+  const open = (s) => !s.group || !taken.has(s.group);
+  const take = (s) => { if (s.group) taken.add(s.group); return s; };
   let left = N.goal_moments + (next(state) < N.third ? 1 : 0);
   let hard = null;
   if (big) {
-    hard = oldest(state, mine.filter((s) => s.pressure), seen, (s) => s.id);
+    hard = take(oldest(state, mine.filter((s) => s.pressure), seen, (s) => s.id));
     if (hasGoal(hard)) left -= 1;
   }
   // №852: у звичайному матчі рівно один момент без «напевно»; у великому це момент під тиском, а звичайні — з «напевно».
   const usual = mine.filter((s) => !s.pressure);
   const marked = usual.filter((s) => s.nosure);
   const sure = marked.length ? usual.filter((s) => !s.nosure) : usual;
-  const mark = marked.length && !big ? oldest(state, marked, seen, (s) => s.id) : null;
+  const mark = marked.length && !big ? take(oldest(state, marked.filter(open), seen, (s) => s.id)) : null;
   if (mark && hasGoal(mark)) left -= 1;
   while (picked.length < n - (big ? 1 : 0) - (mark ? 1 : 0)) {
-    const free = sure.filter((s) => !picked.includes(s));
+    const free = sure.filter((s) => !picked.includes(s) && open(s));
     const quiet = free.filter((s) => !hasGoal(s));
     const sit = oldest(state, left > 0 || !quiet.length ? free : quiet, seen, (s) => s.id);
     if (hasGoal(sit)) left -= 1;
-    picked.push(sit);
+    picked.push(take(sit));
   }
   if (mark) picked.splice(int(state, picked.length + 1), 0, mark); // у який із моментів — навмання
   if (hard) picked.push(hard); // момент під тиском — останнім
