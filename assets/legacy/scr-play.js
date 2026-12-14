@@ -10,6 +10,7 @@ import * as events from './scr-events.js';
 import * as report from './scr-report.js';
 import * as stageScreen from './scr-stage.js';
 import * as skills from './scr-skills.js';
+import * as privilege from './scr-privilege.js';
 
 const LETTERS = 'ABCD';
 const SITUATIONS = new Map(MATCH.situations.map((s) => [s.id, s]));
@@ -27,6 +28,7 @@ let ticker = 0;
 let clock = { key: '' };
 let skillsOpen = false; // екран «Скіли» поверх поточного (№872); лише там, де нема таймера
 let farewellOpen = false; // розмова з тренером поверх «Підсумку етапу» (№903); не зберігається
+let privPick = null; // картка, яку гравець торкнувся на екрані «Привілей» (крок В); не зберігається, скидається при зміні показника
 
 export function stop() {
   window.clearInterval(ticker);
@@ -295,6 +297,7 @@ function inner(current) {
   const view = game.screen(current.game);
   if (skillsOpen && skills.canOpen(view)) return skills.render(current);
   if (view.type === 'window') return windowScreen(view);
+  if (view.type === 'privilege') return privilege.render(view, privPick && privPick.stat === view.stat && view.options.some((o) => o.key === privPick.key) ? privPick.key : null);
   if (view.type === 'summary') return summary(view, current);
   if (view.type === 'career') return report.careerReport(view, current);   // «Завершити» на зупинці (№858)
   if (view.type === 'limit') return report.limitReport(view, current);     // «Грати далі» після 26: межа проби
@@ -363,12 +366,18 @@ export function bind(app, { rerender, go }) {
       rerender({ fresh: true });
       return;
     }
-    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-forced],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back],[data-to-stage],[data-farewell],[data-farewell-close],[data-year],[data-retire]');
+    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-forced],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back],[data-to-stage],[data-farewell],[data-farewell-close],[data-year],[data-retire],[data-priv-pick],[data-priv-go]');
     if (!target) return;
     const data = target.dataset;
     if (data.skills !== undefined || data.skillsBack !== undefined) {
       skillsOpen = data.skills !== undefined;
       rerender({ fresh: true });
+    } else if (data.privPick !== undefined) {                               // екран «Привілей»: вибрати картку (ще не підтверджено)
+      privPick = { stat: game.screen(trial.get().game).stat, key: data.privPick };
+      rerender({ fresh: true });
+    } else if (data.privGo !== undefined) {                                 // «Далі» / «Прийняти»: привілей береться
+      privPick = null;
+      move((state) => game.choosePrivilege(state, data.privGo));
     } else if (data.farewell !== undefined || data.farewellClose !== undefined) {
       farewellOpen = data.farewell !== undefined;
       rerender({ fresh: true });

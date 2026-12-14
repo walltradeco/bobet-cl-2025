@@ -8,6 +8,8 @@ import { skillNames } from './game/match.js';
 import * as trial from './trial.js';
 import { esc, letters, stepName, stepOf, statusOf } from './kit.js';
 import { num0, ratingOf, startOf } from './scr-report.js';
+import { NAMES as PRIV, TEXTS as PRIV_TEXT } from './game/privileges.js';
+import { shield } from './scr-privilege.js';
 
 const CX = 170;
 const CY = 150;
@@ -49,7 +51,8 @@ export function summaryOf(state, form) {
   const axis = (key, name) => {
     const to = num0(state.stats[key]);
     const from = start ? num0(start[key]) : null;
-    return { name, value: to, word: stepName(state.stats[key]), was: from !== null && from !== to ? from : null, dir: from === null ? 0 : Math.sign(to - from) };
+    const perk = state.career.privs?.[key];                       // привілей цього показника (крок В): `on` — діє, інакше загублений
+    return { key, name, perk: perk && perk.on ? PRIV[perk.key] : null, value: to, word: stepName(state.stats[key]), was: from !== null && from !== to ? from : null, dir: from === null ? 0 : Math.sign(to - from) };
   };
   const axes = [...slots.map((slot) => axis(slot, names[Number(slot.slice(2)) - 1])), axis('fit', 'Форма'), axis('ment', 'Ментальність')];
   const status = statusOf(state);
@@ -61,6 +64,7 @@ export function summaryOf(state, form) {
     emblem: letters(hero.name), name: hero.name,
     where: `${form.subposition} · ${hero.club} · ${where.team === 'adult' ? 'основна команда' : where.team === 'second' ? `друга команда «${where.second}»` : 'молодіжна команда'}`,
     names: axes.map((a) => a.name),
+    privs: [...axes].map((a) => ({ stat: a.name, ...(state.career.privs?.[a.key] || {}) })).filter((p) => p.key).map((p) => ({ name: PRIV[p.key], text: PRIV_TEXT[p.key], stat: p.stat, on: p.on })),
     axes, discipline: axis('disc', 'Дисципліна'), rating, ratingWas,
     norm: where.norm, normName: { adult: 'Тобі треба для основи', second: 'Тобі треба в другій команді', youth: 'Тобі треба в молодіжці' }[where.team],
     facts: [['Підпозиція', form.subposition], ['Фізичний акцент', hero.accent], ['Статус у команді', status || 'ще не визначено'],
@@ -101,7 +105,7 @@ function radar(s) {
 
 export function skillsView(s) {
   const moved = (dir, was) => `<small class="ev-moved ${dir > 0 ? 'up' : 'down'}">${dir > 0 ? '▲' : '▼'} було: ${was}</small>`;
-  const row = (a, hint = '') => `<div><span>${esc(a.name)}</span><strong>${a.value}</strong><small>${a.word}${hint}</small>${a.was === null ? '' : moved(a.dir, a.was)}</div>`;
+  const row = (a, hint = '') => `<div><span>${esc(a.name)}${a.perk ? `<i class="priv-pin" title="Привілей: ${esc(a.perk)}">${shield}</i>` : ''}</span><strong>${a.value}</strong><small>${a.word}${hint}</small>${a.was === null ? '' : moved(a.dir, a.was)}</div>`;
   const ratingMoved = s.ratingWas === null || s.ratingWas === s.rating ? '' : moved(Math.sign(s.rating - s.ratingWas), s.ratingWas);
   const ladder = s.ladder.map((name) => `<i class="${name === s.status ? 'active' : ''}"${name === s.status ? ' aria-current="true"' : ''}>${esc(name)}</i>`).join('');
   const facts = s.facts.map(([label, value]) => `<div><span>${label}</span><strong>${esc(value)}</strong></div>`).join('');
@@ -119,6 +123,7 @@ export function skillsView(s) {
           <div class="team-status-ladder ev-ladder" role="img" aria-label="Статус у команді: ${esc(s.status || 'ще не визначено')}">${ladder}</div>
           <blockquote class="ev-coach"><p>«${esc(s.coach.quote)}»</p><cite>${esc(s.coach.name)}, тренер</cite></blockquote></div></article>
     </div>
+    ${s.privs.length ? `<article class="card ev-privileges"><span class="eyebrow">Привілеї</span><div class="priv-list">${s.privs.map((p) => `<div class="priv-row${p.on ? '' : ' is-off'}"><span class="priv-pin">${shield}</span><div><strong>${esc(p.name)}</strong><p>${esc(p.text)}</p>${p.on ? '' : `<small>Не діє: показник «${esc(p.stat)}» має знову дійти до 90.</small>`}</div></div>`).join('')}</div></article>` : ''}
     <article class="card trust-rule"><strong>Довіра тренера — чужа думка, не твій показник.</strong><p>Її видно лише як статус у команді й слова тренера. Ні числа, ні шкали, ні прогрес-бару.</p></article>
   </section>`;
 }

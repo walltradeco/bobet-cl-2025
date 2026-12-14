@@ -4,6 +4,7 @@
 // Чисті функції; числа — `data-numbers.js` (`injury`).
 import { NUMBERS } from './data-numbers.js';
 import { clamp, next } from './rng.js';
+import * as privileges from './privileges.js';
 
 const I = NUMBERS.injury;
 export const MATCHES = I.matches;                                  // матчів у сезоні (як у симуляторі)
@@ -41,8 +42,8 @@ export function variance(roll) {
 const relCut = (rel) => (rel >= I.soc.t75 ? I.soc.v75 : rel >= I.soc.t60 ? I.soc.v60 : 1);
 const shield = (disc) => (disc >= 90 ? 1 : disc >= 75 ? 0.8 : disc >= 60 ? 0.4 : 0);
 
-// У скільки разів шанс травми цієї кар'єри в цю мить відрізняється від базового (№598, №602): дисципліна 75+ — рідше.
-export const factor = (own, disc) => I.norm * own.chance * (disc >= I.disc_at ? 1 - own.cut : 1);
+// У скільки разів шанс травми цієї кар'єри в цю мить відрізняється від базового (№598, №602): дисципліна 75+ — рідше. `by` — частка, на яку шанс зменшує «Машина» (№612, `privileges.cut`).
+export const factor = (own, disc, by = 0) => I.norm * own.chance * (disc >= I.disc_at ? 1 - own.cut : 1) * (1 - by);
 
 // Тяжкість (0 легка · 1 середня · 2 важка) й кількість пропущених матчів; Форма 75+ перед ударом вкорочує пропуск на третину.
 function hurt(state, own, fitWas, list) {
@@ -54,6 +55,8 @@ function hurt(state, own, fitWas, list) {
   const [lo, hi] = own.tiers[tier];
   let n = lo + int(next(state), hi - lo + 1);
   if (fitWas >= I.fit_high) n = Math.max(1, Math.floor(n * own.short + 0.5));
+  const quick = privileges.cut(state, 'recovery');             // №612: «Швидке відновлення» — коротший пропуск (після правила «Форма 75+», як у симуляторі)
+  if (quick) n = Math.max(1, Math.floor(n * (1 - quick) + 0.5));
   list.push({ tier, n });
 }
 
@@ -65,11 +68,12 @@ export function roll(state, own, age, stats = state.stats) {
   let fit = stats.fit;
   const disc = stats.disc;
   const soc = relCut(stats.rel);
+  const machine = privileges.cut(state, 'injury');             // №612: «Машина» — травми рідші
   for (let e = 0; e < 2; e++) {
     const axis = I.axes[int(next(state), I.axes.length)];
     let mag = (1 + int(next(state), 3)) * mult;
     let pn = I.neg_p * (axis === 'fit' && fit >= I.fit_low ? I.fit_low_k : 1) * soc;
-    if (axis === 'fit') pn = Math.min(1, pn * factor(own, disc));
+    if (axis === 'fit') pn = Math.min(1, pn * factor(own, disc, machine));
     const neg = next(state) < pn;
     if (axis !== 'fit') continue;
     if (neg && fit >= I.fit_high) mag *= 2 / 3;
@@ -78,7 +82,7 @@ export function roll(state, own, age, stats = state.stats) {
     if (neg) hurt(state, own, was, list);
   }
   const q = I.blow_p * (1 - shield(disc));
-  const f = factor(own, disc);
+  const f = factor(own, disc, machine);
   const blow = () => {
     const was = fit;
     fit = clamp(fit - 5 * I.sev_p * (was >= I.fit_high ? 2 / 3 : 1), 0, 100);

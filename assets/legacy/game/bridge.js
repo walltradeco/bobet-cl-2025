@@ -12,6 +12,8 @@ import { NUMBERS } from './data-numbers.js';
 import { NAT, count as natCount } from './nat.js';
 import { clamp, fork, next } from './rng.js';
 import * as contracts from './contracts.js';
+import * as captain from './captain.js';
+import * as privileges from './privileges.js';
 
 const B = NUMBERS.bridge;
 const SECOND = NUMBERS.second;
@@ -196,9 +198,10 @@ export function close(state, v) {
   const titles = c.world && !junior ? Number(!!c.world.title_won) + Number(!!c.world.cup_won) : 0;
   const pf = (st.pop - K.p0) / K.kp;
   const rf = (st.rep - K.r0) / K.kr;
-  st.pop = clamp(K.p0 + K.kp * (pf * K.pop_decay + K.fame_bright * brightN * cut), 0, 100);
+  const quick = 1 + privileges.cut(state, 'fame');                // №750: «Ім'я в лізі» — слава росте швидше (приріст обох накопичувачів × (1 + сила), як `money_fame.season_fame`)
+  st.pop = clamp(K.p0 + K.kp * (pf * K.pop_decay + K.fame_bright * brightN * cut * quick), 0, 100);
   const natFame = c.natTitle ? NAT.fame * cut : 0;                // крок Г: титул збірної росте Реп так само, але від хвилин не залежить (як `fame_nat` симулятора)
-  st.rep = clamp(K.r0 + K.kr * (rf * K.rep_decay + K.fame_title * titles * clamp(m, 0, 1) * cut + natFame), 0, 100);
+  st.rep = clamp(K.r0 + K.kr * (rf * K.rep_decay + (K.fame_title * titles * clamp(m, 0, 1) * cut + natFame) * quick), 0, 100);
   st.rel += K.rel_back * (SEASON.rel0 - st.rel);
   // гроші й вартість сезону: заробіток — із щойно оновленими Поп і Реп, статус «у світі» — як порахований вище; недавні трофеї (за часткою хвилин) потрібні наступному сезону
   let money = {};
@@ -216,6 +219,9 @@ export function close(state, v) {
   // довіра відстає від цілі
   const target = clamp(K.trust_base + K.trust_per_m * m + K.trust_per_delta * clamp(v.delta, K.trust_delta_lo, K.trust_delta_hi) + K.trust_per_fit * c.clubFit, 0, 100);
   st.trust += K.trust_pull * (target - st.trust);
+  const wore = captain.wears(state);                             // крок В, хвиля 1: чи носив пов'язку цього сезону (до оцінки — вона діє з наступного)
+  const priv = privileges.season(state);                         // привілеї 90+ (крок В, хвиля 1 «Привілеї»): губляться / повертаються, нові стають у чергу вибору; у симуляторі — перед пов'язкою (`season_end`)
+  captain.season(state, v.rung);                                // оцінка пов'язки: після Довіри й до переходів, як у симуляторі (`privileges.season_end`)
   // кінець молодіжки: достроковий виклик (рейтинг ≥ планка основи − поле) або після 18 років — усі в основній (№858); щабель не вищий за «очікуваний» там
   let called = false;
   let prevRung = v.rung;
@@ -232,7 +238,7 @@ export function close(state, v) {
   const callUp = second && c.age + 1 <= SECOND.ages[1] && overMain >= -(c.mv.sec ?? SECOND.call);
   const br = breakthrough(state, v.rung, brightN);
   c.history.push({ season: c.seasonNo, age: c.age, team: c.team, club: state.hero.club, loan: !!c.loan, rating: v.rating, status: v.rung, mark: v.mark, delta: v.delta, bright: brightN, minutes: m,
-    trust: st.trust, called, n: br ? br.n : null, breakthrough: br && br.hit ? br.gain : null,
+    trust: st.trust, called, n: br ? br.n : null, breakthrough: br && br.hit ? br.gain : null, armband: wore, ...(priv.length ? { priv } : {}),
     goals: v.goals, assists: v.assists, matches: v.matches, injury: v.injury ?? null, missed: v.miss || 0, ...money,
     title_won: !junior && !!(c.world && c.world.title_won), cup_won: !junior && !!(c.world && c.world.cup_won),
     cup_country: !junior && !!(c.world && c.world.cup_country), cup_europe: !junior && !!(c.world && c.world.cup_europe) });

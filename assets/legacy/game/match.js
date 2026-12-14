@@ -4,6 +4,7 @@ import { NUMBERS } from './data-numbers.js';
 import { MATCH } from './data-match.js';
 import { castFor, fill, OPPONENTS } from './cast.js';
 import { clamp, int, next, oldest } from './rng.js';
+import * as privileges from './privileges.js';
 
 const N = NUMBERS.match;
 const BASIC = ['safe', 'team', 'risk'];
@@ -37,19 +38,21 @@ function skillFor(hero, stats, sit) {
   return i >= 0 ? { value: values[i], own: true } : { value: mean - N.unowned, own: false };
 }
 
-// Шанс кнопки й чим вона може скінчитись.
-export function option(hero, stats, sit, kind, last) {
+// Шанс кнопки й чим вона може скінчитись. `bonus` — поправка привілеїв («Майстер моменту» +10 пунктів фірмовому варіанту, «Везіння» +5 усім кнопкам, №748, №749; частка 0–1, `privileges.momentBonus`),
+// стеля 95 %; гарантовані кнопки (`p = 1`) і удар партнера не чіпаються. «Очікуване» (`expected`) її не враховує: удача привілею піднімає оцінку матчу, а не очікування.
+export function option(hero, stats, sit, kind, last, bonus = 0) {
   const key = kind.startsWith('skill') ? 'skill' : kind;
+  const lift = (p) => (bonus ? Math.min(privileges.momentTop, p + bonus) : p);
   const res = sit.outs[key];
   // №852: у моменті без «напевно» «обережно» вдається у 4 випадках із 5, без поправок на останній момент і тиск.
-  if (res === 'надійно') return key === 'safe' && sit.nosure ? { p: N.safe_chance, ok: 'надійно', bad: sit.nosure } : { p: 1, ok: 'надійно', bad: 'надійно' };
+  if (res === 'надійно') return key === 'safe' && sit.nosure ? { p: lift(N.safe_chance), ok: 'надійно', bad: sit.nosure } : { p: 1, ok: 'надійно', bad: 'надійно' };
   if (res === "партнер б'є") return { p: 1, ok: 'партнер', bad: 'партнер' };
   const skill = skillFor(hero, stats, sit).value;
   const extra = (last && stats.fit >= 75 ? N.late : 0) - (sit.pressure && stats.ment < 60 ? N.pressure : 0);
   const [base, x] = key === 'safe' ? [100, 50] : key === 'team' ? [N.base.team, stats.rel] : key === 'risk' ? [N.base.risk, skill]
     : key === 'self' ? [N.base.self, stats.ment] : [N.base.skill, skill];
   const [ok, bad] = res.split('/');
-  return { p: clamp((base + curve(x) + extra) / 100, 0.05, 0.95), ok, bad };
+  return { p: lift(clamp((base + curve(x) + extra) / 100, 0.05, 0.95)), ok, bad };
 }
 
 // Четверта кнопка: фірмова навичка 75 / 90 або «взяти на себе» під тиском; закрита видна сірою (№747).
@@ -152,7 +155,7 @@ export function moment(state) {
   const extra = fourth(state.hero, state.stats, sit);
   const kinds = extra && extra.kind ? [...BASIC, extra.kind] : BASIC;
   const options = kinds.map((kind) => {
-    const o = option(state.hero, state.stats, sit, kind, m.i === m.n - 1);
+    const o = option(state.hero, state.stats, sit, kind, m.i === m.n - 1, privileges.momentBonus(state, kind));
     const partner = o.ok === 'партнер'; // удар партнера з пенальті: шанс його гола показуємо чесно
     return { kind, text: fill(sit.btn[kind].text, cast), hint: fill(sit.btn[kind].hint, cast), chance: partner ? N.partner : o.p, sure: !partner && o.p === 1 };
   });
@@ -215,7 +218,7 @@ export function play(state, kind) {
   if (!view.options.some((o) => o.kind === kind)) throw new Error(`кнопки ${kind} у цьому моменті нема`);
   const sit = sitById.get(m.sits[m.i]);
   const last = m.i === m.n - 1;
-  const o = option(state.hero, state.stats, sit, kind, last);
+  const o = option(state.hero, state.stats, sit, kind, last, privileges.momentBonus(state, kind));
   const button = sit.btn[kind];
   const won = next(state) < o.p;
   const res = won ? o.ok : o.bad;

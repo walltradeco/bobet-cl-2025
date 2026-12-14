@@ -1,7 +1,7 @@
 // «Підсумок етапу» на зупинці в 26 (крок Б, №903) за макетом ChatGPT, прийнятим 13.12 (`bobet/design/legacy-mode-chatgpt-25.11/stage-summary-26/`).
 // Три приховані блоки (ачівки й нагороди, шлях вчинків, найкращі напарник і тренер) не показуємо взагалі (№913). Усі тексти — затверджені (№914), див. `game/verdict.js`.
 // Дані дає `game.stopView(state)`; тут лише розмітка. Розмова з тренером — накладка поверх екрана, вона не зберігається (після перезавантаження повертається звичайний екран).
-import { esc, money, years, letters } from './kit.js';
+import { captainLine, esc, money, years, letters } from './kit.js';
 import * as V from './game/verdict.js';
 
 const steps = (n) => Array.from({ length: 6 }, (_, i) => `<i${i <= n ? ' class="on"' : ''}></i>`).join('');
@@ -91,7 +91,7 @@ export function render(view, current, { open = false } = {}) {
         </article>
         <article class="report-card numbers-card">
           <header><span class="card-index">04</span><h2>Кар'єра цифрами</h2></header>
-          <div class="career-path">${view.path.map((p) => `<div class="career-season"><span>${stint(p)}</span><strong>${esc(p.short)}</strong>${p.loan ? '<em>оренда</em>' : '<span></span>'}</div>`).join('')}</div>
+          <div class="career-path">${view.path.map((p) => `<div class="career-season"><span>${stint(p)}</span><strong>${esc(p.short)}</strong>${p.loan ? '<em>оренда</em>' : '<span></span>'}</div>`).join('')}${(view.captain || []).map((l) => `<div class="career-season cap-line"><strong>${esc(captainLine(l))}</strong></div>`).join('')}</div>
           <div class="stat-row"><div><strong>${view.matches}</strong><span>Твої матчі</span></div><div><strong>${view.goals}</strong><span>голи</span></div><div><strong>${view.assists}</strong><span>асисти</span></div></div>
         </article>
       </section>

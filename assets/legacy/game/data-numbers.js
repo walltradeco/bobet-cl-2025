@@ -3921,6 +3921,29 @@ export const NUMBERS = {
   "soft": 1.5,
   "k": 1.0
  },
+ "captain": {
+  "at": 90,
+  "rung": 4,
+  "age": 23,
+  "age_pm": 2,
+  "drop": 10
+ },
+ "priv": {
+  "at": 90,
+  "drop": 10,
+  "e": 30,
+  "e_pm": 5,
+  "pool": [
+   "master",
+   "luck",
+   "name"
+  ],
+  "moment": {
+   "master": 10,
+   "luck": 5,
+   "top": 95
+  }
+ },
  "nat": {
   "strong": 0.05,
   "euro_k": 1.2,

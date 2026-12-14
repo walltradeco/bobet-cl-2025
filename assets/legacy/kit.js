@@ -69,6 +69,12 @@ export const stepName = (value) => STEPS[stepOf(value)];
 
 // Люди з тексту картки: позначка → як підписати.
 export const PERSON_ROLE = { coach: 'тренер', mate: 'партнер', captain: 'капітан', doctor: 'лікарка', rival: 'конкурент', newcomer: 'новачок', agent: 'агент' };
+// Підпис ролі: коли пов'язка в самого героя (крок В, хвиля 1), Ігор лишається поруч заступником (Богдан 12.12, Q2).
+export const roleOf = (key, deputy) => (key === 'captain' && deputy ? 'заступник' : PERSON_ROLE[key]);
+// «1 сезон», «2 сезони», «5 сезонів» — як `years`.
+export const seasons = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'сезон' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'сезони' : 'сезонів'}`;
+// «Капітан · Барселона · 3 сезони» — один рядок на клуб, де герой носив пов'язку (клуб у називному, Богдан 13.12). `lines` — `game.captain.lines`.
+export const captainLine = (l) => `Капітан · ${l.short} · ${seasons(l.seasons)}`;
 // Дві літери для портрета: «Марко Черненко» → МЧ, «Савчук» → СА.
 export const letters = (name) => {
   const words = String(name).split(/\s+/).map((w) => w.replace(/[^А-ЯІЇЄҐа-яіїєґA-Za-z]/g, '')).filter(Boolean);

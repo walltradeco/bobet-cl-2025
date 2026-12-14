@@ -94,6 +94,6 @@ export function runCard() {
   return {
     trial: true, firstName: form.firstName, lastName: form.lastName, position: form.position, subposition: form.subposition,
     club: state.hero.club, difficulty: OPEN.difficulty, age: game.info(state).age, season: game.info(state).season, realNames: form.realNames,
-    episode: state.season.episode + 1, done: ['summary', 'stage', 'window', 'limit', 'career'].includes(state.season.phase),
+    episode: state.season.episode + 1, done: ['summary', 'stage', 'window', 'privilege', 'limit', 'career'].includes(state.season.phase),
   };
 }

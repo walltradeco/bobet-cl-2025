@@ -4,7 +4,7 @@ import { cardById } from './game/cards.js';
 import { castFor } from './game/cast.js';
 import { skillNames } from './game/match.js';
 import * as trial from './trial.js';
-import { esc, letters, nextButton, PERSON_ROLE, statusOf, tag } from './kit.js';
+import { esc, letters, nextButton, PERSON_ROLE, roleOf, statusOf, tag } from './kit.js';
 
 const LETTERS = 'ABCD';
 const STAT_NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна', trust: 'Довіра тренера', rel: 'Стосунки в команді', pop: 'Популярність', rep: 'Репутація' };
@@ -28,22 +28,22 @@ const timerBox = (seconds) => (seconds && !trial.timerOff()
   : '');
 
 // Хто в сцені: людей беремо з позначок у тексті картки, у порядку появи (не більш як троє).
-function people(cardId, hero) {
+function people(cardId, hero, deputy) {
   const card = cardById.get(cardId);
   if (!card) return [];
   const cast = castFor(hero);
   const keys = [...new Set([...card.text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].filter((k) => PERSON_ROLE[k]);
-  return keys.slice(0, 3).map((key) => ({ name: cast[key][''], role: PERSON_ROLE[key] }));
+  return keys.slice(0, 3).map((key) => ({ name: cast[key][''], role: roleOf(key, deputy) }));
 }
 
 // Хто реагує в наслідку: перша людина, яку названо в тексті наслідку (у будь-якому відмінку); інакше — головна з картки.
-function reactor(text, hero, fallback) {
+function reactor(text, hero, fallback, deputy) {
   const cast = castFor(hero);
   let best = null;
   for (const key of Object.keys(PERSON_ROLE)) {
     for (const form of new Set(Object.values(cast[key]))) {
       const at = text.search(new RegExp(`(^|[^А-ЯІЇЄҐа-яіїєґ])${form}`));
-      if (at >= 0 && (!best || at < best.at)) best = { at, name: cast[key][''], role: PERSON_ROLE[key] };
+      if (at >= 0 && (!best || at < best.at)) best = { at, name: cast[key][''], role: roleOf(key, deputy) };
     }
   }
   return best || fallback;
@@ -94,13 +94,13 @@ const LOOKS = { frame, dialogue, file };
 
 export function card(view, state) {
   const kind = cardById.get(view.id).kind;
-  return LOOKS[LOOK[kind]](view, state, kind, people(view.id, state.hero));
+  return LOOKS[LOOK[kind]](view, state, kind, people(view.id, state.hero, view.deputy));
 }
 
 // Наслідок вибору: як відреагувала людина зі сцени. Зміни показників — словами зі стрілками, без чисел («Нормально»).
 export function result(view, hero, state) {
-  const list = people(state.season.card, hero);
-  const who = reactor(view.text || '', hero, list[0]);
+  const list = people(state.season.card, hero, view.deputy);
+  const who = reactor(view.text || '', hero, list[0], view.deputy);
   const statNames = { ...STAT_NAMES };
   skillNames(hero).forEach((name, i) => { statNames[`sk${i + 1}`] = name; });
   const effects = Object.entries(view.changes).map(([key, d]) => `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${esc(statNames[key] || key)}</span>`).join('');

@@ -4,6 +4,7 @@ import { CARDS } from './data-cards.js';
 import { NAT_CARDS } from './nat-cards.js';
 import { NUMBERS } from './data-numbers.js';
 import { clamp, int, next } from './rng.js';
+import { wears } from './captain.js';
 
 const N = NUMBERS.cards;
 const BY_SLOT = { start: {}, mid: {}, final: {} };
@@ -37,8 +38,19 @@ export function check(state, atom, S) {
   if (name === 'form_high') return S.prev_delta !== null && S.prev_delta >= 3;
   if (name === 'prev_club') return S.n_moves >= 1;
   if (name === 'stint_min') return S.stint >= a;
+  if (name === 'not_captain') return !S.captain;               // крок В, хвиля 1: картка ховається, поки пов'язка в героя
   if (!(name in S)) throw new Error(`невідома умова картки: ${name}`);
   return Boolean(S[name]);
+}
+
+// Текст картки для героя-капітана (крок В, хвиля 1): коли пов'язка в героя, Ігор лишається поруч заступником — у картках, де він «капітан», слово стає «заступник».
+// `card.cap` (лише такі картки) — ті самі поля, що в картки, і лише змінені: { title?, text?, voices?: { характер: рядок }, choices?: [{ btn?, hint?, win?, lose? } | null] }.
+// Для героя без пов'язки — сама картка, нічого не копіюється. Збирає `tools/stories_game_build.py` (`deputy_texts`).
+export function look(state, card) {
+  const o = card.cap;
+  if (!o || !wears(state)) return card;
+  return { ...card, title: o.title ?? card.title, text: o.text ?? card.text, voices: o.voices ? { ...card.voices, ...o.voices } : card.voices,
+    choices: card.choices.map((c, i) => (o.choices?.[i] ? { ...c, ...o.choices[i] } : c)) };
 }
 
 export function fits(state, card, S) {
@@ -55,10 +67,19 @@ function chooseCard(state, list) {
 
 const pool = (state, slot, kind, S) => (BY_SLOT[slot][kind] || []).filter((c) => fits(state, c, S));
 
+// Крок В, хвиля 2 (Q9, Богдан 14.12): видача нової пов'язки — гарантована сцена. Картка з цією умовою йде ПЕРШОЮ в стартовому слоті, над новим клубом, ролями й передсезонкою (дзеркало `episodes.GUARANTEED`).
+// З 14.12 (П8) так само гарантовані втрата (19.2) і перехід (19.3); картка шукається в усіх видах слота (19.3 — «клуб»). Факти життя пов'язки взаємовиключні, тож претендент на слот лише один.
+export const GUARANTEED = ['captain_new', 'captain_lost', 'captain_moved'];
+
 export function dealStart(state, S) {
+  for (const fact of GUARANTEED) {
+    if (!S[fact]) continue;
+    const first = Object.keys(BY_SLOT.start).flatMap((kind) => pool(state, 'start', kind, S)).filter((c) => c.cond.some(([name]) => name === fact));
+    if (first.length) return chooseCard(state, first);
+  }
   const order = [];
   if (S.moved || S.loan_back || S.coach) order.push('club');
-  if (S.starter || S.bench || S.captain_new || S.injury_back) order.push('role');
+  if (S.starter || S.bench || S.captain_new || S.captain_back || S.captain_lost || S.injury_back) order.push('role');
   if (S.bought) order.push('rival');
   order.push('pre');
   for (const kind of order) {
@@ -143,7 +164,7 @@ const applied = (state, effects) => {
 };
 
 export function play(state, card, i) {
-  const choice = card.choices[i];
+  const choice = look(state, card).choices[i];
   const risk = choice.bad !== null;
   const won = !risk || next(state) < clamp(state.career.risk, 0.05, 0.95);
   const changes = applied(state, won ? choice.ok : choice.bad);
