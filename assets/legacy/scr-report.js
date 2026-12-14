@@ -92,6 +92,8 @@ export function summaryOf(view, state, form) {
     mark: view.mark,
     numbers: [count(view.matches, 'matches'), count(view.goals, 'goals'), count(view.assists, 'assists'), count(view.saves, 'saves')],
     trophies: trophyLine(view.trophies),
+    // Збірна (крок Г, §6.14; тексти затверджено Богданом 14.12): одне речення лише в рік турніру, коли героя викликали чи травма не пустила; решту років `null`.
+    nat: view.natLine ?? null,
     team: [['Перемоги', view.results.win], ['Нічиї', view.results.draw], ['Поразки', view.results.loss], ...(view.missed ? [['Згаяні моменти', view.missed]] : [])],
     year: [['Вдалі матчі', view.grades.good], ['Звичайні', view.grades.even], ['Провальні', view.grades.bad],
       ['Матчі дали оцінці', Math.abs(view.fromMatches) < 0.05 ? 'без змін' : `${view.fromMatches > 0 ? '+' : '−'}${Math.abs(view.fromMatches).toFixed(1).replace('.', ',')}`],
@@ -147,9 +149,9 @@ export function reportView(s) {
     : '';
   const grade = s.skipped ? '' : `<div class="season-grade"><strong>${num(s.mark.toFixed(1))}</strong><span>оцінка сезону</span></div>`;
   const games = s.skipped
-    ? `<p class="ev-trophy">${esc(s.skipped)}</p>${s.trophies ? `<p class="ev-trophy">${esc(s.trophies)}</p>` : ''}`
+    ? `<p class="ev-trophy">${esc(s.skipped)}</p>${s.trophies ? `<p class="ev-trophy">${esc(s.trophies)}</p>` : ''}${s.nat ? `<p class="ev-trophy">${esc(s.nat)}</p>` : ''}`
     : `<div class="season-stat-row">${s.numbers.map(stat).join('')}</div>
-    ${s.trophies ? `<p class="ev-trophy">${esc(s.trophies)}</p>` : ''}
+    ${s.trophies ? `<p class="ev-trophy">${esc(s.trophies)}</p>` : ''}${s.nat ? `<p class="ev-trophy">${esc(s.nat)}</p>` : ''}
     <div class="season-dashboard-grid"><div><span class="eyebrow">Твої матчі</span>${s.team.map(line).join('')}</div>
       <aside><span class="eyebrow">Твій рік</span>${s.year.map(line).join('')}</aside></div>`;
   // У пропущеному сезоні статусу й репліки тренера не показуємо: герой не грав.

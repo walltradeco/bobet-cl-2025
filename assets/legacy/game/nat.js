@@ -124,7 +124,7 @@ export function queue(state, t, S) {
   return out.filter(Boolean);
 }
 
-// Рядок про збірну в «Підсумку сезону» (пакет 6, тексти ЧЕКАЮТЬ слова Богдана; без чисел, лише в рік турніру).
+// Рядок про збірну в «Підсумку сезону» (пакет 6, §6.14; тексти затверджено Богданом 14.12; без чисел, лише в рік турніру).
 export function reportLine(state) {
   const t = state.season.nat;
   const country = countryOf(state.hero.country);

@@ -417,7 +417,7 @@ function totals(state) {
     norm: bridge.norm(state), delta: s.base.delta,
     // Що здобув клуб за сезон (рядок у звіті); поза основною командою трофеїв нема.
     trophies: state.career.team === 'adult' ? { title: !!state.career.world.title_won, cup: !!state.career.world.cup_won } : null,
-    natLine: nat.reportLine(state),                    // рядок про збірну в звіті (крок Г, пакет 6; тексти чекають слова Богдана)
+    natLine: nat.reportLine(state),                    // рядок про збірну в звіті (крок Г, §6.14; тексти затверджено Богданом 14.12, показує `scr-report.js`)
   };
 }
 
