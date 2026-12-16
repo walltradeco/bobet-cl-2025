@@ -81,6 +81,11 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON);
 // <PURE>
 // ---- Чисті функції (без DOM і мережі): перевіряються tools/check_builder_render.py ----
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Модулі: булеві — «так/ні», числові (664: mvp_points — очки за MVP) — як є.
+const MOD_LBL = { rivals: 'rivals', mvp: 'mvp', mvp_points: 'очки за MVP', press: 'press', emails: 'emails' };
+const modLbl = (k) => MOD_LBL[k] || k;
+const modVal = (v) => typeof v === 'number' ? String(v) : (v ? 'так' : 'ні');
+
 const p2 = (n) => String(n).padStart(2, '0');
 
 let _kfmt = null;
@@ -505,7 +510,7 @@ function wizStep3() {
   let h = '<div class="card ' + (errs.length ? 'errbox' : '') + '"><h2>' + esc(p.title) + ' <span class="mono dim">' + esc(p.root_key) + '</span></h2>' +
     (errs.length ? '<div class="msg err">Створити не можна — виправ:</div>' + listHtml(errs, 'err') : '<div class="msg ok">Помилок нема.</div>') +
     ((p.warnings || []).length ? '<div class="msg warn">Попередження:</div>' + listHtml(p.warnings) : '') +
-    '<p>Змагання: <b>' + esc(p.competition || '—') + '</b> · Модулі: ' + Object.keys(p.modules || {}).map((k) => k + '=' + (p.modules[k] ? 'так' : 'ні')).join(', ') +
+    '<p>Змагання: <b>' + esc(p.competition || '—') + '</b> · Модулі: ' + Object.keys(p.modules || {}).map((k) => modLbl(k) + '=' + modVal(p.modules[k])).join(', ') +
     ' · Заморозка: ' + (p.freeze_after_deadline ? 'так' : 'ні') + (p.is_test ? ' · <span class="badge test">тест</span>' : '') + '</p></div>';
   if ((p.placeholders || []).length) {
     h += '<div class="card warnbox"><h2>Числа-«приклад» (' + p.placeholders.length + ')</h2><p class="dim">Ці параметри взято як приклад. Турнір не відкриється, поки ти їх не затвердиш («Затвердити числа» на сторінці Турніру); тестовий — відкривається без цього.</p>' +
@@ -635,7 +640,7 @@ function tabOverview() {
     (i.stages || []).map((s) => '<tr><td class="nw"><b>' + esc(s.title) + '</b><div class="mono dim">' + esc(s.key) + '</div></td><td>' + esc(s.status) + (s.is_general ? ' · General' : '') + '</td><td>' + s.days +
       '</td><td>' + s.budget + '</td><td>' + s.boosts + '</td><td>' + s.bonus + '</td><td>' + s.participants + '</td><td>' + esc(fmtKyiv(s.first_deadline)) + '</td></tr>').join('') +
     '</table></div></div>';
-  h += '<div class="card"><h2>Модулі та призові</h2><p>' + Object.keys(i.modules || {}).map((k) => k + ' = <b>' + (i.modules[k] ? 'так' : 'ні') + '</b>').join(' · ') + '</p>' +
+  h += '<div class="card"><h2>Модулі та призові</h2><p>' + Object.keys(i.modules || {}).map((k) => modLbl(k) + ' = <b>' + modVal(i.modules[k]) + '</b>').join(' · ') + '</p>' +
     prizeOverview(i.prizes) + '</div>';
   const fz = T.fz || {};
   h += '<div class="card"><h2>Заморозка</h2><p>Після першого дедлайну очки/бусти/питання ' + (fz.freeze_after_deadline ? '<b>заморожуються</b>' : '<b>не</b> заморожуються') +
