@@ -23,7 +23,7 @@ import { NAT_CARDS } from './nat-cards.js';
 
 // Відбиток правил і контенту, на яких почата кар'єра. Знімок героя на зупинці 21 · 26 · 30 (копія стану у фазі підсумку) несе його, щоб переграш ішов на тих самих числах і текстах (№543, №657).
 let stamped = null;
-function rulesStamp() {
+export function rulesStamp() {
   if (stamped) return stamped;
   const text = JSON.stringify([CARDS, MATCH, NUMBERS, NAT_CARDS, nat.NAT]);
   let h = 2166136261;

@@ -5,6 +5,8 @@ import * as catalog from './scr-catalog.js';
 import * as create from './scr-create.js';
 import * as home from './scr-home.js';
 import * as play from './scr-play.js';
+import * as replayScreen from './scr-replay.js';
+import * as summaryScreen from './scr-summary.js';
 import * as trial from './trial.js';
 import { mountTestMenu } from './testmenu.js';
 
@@ -15,12 +17,14 @@ const SCREENS = {
   career: { key: 'mode', module: career },
   create: { key: 'create', module: create },
   play: { key: 'mode', module: play },
+  replay: { key: 'mode', module: replayScreen },
+  summary: { key: 'mode', module: summaryScreen },
 };
 
 const freshState = () => ({
   hero: { ...NEW_HERO },
   run: trial.runCard(),
-  newcomer: !trial.get(),
+  newcomer: !trial.get() && !trial.hasHistory(),
   view: 'ready', // ready | loading | error
   nameUncertain: false,
   nameError: false,
@@ -37,7 +41,15 @@ let modalReturn = null;
 const activeRun = () => (state.newcomer ? null : state.run);
 
 function parseRoute() {
-  const [name, arg] = location.hash.replace(/^#/, '').split('/');
+  const [name, arg, arg2] = location.hash.replace(/^#/, '').split('/');
+  if (name === 'replay' && arg) {                                        // #replay/<кар'єра> — зупинки; #replay/<кар'єра>/<вік> — шторка старту
+    const from = Number.parseInt(arg2, 10) || 0;
+    return { name, rid: arg, from, id: `replay/${arg}/${from}` };
+  }
+  if (name === 'summary' && arg) {                                       // #summary/<кар'єра> — підсумок оригіналу; #summary/<кар'єра>/<вік> — підсумок його переграшу з цієї зупинки
+    const from = Number.parseInt(arg2, 10) || 0;
+    return { name, rid: arg, from, id: `summary/${arg}/${from}` };
+  }
   if (name === 'create') {
     const step = Math.min(create.STEPS, Math.max(1, Number.parseInt(arg, 10) || 1));
     return { name, step, id: `create/${step}` };
@@ -50,7 +62,9 @@ function parseRoute() {
 function focusSelector(el) {
   if (!el || !app.contains(el)) return null;
   if (el.id) return `#${CSS.escape(el.id)}`;
-  const { choice, value, clubMode, flag, extra } = el.dataset;
+  const { choice, value, clubMode, flag, extra, rpToggle, rpMore } = el.dataset;
+  if (rpToggle) return `[data-rp-toggle="${CSS.escape(rpToggle)}"]`;
+  if (rpMore !== undefined) return '[data-rp-more]';
   if (choice) return `[data-choice="${CSS.escape(choice)}"][data-value="${CSS.escape(value)}"]`;
   if (clubMode) return `[data-club-mode="${CSS.escape(clubMode)}"]`;
   if (flag) return `[data-flag="${CSS.escape(flag)}"]`;
@@ -70,7 +84,7 @@ function render({ fresh = false } = {}) {
   const sameRoute = !fresh && route.id === shownRoute;
   const keepFocus = sameRoute ? focusSelector(document.activeElement) : null;
   const keepScroll = window.scrollY;
-  const context = { state, activeRun, step: route.step, go, rerender: render, startCareer };
+  const context = { state, activeRun, route, step: route.step, go, rerender: render, startCareer };
 
 
   document.body.dataset.screen = screen.key;
@@ -115,8 +129,8 @@ function startCareer() {
 
 function openDropDialog(trigger) {
   modalReturn = trigger;
-  const what = state.run?.trial ? 'Пробна кар’єра зітреться разом з усіма сезонами. Нова проба покаже інші рішення.' : 'Активне проходження завершиться без фінальної кінцівки. Вже отримані ачівки лишаться у профілі.';
-  modal.innerHTML = '<section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button type="button" class="icon-button modal-close" data-close-modal aria-label="Закрити">×</button><span class="eyebrow danger-text">Незворотна дія</span><h2 id="modalTitle">Точно кинути кар’єру?</h2><p>' + what + '</p><div class="modal-actions"><button type="button" class="button danger" data-confirm-drop>Так, кинути</button><button type="button" class="button secondary" data-close-modal>Скасувати</button></div></section>';
+  const what = state.run?.replay ? 'Переграш зітреться. Спроба з цієї зупинки згорить і не повернеться. Стара кар’єра лишиться поруч.' : state.run?.trial ? 'Пробна кар’єра зітреться разом з усіма сезонами. Нова проба покаже інші рішення.' : 'Активне проходження завершиться без фінальної кінцівки. Вже отримані ачівки лишаться у профілі.';
+  modal.innerHTML = '<section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button type="button" class="icon-button modal-close" data-close-modal aria-label="Закрити">×</button><span class="eyebrow danger-text">Незворотна дія</span><h2 id="modalTitle">' + (state.run?.replay ? 'Точно кинути переграш?' : 'Точно кинути кар’єру?') + '</h2><p>' + what + '</p><div class="modal-actions"><button type="button" class="button danger" data-confirm-drop>Так, кинути</button><button type="button" class="button secondary" data-close-modal>Скасувати</button></div></section>';
   modal.hidden = false;
   app.inert = true;
   modal.querySelector('.modal-actions [data-close-modal]').focus();
@@ -145,13 +159,14 @@ document.addEventListener('click', (event) => {
   else if (data.drop !== undefined) openDropDialog(target);
   else if (data.closeModal !== undefined) closeDialog();
   else if (data.confirmDrop !== undefined) {
+    const wasReplay = Boolean(state.run?.replay);
     closeDialog();
     trial.drop();
     state.run = null;
-    state.newcomer = true;
+    state.newcomer = !trial.hasHistory();                      // завершені кар’єри лишаються: головна показує їхній список, а не «перший вхід»
     state.hero = { ...NEW_HERO };
     go('#home');
-    window.setTimeout(() => toast('Кар’єру кинуто. Тепер можна почати нову.'), 60);
+    window.setTimeout(() => toast(wasReplay ? 'Переграш кинуто. Спробу з цієї зупинки витрачено.' : 'Кар’єру кинуто. Тепер можна почати нову.'), 60);
   }
 });
 

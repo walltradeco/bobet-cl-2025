@@ -62,6 +62,17 @@ export const years = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'рік' : 
 export const tag = (kind, text) => `<span class="play-tag ${kind}">${text}</span>`;
 export const nextButton = (label) => `<button type="button" class="button play-next" data-next>${label}</button>`;
 
+// ===== Відкат вибору (№478, №540, №725; макет №2 «decision-undo», прийнято 15.12) =====
+// `u` — `trial.undoInfo()`. Блок стоїть під головною кнопкою наслідку й є лише там, де відкат бодай колись можливий: на «Складно» його в розмітці нема взагалі.
+const UNDO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5"/><path d="M5 12h8a6 6 0 0 1 6 6"/></svg>';
+export const undoBlock = (u) => (u?.show
+  ? `<div class="undo-action"><button type="button" class="undo-button" data-undo-ask aria-describedby="undoLeft"${u.can ? '' : ' aria-disabled="true"'}>${UNDO_ICON}<span>${u.missed ? 'Повернути вибір' : 'Змінити вибір'}</span></button><small id="undoLeft">Відкат: ${u.left} із ${u.limit}</small></div>`
+  : '');
+// Тиха позначка над повторним вибором: живе, поки гравець не зробив новий вибір.
+export const undoNote = (u) => (u?.again ? `<p class="used-note" role="status">${UNDO_ICON}<span>Відкат використано</span></p>` : '');
+// Підтвердження: шторка поверх екрана (на телефоні знизу).
+export const undoSheet = () => `<div class="undo-scrim"><section class="undo-sheet" role="dialog" aria-modal="true" aria-labelledby="undoTitle"><span class="undo-sheet-icon">${UNDO_ICON}</span><h2 id="undoTitle">Повернутися до вибору?</h2><p>Це використає один відкат.</p><div class="undo-sheet-actions"><button type="button" class="button" data-undo-go>Повернутися</button><button type="button" class="button secondary" data-undo-close>Лишити як є</button></div></section></div>`;
+
 // Шість сходинок показників (№118, назви — №286): на «Нормально» гравець бачить слово, а не число.
 export const STEPS = ['Криза', 'Тривога', 'Рівно', 'Добре', 'Відмінно', 'Еліта'];
 export const stepOf = (value) => (value >= 90 ? 5 : value >= 75 ? 4 : value >= 60 ? 3 : value >= 45 ? 2 : value >= 30 ? 1 : 0);

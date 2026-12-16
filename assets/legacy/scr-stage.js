@@ -46,14 +46,17 @@ function farewell(view) {
     </div></div></div>`;
 }
 
-export function render(view, current, { open = false } = {}) {
+// `archive` — «Підсумок» у списку кар'єр (16.12): той самий екран, лише для перегляду; без розмови з тренером й дій «Нова проба» / «Грати далі», замість них — «До кар'єр».
+export function render(view, current, { open = false, archive = false } = {}) {
   const { hero } = current.game;
   const ended = view.ended;
   const verdict = view.verdict;
   const cover = ended
     ? `<span class="kicker">Вердикт світу</span><h1 id="verdictTitle">${esc(view.ending.title)}</h1><p>${esc(view.ending.text)}</p>`
     : `<span class="kicker">Вердикт світу</span><h1 id="verdictTitle">${esc(verdict.title)}</h1><p>${esc(verdict.text)}</p><blockquote><span>«${esc(verdict.quote)}»</span><cite>— ${esc(verdict.source)}</cite></blockquote>`;
-  const actions = ended
+  const actions = archive
+    ? '<button class="primary" type="button" data-go="#home">До кар’єр</button>'
+    : ended
     ? '<button class="primary" type="button" data-again>Нова проба</button><button class="quiet" type="button" data-skills>Скіли героя</button>'
     : '<button class="primary" type="button" data-on>Грати далі</button><button class="secondary" type="button" data-farewell>Завершити кар\'єру</button><button class="quiet" type="button" data-skills>Скіли героя</button>';
   return `<div class="stage-sum">
@@ -96,9 +99,9 @@ export function render(view, current, { open = false } = {}) {
         </article>
       </section>
       <section class="next-card" aria-labelledby="nextTitle">
-        <div><span class="kicker">Наступний крок</span><h2 id="nextTitle">${V.NEXT.title}</h2><p>${V.NEXT.text}</p></div>
+        ${archive ? '<div><span class="kicker">Збережений підсумок</span><h2 id="nextTitle">Так ця кар’єра закінчилась</h2></div>' : `<div><span class="kicker">Наступний крок</span><h2 id="nextTitle">${V.NEXT.title}</h2><p>${V.NEXT.text}</p></div>`}
         <div class="next-actions">${actions}</div>
       </section>
-    </main>${open && !ended ? farewell(view) : ''}
+    </main>${open && !ended && !archive ? farewell(view) : ''}
   </div>`;
 }

@@ -25,13 +25,14 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
     panel.innerHTML = `
       <h4>Проба: сильніший герой</h4><div>${button('boost', 'main', 'В основі', trial.get()?.boost === 'main')}${button('boost', 'star', 'Зірка', trial.get()?.boost === 'star')}</div>
       <h4>Проба: таймер</h4><div>${button('timer', '', trial.timerOff() ? 'Вимкнений' : 'Увімкнений', !trial.timerOff())}</div>
+      <h4>Проба: відкати за сезон</h4><div>${DIFFICULTY_NAMES.map((name, i) => button('undo', name, `${name} · ${2 - i}`, trial.undoLevel() === name)).join('')}</div>
       <h4>Екрани</h4><div>${SCREEN_LINKS.map(([hash, label]) => button('go', hash, label, here === hash)).join('')}</div>
       <h4>Кроки створення</h4><div>${Array.from({ length: steps }, (_, i) => button('go', `#create/${i + 1}`, i + 1, here === `#create/${i + 1}`)).join('')}</div>
       <h4>Складність</h4><div>${DIFFICULTY_NAMES.map((name) => button('difficulty', name, name, difficulty === name)).join('')}</div>
       <h4>Гравець</h4><div>${button('player', 'run', 'Є кар’єра', Boolean(activeRun()))}${button('player', 'new', 'Новий гравець', state.newcomer)}</div>
       <h4>Стан (головна й кар’єра)</h4><div>${VIEWS.map(([id, label]) => button('view', id, label, state.view === id)).join('')}</div>
       <h4>Крок «Ім’я»</h4><div>${button('collision', '', 'Збіг із реальним')}${button('uncertain', '', 'Невпевнені форми', state.nameUncertain)}</div>
-      <h4>Усе</h4><div>${button('reset', '', 'Стерти пробу й почати з нуля')}</div>
+      <h4>Усе</h4><div>${button('reset', '', 'Стерти пробу й архів кар’єр')}</div>
       <p>Меню лише для тестової сторінки. Дані вигадані; проба зберігається лише в цьому браузері.</p>`;
   }
 
@@ -59,6 +60,7 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
       trial.boost(value);
     }
     if (test === 'timer') trial.toggleTimer();
+    if (test === 'undo') trial.setUndoLevel(value);
     if (test === 'difficulty') {
       state.hero.difficulty = value;
       if (state.run) state.run.difficulty = value;

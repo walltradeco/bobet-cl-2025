@@ -4,11 +4,13 @@ import * as game from './game/season.js';
 import { MATCH } from './game/data-match.js';
 import { pitch, stadium } from './pitch.js';
 import * as trial from './trial.js';
-import { esc, money, plural, shell } from './kit.js';
+import * as clock from './game/clock.js';
+import { esc, money, plural, shell, undoBlock, undoNote, undoSheet } from './kit.js';
 import { castFor } from './game/cast.js';
 import * as events from './scr-events.js';
 import * as report from './scr-report.js';
 import * as stageScreen from './scr-stage.js';
+import { replayLabel } from './scr-replay.js';
 import * as skills from './scr-skills.js';
 import * as privilege from './scr-privilege.js';
 
@@ -25,10 +27,11 @@ const SEASON_GRADE = {
 };
 
 let ticker = 0;
-let clock = { key: '' };
 let skillsOpen = false; // екран «Скіли» поверх поточного (№872); лише там, де нема таймера
 let farewellOpen = false; // розмова з тренером поверх «Підсумку етапу» (№903); не зберігається
 let privPick = null; // картка, яку гравець торкнувся на екрані «Привілей» (крок В); не зберігається, скидається при зміні показника
+let undoOpen = false; // шторка «Повернутися до вибору?» поверх наслідку (відкат, №478); не зберігається
+let undoFocus = false; // після закриття шторки фокус вертається на «Змінити вибір»
 
 export function stop() {
   window.clearInterval(ticker);
@@ -128,7 +131,7 @@ function momentResult(view, hero, m) {
   const id = m.sits[m.i - 1]; // щойно зіграний момент: лічильник уже перейшов далі
   const scored = view.res === 'гол' || view.res === 'асист' || view.scored ? 'us' : view.res === 'пропустили' ? 'them' : '';
   const away = view.away ? `<div class="play-away">${tag(view.away.ours ? 'good' : 'bad', 'Гол без тебе')}<p>${esc(view.away.text)}</p></div>` : '';
-  const body = `${head}${text}${away}${nextButton(view.last ? 'Фінальний свисток' : 'Наступний момент')}`;
+  const body = `${head}${text}${away}${nextButton(view.last ? 'Фінальний свисток' : 'Наступний момент')}${undoBlock(trial.undoInfo())}`;
   return stage(view, hero, `Епізод ${view.episode}/${view.episodes} · після моменту`, { id, pos: m.pos, big: Boolean(SITUATIONS.get(id)?.pressure), scored, body, aside: side(view, m.i, m.n) });
 }
 
@@ -302,7 +305,8 @@ function inner(current) {
   if (view.type === 'career') return report.careerReport(view, current);   // «Завершити» на зупинці (№858)
   if (view.type === 'limit') return report.limitReport(view, current);     // «Грати далі» після 26: межа проби
   if (view.type === 'stage') return stageScreen.render(view, current, { open: farewellOpen });      // «Підсумок етапу» в 26 (№903)
-  return movedNote(view, current) + SCREENS[view.type](view, current.game.hero, current.game.match, current.game);
+  const again = view.type === 'card' || view.type === 'moment' ? undoNote(trial.undoInfo()) : '';      // «Відкат використано» — лише поки гравець обирає знову
+  return again + movedNote(view, current) + SCREENS[view.type](view, current.game.hero, current.game.match, current.game);
 }
 
 const empty = (title, text) => shell(`<div class="content compact"><article class="card state-panel"><h2>${title}</h2><p>${text}</p><button type="button" class="button" data-go="#create/1">Створити героя</button></article></div>`);
@@ -312,12 +316,14 @@ export function render() {
   if (!current) return empty('Проби ще нема', 'Створи героя, і пробна кар’єра почнеться.');
   try {
     const boost = current.boost ? `<span class="play-boost">Тест: сильніший герой</span>` : '';
+    const chip = current.replay ? `<span class="play-boost rp-chip">${replayLabel(current.replay.from)} · сезон ${game.info(current.game).season}</span>` : '';
     const done = ['summary', 'stage', 'limit', 'career'].includes(current.game.season.phase);      // у вікні переходів унизу лишаються «Скіли» й «Кинути пробу»
     const canSkills = skills.canOpen(game.screen(current.game));
     if (!canSkills) skillsOpen = false;
     if (game.screen(current.game).type !== 'stage' || skillsOpen) farewellOpen = false;
+    if (!trial.undoInfo()?.can) undoOpen = false;                       // шторка живе лише поки відкат можливий (інший екран чи інший рівень у меню «Тест»)
     const skillsButton = canSkills && !skillsOpen ? '<button type="button" class="button ghost" data-skills>Скіли</button>' : '';
-    return shell(`<div class="content compact play-root">${boost}${inner(current)}${done ? '' : `<div class="play-foot">${skillsButton}<button type="button" class="button ghost" data-drop>Кинути пробу</button></div>`}</div>`);
+    return shell(`<div class="content compact play-root">${boost}${chip}${inner(current)}${done ? '' : `<div class="play-foot">${skillsButton}<button type="button" class="button ghost" data-drop>${current.replay ? 'Кинути переграш' : 'Кинути пробу'}</button></div>`}${undoOpen ? undoSheet() : ''}</div>`);
   } catch (error) {
     console.error(error);
     return empty('Проба зламалась', 'Збережена проба не відкрилась. Почни нову — і напиши, на якому кроці це сталось.');
@@ -327,27 +333,25 @@ export function render() {
 function startTimer(root, view, rerender) {
   const box = root.querySelector('.decision-timer');
   if (!box) return;
-  const key = `${trial.get().game.rng}:${view.type}:${view.id}:${view.number ?? ''}`;
-  if (clock.key !== key) {
-    const read = view.type === 'card' ? readSeconds(view.title, view.text) : readSeconds(view.intro, view.opening);
-    const from = Date.now() + read * 1000;
-    clock = { key, from, to: from + view.seconds * 1000, total: view.seconds * 1000 };
-  }
+  // Годинник лежить у збереженні (`game/clock.js`): оновлення сторінки його не скидає, він іде далі від першого показу (№541); час вийшов, поки сторінки не було, — перший такт нижче одразу «згорить» вибір.
+  // Після відкату стан (і зерно) те саме, що було: без лічильника відкатів у ключі годинник «продовжив» би старий, а не пішов заново (№725).
+  const key = clock.keyOf(trial.get().game, view, trial.undoInfo()?.key ?? 0);
+  const read = view.type === 'card' ? readSeconds(view.title, view.text) : readSeconds(view.intro, view.opening);
+  const timer = trial.clockFor(key, read, view.seconds);
   const label = box.querySelector('span');
   const digits = box.querySelector('b');
   const paint = () => {
-    const now = Date.now();
-    const left = Math.max(0, clock.to - Math.max(now, clock.from));
-    label.textContent = now < clock.from ? 'Прочитай' : 'Час пішов';
-    digits.textContent = `00:${String(Math.ceil(left / 1000)).padStart(2, '0')}`;
-    box.style.setProperty('--left', `${Math.round((100 * left) / clock.total)}%`);
-    return left;
+    const now = clock.state(timer, Date.now());
+    label.textContent = now.reading ? 'Прочитай' : 'Час пішов';
+    digits.textContent = `00:${String(Math.ceil(now.left / 1000)).padStart(2, '0')}`;
+    box.style.setProperty('--left', `${now.percent}%`);
+    return now.left;
   };
   paint();
   ticker = window.setInterval(() => {
     if (paint() > 0) return;
     stop();
-    trial.step(view.type === 'card' ? game.missCard : game.missMoment);
+    trial.decide(view.type === 'card' ? game.missCard : game.missMoment);      // «згоріле» теж можна повернути відкатом (№725)
     rerender({ fresh: true });
   }, 200);
 }
@@ -360,16 +364,35 @@ export function bind(app, { rerender, go }) {
     trial.step(fn);
     rerender({ fresh: true });
   };
+  const decide = (fn) => {                                              // вибір картки чи моменту: стан до нього лишається для відкату
+    stop();
+    trial.decide(fn);
+    rerender({ fresh: true });
+  };
   root.addEventListener('click', (event) => {
     if (event.target.classList?.contains('coach-modal')) {            // клік повз вікно тренера закриває його
       farewellOpen = false;
       rerender({ fresh: true });
       return;
     }
-    const target = event.target.closest('[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-forced],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back],[data-to-stage],[data-farewell],[data-farewell-close],[data-year],[data-retire],[data-priv-pick],[data-priv-go]');
+    if (event.target.classList?.contains('undo-scrim')) {             // клік повз шторку відкату = «Лишити як є»
+      closeUndo();
+      return;
+    }
+    const target = event.target.closest('[data-undo-ask],[data-undo-go],[data-undo-close],[data-pick],[data-move],[data-next],[data-continue],[data-offer],[data-loan],[data-stay],[data-second],[data-ask-loan],[data-ask-sale],[data-demand],[data-back],[data-old],[data-ask-transfer],[data-invite],[data-take],[data-free],[data-forced],[data-signed],[data-finish],[data-on],[data-again],[data-skills],[data-skills-back],[data-to-stage],[data-farewell],[data-farewell-close],[data-year],[data-retire],[data-priv-pick],[data-priv-go]');
     if (!target) return;
     const data = target.dataset;
-    if (data.skills !== undefined || data.skillsBack !== undefined) {
+    if (data.undoAsk !== undefined) {                                         // «Змінити вибір» / «Повернути вибір»: спершу підтвердження
+      if (target.getAttribute('aria-disabled') === 'true') return;            // відкатів не лишилось: кнопка лише показує лічильник
+      undoOpen = true;
+      rerender({ fresh: true });
+    } else if (data.undoClose !== undefined) closeUndo();
+    else if (data.undoGo !== undefined) {                                     // «Повернутися»: стан — знімок до вибору, відкат витрачено
+      undoOpen = false;
+      stop();
+      trial.revertChoice();
+      rerender({ fresh: true });
+    } else if (data.skills !== undefined || data.skillsBack !== undefined) {
       skillsOpen = data.skills !== undefined;
       rerender({ fresh: true });
     } else if (data.privPick !== undefined) {                               // екран «Привілей»: вибрати картку (ще не підтверджено)
@@ -388,8 +411,8 @@ export function bind(app, { rerender, go }) {
     } else if (data.retire !== undefined) {                               // «Рішення остаточне» / «Попрощатися»
       farewellOpen = false;
       move(game.retire);
-    } else if (data.pick !== undefined) move((state) => game.chooseCard(state, Number(data.pick)));
-    else if (data.move !== undefined) move((state) => game.chooseMoment(state, data.move));
+    } else if (data.pick !== undefined) decide((state) => game.chooseCard(state, Number(data.pick)));
+    else if (data.move !== undefined) decide((state) => game.chooseMoment(state, data.move));
     else if (data.next !== undefined) move(game.proceed);
     else if (data.continue !== undefined) move(game.nextSeason);       // «Грати далі»: міст між сезонами (№855–857)
     else if (data.offer !== undefined) move((state) => game.chooseWindow(state, { kind: 'offer', i: Number(data.offer) }));
@@ -417,11 +440,32 @@ export function bind(app, { rerender, go }) {
     farewellOpen = false;
     rerender({ fresh: true });
   };
+  closeUndo = () => {
+    undoOpen = false;
+    undoFocus = true;
+    rerender({ fresh: true });
+  };
   if (farewellOpen && view.type === 'stage') window.setTimeout(() => root.querySelector('.coach-actions .primary')?.focus({ preventScroll: true }), 0);      // після того, як застосунок сам поверне фокус на вміст
+  // Шторка відкату: фокус на «Повернутися»; після «Лишити як є» — назад на «Змінити вибір».
+  if (undoOpen) window.setTimeout(() => root.querySelector('[data-undo-go]')?.focus({ preventScroll: true }), 0);
+  else if (undoFocus) {
+    undoFocus = false;
+    window.setTimeout(() => root.querySelector('[data-undo-ask]')?.focus({ preventScroll: true }), 0);
+  }
 }
 
-// Esc закриває розмову з тренером; слухач один на сторінку, «закрити» щоразу вказує на поточну перемальовку.
+// Esc закриває розмову з тренером чи шторку відкату; слухач один на сторінку, «закрити» щоразу вказує на поточну перемальовку.
 let closeFarewell = null;
+let closeUndo = () => {};
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && farewellOpen && closeFarewell) closeFarewell();
+  if (!undoOpen) return;
+  if (event.key === 'Escape') closeUndo();
+  if (event.key !== 'Tab') return;                                    // фокус не виходить зі шторки: дві кнопки по колу
+  const buttons = [...document.querySelectorAll('.undo-sheet button')];
+  if (!buttons.length) return;
+  const at = buttons.indexOf(document.activeElement);
+  const next = at === -1 ? 0 : (at + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
+  event.preventDefault();
+  buttons[next].focus();
 });

@@ -4,7 +4,7 @@ import { cardById } from './game/cards.js';
 import { castFor } from './game/cast.js';
 import { skillNames } from './game/match.js';
 import * as trial from './trial.js';
-import { esc, letters, nextButton, PERSON_ROLE, roleOf, statusOf, tag } from './kit.js';
+import { esc, letters, nextButton, PERSON_ROLE, roleOf, statusOf, tag, undoBlock } from './kit.js';
 
 const LETTERS = 'ABCD';
 const STAT_NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна', trust: 'Довіра тренера', rel: 'Стосунки в команді', pop: 'Популярність', rep: 'Репутація' };
@@ -106,10 +106,10 @@ export function result(view, hero, state) {
   const effects = Object.entries(view.changes).map(([key, d]) => `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${esc(statNames[key] || key)}</span>`).join('');
   const head = `<div class="scene-progress"><span>Епізод ${view.episode}/${view.episodes}</span><span>Наслідок</span></div>`;
   if (view.missed) {
-    return `<article class="card dialogue-scene play-box ev-result">${head}<div class="card missed-decision ev-missed"><span>не встиг</span><h3>Поки ти думав, вирішили без тебе.</h3><p>Ти лишився в тіні: обрано найпасивнішу відповідь.</p></div>${effects ? `<div class="play-effects">${effects}</div>` : ''}${nextButton(after(view))}</article>`;
+    return `<article class="card dialogue-scene play-box ev-result">${head}<div class="card missed-decision ev-missed"><span>не встиг</span><h3>Поки ти думав, вирішили без тебе.</h3><p>Ти лишився в тіні: обрано найпасивнішу відповідь.</p></div>${effects ? `<div class="play-effects">${effects}</div>` : ''}${nextButton(after(view))}${undoBlock(trial.undoInfo())}</article>`;
   }
   const kicker = who ? `Реакція · ${esc(who.name)}, ${who.role}` : 'Що з цього вийшло';
   const risk = view.risk ? tag(view.won ? 'good' : 'bad', view.won ? 'Ризик вдався' : 'Ризик не вдався') : '';
   return `<article class="card dialogue-scene play-box ev-result">${head}<div class="outcome-card narrative ev-outcome"><div class="reaction-avatar" aria-hidden="true">${esc(letters(who ? who.name : hero.name))}</div>
-    <div><span class="outcome-kicker">${kicker}</span>${risk}<p class="play-text play-lead">${esc(view.text)}</p>${effects ? `<div class="play-effects">${effects}</div>` : ''}</div></div>${nextButton(after(view))}</article>`;
+    <div><span class="outcome-kicker">${kicker}</span>${risk}<p class="play-text play-lead">${esc(view.text)}</p>${effects ? `<div class="play-effects">${effects}</div>` : ''}</div></div>${nextButton(after(view))}${undoBlock(trial.undoInfo())}</article>`;
 }
