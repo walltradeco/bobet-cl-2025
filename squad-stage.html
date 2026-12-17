@@ -2062,12 +2062,13 @@ function goStage(stage){
     $('f1').innerHTML='<tbody><tr><td style="padding:18px;color:var(--dim)">Вікенди цього стейджа ще не заведені.</td></tr></tbody>';
     return;
   }
-  S.tour = curRound(rs);
+  S.tour = curRound(rs); S.tourPick=false;   // перехід на вкладку — знову «поточний вікенд»
   renderTours(); renderStandings();
 }
-// поточний вікенд = останній, чий дедлайн минув (вікенд у грі АБО закритий): по ходу вікенду борда показує очки НАЖИВО; до першого дедлайну — перший вікенд
+// поточний вікенд = останній ВІДКРИТИЙ: склади відкрито (усі підтвердили → opened_at) АБО минув дедлайн (вікенд у грі чи закритий).
+// 17.12 (Богдан): раніше брався лише дедлайн → коли склади Вікенду 3 уже відкрились, а дедлайну ще нема, борда лишалась на Вікенді 2. До першого відкритого — перший вікенд.
 function curRound(rs){
-  const now=Date.now(), started=rs.filter(r=>new Date(r.deadline_at).getTime()<=now).map(r=>r.number);
+  const started=rs.filter(revealed).map(r=>r.number);
   return started.length? Math.max(...started) : rs[0].number;
 }
 // усе, що змінюється по ходу вікенду (очки, оцінки, ціни, склади, стан «наживо») — окремо від довідників, щоб оновлювати без перезавантаження
@@ -2293,6 +2294,8 @@ async function refreshLive(){
     const keep=S.tour;
     if(!(await loadDynamic())) return;
     if(S.rounds.some(r=>r.number===keep)) S.tour=keep;
+    // 17.12: сторінка лишилась відкритою, а наступний вікенд відкрився → сам переходимо на нього (якщо учасник не вибрав вікенд руками)
+    if(!S.tourPick){ const rs=stageRounds(S.stage); if(rs.length) S.tour=curRound(rs); }
     if(S.stage==='lb') renderLB();
     else if(S.stage==='bank') renderBank();
     else if(S.stage==='pts') renderPts();
@@ -2561,7 +2564,7 @@ function renderTours(){
     return `<div class="turnc ${future?'future':''}" aria-selected="${r.number===S.tour}" data-tour="${r.number}">Вікенд ${r.number}</div>`;
   }).join('');
   document.querySelectorAll('.turnc').forEach(ch=>ch.onclick=()=>{
-    S.tour=+ch.dataset.tour; renderTours(); renderStandings();
+    S.tour=+ch.dataset.tour; S.tourPick=true; renderTours(); renderStandings();   // 17.12: ручний вибір — автооновлення його не перебиває
   });
 }
 
