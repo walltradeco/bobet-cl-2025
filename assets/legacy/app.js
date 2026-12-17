@@ -21,6 +21,9 @@ const SCREENS = {
   summary: { key: 'mode', module: summaryScreen },
 };
 
+// Спершу читаємо збереження (склад), потім малюємо: до цього гри в пам'яті ще нема.
+const boot = await trial.ready();
+
 const freshState = () => ({
   hero: { ...NEW_HERO },
   run: trial.runCard(),
@@ -186,3 +189,17 @@ const menu = mountTestMenu(document.getElementById('testMenu'), {
 
 window.addEventListener('hashchange', () => { closeDialog(); render(); });
 render();
+
+// Збереження в тлі (крок 2а): чуже підтягнуто після конфлікту — перемалювати; не вдалося записати — сказати, що хід лишився лише на сторінці. Повні екрани для цього — крок 2б.
+trial.onSync((event) => {
+  if (event.type === 'reloaded') {
+    state.run = trial.runCard();
+    state.newcomer = !trial.get() && !trial.hasHistory();
+    closeDialog();
+    render({ fresh: true });
+    toast('Гру оновлено з іншого пристрою.');
+  } else if (event.type === 'status' && (event.status === 'offline' || event.status === 'broken')) {
+    toast('Не вдалося зберегти. Хід лишився в пам’яті сторінки: не закривайте її.');
+  }
+});
+if (boot.damaged) toast('Збереження не відкрилось і відкладене вбік. Гра почалась з чистого аркуша.');
