@@ -1,10 +1,13 @@
 // Меню «Тест»: лише для тестової сторінки. Перед перенесенням на звичайний сайт прибрати цей файл і виклик в app.js.
 import { DEMO_RUN, REAL_PLAYER_EXAMPLE } from './demo.js';
 import * as trial from './trial.js';
+import * as faults from './savefaults.js';
 
 const DIFFICULTY_NAMES = ['Легко', 'Нормально', 'Складно'];
 const SCREEN_LINKS = [['#catalog', 'Каталог'], ['#home', 'Головна'], ['#career', 'Кар’єра'], ['#play', 'Проба']];
 const VIEWS = [['ready', 'Звичайний'], ['loading', 'Завантаження'], ['error', 'Помилка']];
+const LINKS = [['ok', 'Нормально'], ['slow', 'Повільно'], ['offline', 'Нема зв’язку'], ['broken', 'Відмова']];
+const SAVE_FAULTS = [['other', 'Зіграв інший пристрій'], ['slow-open', 'Оновити повільно'], ['offline-open', 'Оновити без зв’язку'], ['damage', 'Пошкодити'], ['repair', 'Полагодити назад']];
 
 export function mountTestMenu(box, { state, activeRun, go, rerender, reset, steps }) {
   box.innerHTML = '<button type="button" class="test-toggle" aria-expanded="false" aria-controls="testPanel">Тест</button><div class="test-panel" id="testPanel" hidden></div>';
@@ -26,6 +29,8 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
       <h4>Проба: сильніший герой</h4><div>${button('boost', 'main', 'В основі', trial.get()?.boost === 'main')}${button('boost', 'star', 'Зірка', trial.get()?.boost === 'star')}</div>
       <h4>Проба: таймер</h4><div>${button('timer', '', trial.timerOff() ? 'Вимкнений' : 'Увімкнений', !trial.timerOff())}</div>
       <h4>Проба: відкати за сезон</h4><div>${DIFFICULTY_NAMES.map((name, i) => button('undo', name, `${name} · ${2 - i}`, trial.undoLevel() === name)).join('')}</div>
+      <h4>Проба: збереження (екрани)</h4><div>${LINKS.map(([id, label]) => button('link', id, label, faults.getLink() === id)).join('')}</div><div>${SAVE_FAULTS.map(([id, label]) => button('fault', id, label)).join('')}</div>
+      <p>Стан зв’язку видно після наступного ходу. «Зіграв інший пристрій» — теж зроби хід. Після «Пошкодити» натисни «Почати нову кар’єру», тоді «Полагодити назад».</p>
       <h4>Екрани</h4><div>${SCREEN_LINKS.map(([hash, label]) => button('go', hash, label, here === hash)).join('')}</div>
       <h4>Кроки створення</h4><div>${Array.from({ length: steps }, (_, i) => button('go', `#create/${i + 1}`, i + 1, here === `#create/${i + 1}`)).join('')}</div>
       <h4>Складність</h4><div>${DIFFICULTY_NAMES.map((name) => button('difficulty', name, name, difficulty === name)).join('')}</div>
@@ -58,6 +63,15 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
     if (test === 'boost') {
       if (!trial.get()) return;
       trial.boost(value);
+    }
+    if (test === 'link') faults.setLink(value);
+    if (test === 'fault') {
+      setOpen(false);
+      if (value === 'other') faults.otherDevice();
+      else if (value === 'damage') faults.damage();
+      else if (value === 'repair') faults.repair();
+      else faults.reloadWith(value === 'slow-open' ? 'slow' : 'offline');
+      return;
     }
     if (test === 'timer') trial.toggleTimer();
     if (test === 'undo') trial.setUndoLevel(value);

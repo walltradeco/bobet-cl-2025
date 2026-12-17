@@ -8,7 +8,7 @@ import * as clock from './game/clock.js';
 import * as replay from './game/replay.js';
 import * as format from './game/record.js';
 import { copy } from './game/rng.js';
-import { createSaver } from './saver.js';
+import { Offline, Rejected, createSaver } from './saver.js';
 import { createLocalStore, memoryKv } from './store-local.js';
 
 const TIMER_OFF = 'choice-timer-off'; // перемикач із меню «Тест» (лише цього браузера, у склад не йде)
@@ -53,6 +53,7 @@ const env = {
   random: () => crypto.getRandomValues(new Uint32Array(1))[0],
   pause: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
   waits: undefined,
+  wrap: (call) => call(),           // навколо кожного `load`/`save` складу: у тестах меню «Тест» (`savefaults.js`) тут збої й затримки; звичайно — прямий виклик у тому ж такті
 };
 export function configure(options) { Object.assign(env, options); }
 
@@ -67,6 +68,7 @@ let saver = null;
 let starting = null;
 let session = '';
 let opNo = 0;
+let resolving = null;                // чуже вже підтягується
 const listeners = new Set();
 
 // Коробка для `game/replay.js`: те, що грається зараз, і архів. Лічильник відкатів (`current.undo`) лежить там само, поза станом гри.
@@ -84,7 +86,18 @@ export function onSync(fn) {
   return () => listeners.delete(fn);
 }
 export const sync = () => ({ status: saver?.status() ?? 'idle', error: saver?.error() ?? null });
-export const retry = () => saver?.retry();
+export const retry = () => (saver?.status() === 'conflict' ? resolveConflict() : saver?.retry());      // після конфлікту повторюємо саме підтягування чужого
+// Проміс, що здається, коли все збережено. Поки нема зв'язку, чекає на `retry()`: так екран не починає відлік таймера, доки попередній хід не підтверджено.
+export function confirmed() {
+  if (!saver || saver.status() === 'idle') return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = onSync(() => {
+      if (saver.status() !== 'idle') return;
+      off();
+      resolve();
+    });
+  });
+}
 
 // Замінити те, що в пам'яті, тим, що віддав склад (старт сторінки, конфлікт). Усе, що може кинути помилку, робимо ДО змін. Повертає `true`, якщо після цього є що дописати.
 function adopt(data) {
@@ -128,15 +141,22 @@ function onSaved(answer, { after }) {
   savedJson = after.json;
 }
 
-// Хтось зберіг раніше (другий пристрій): підтягуємо чуже, своє непідтверджене губимо (рішення Р2: виграє перший збережений).
-async function resolveConflict() {
+// Хтось зберіг раніше (другий пристрій): підтягуємо чуже, своє непідтверджене губимо (рішення Р2: виграє перший збережений). Одне підтягування за раз.
+function resolveConflict() {
+  resolving ??= pullForeign().finally(() => { resolving = null; });
+  return resolving;
+}
+
+async function pullForeign() {
   try {
-    const changed = adopt(await store.load());
+    const data = await env.wrap(() => store.load(), 'load');
+    if (data.damaged) throw new Rejected('збереження пошкоджене');      // порожнім складом гру в пам'яті не затираємо
+    const changed = adopt(data);
     saver.reset();
     emit({ type: 'reloaded' });
     if (changed) persist();
   } catch (error) {
-    emit({ type: 'status', status: 'broken', error });
+    emit({ type: 'status', status: error instanceof Offline ? 'offline' : 'broken', error });
   }
 }
 
@@ -145,27 +165,34 @@ function onChange({ status, error }) {
   if (status === 'conflict') resolveConflict();
 }
 
-// Старт сторінки: прочитати склад і відновити гру. → { damaged }: збереження не відкрилось і відкладене вбік, гра починається з чистого.
+async function open() {
+  store ??= env.store ?? createLocalStore({ kv: browserKv() });
+  session = `${Date.now().toString(36)}${env.random().toString(36)}`;
+  saver = createSaver({ build, send: ({ pkg }) => env.wrap(() => store.save(pkg), 'save'), pause: env.pause, waits: env.waits, onSaved, onChange });
+  const data = await env.wrap(() => store.load(), 'load');
+  // Пошкоджене не відкриваємо, не чіпаємо й нічого не пишемо: далі вирішує гравець (`save-ui.js`).
+  if (data.damaged) return { damaged: true };
+  let changed;
+  try { changed = adopt(data); } catch { return { damaged: true }; }      // блок цілий, а запис кар'єри не розпакувався (знімок з іншого випуску тощо)
+  if (changed) persist();
+  return { damaged: false };
+}
+
+// Старт сторінки: прочитати склад і відновити гру. → { damaged }: збереження не відкрилось і нічого не змінено. Ні це, ні відмова складу не запам'ятовуються:
+// наступний `ready()` читає знову.
 export function ready() {
-  starting ??= (async () => {
-    store ??= env.store ?? createLocalStore({ kv: browserKv() });
-    session = `${Date.now().toString(36)}${env.random().toString(36)}`;
-    saver = createSaver({ build, send: ({ pkg }) => store.save(pkg), pause: env.pause, waits: env.waits, onSaved, onChange });
-    const data = await store.load();
-    let damaged = data.damaged;
-    let changed = false;
-    try {
-      changed = adopt(data);
-    } catch {
-      damaged = true;
-      await store.setAside();
-      changed = adopt(await store.load());
-    }
-    if (changed) persist();
-    return { damaged };
-  })();
-  starting.catch(() => { starting = null; saver = null; });      // склад не відповів: наступний `ready()` спробує знову
+  if (!starting) {
+    starting = open();
+    starting.then((result) => { if (result.damaged) starting = null; }, () => { starting = null; saver = null; });
+  }
   return starting;
+}
+
+// Пошкоджене відкласти вбік (не видалити) й почати з чистого: лише на слово гравця.
+export async function discardDamaged() {
+  await store.setAside();
+  starting = null;
+  return ready();
 }
 
 function persist() {

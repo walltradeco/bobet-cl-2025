@@ -333,6 +333,11 @@ export function render() {
 function startTimer(root, view, rerender) {
   const box = root.querySelector('.decision-timer');
   if (!box) return;
+  // Відлік не починається, доки попередній хід не підтверджено (крок 2б): чекаємо й стартуємо на тому самому екрані, якщо його не перемалювали.
+  if (trial.sync().status !== 'idle') {
+    trial.confirmed().then(() => { if (box.isConnected) startTimer(root, view, rerender); });
+    return;
+  }
   // Годинник лежить у збереженні (`game/clock.js`): оновлення сторінки його не скидає, він іде далі від першого показу (№541); час вийшов, поки сторінки не було, — перший такт нижче одразу «згорить» вибір.
   // Після відкату стан (і зерно) те саме, що було: без лічильника відкатів у ключі годинник «продовжив» би старий, а не пішов заново (№725).
   const key = clock.keyOf(trial.get().game, view, trial.undoInfo()?.key ?? 0);
@@ -350,6 +355,7 @@ function startTimer(root, view, rerender) {
   paint();
   ticker = window.setInterval(() => {
     if (paint() > 0) return;
+    if (trial.sync().status !== 'idle') return;                          // не все збережено (нема зв'язку тощо): «згоріле» чекає
     stop();
     trial.decide(view.type === 'card' ? game.missCard : game.missMoment);      // «згоріле» теж можна повернути відкатом (№725)
     rerender({ fresh: true });

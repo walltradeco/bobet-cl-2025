@@ -8,6 +8,8 @@ import * as play from './scr-play.js';
 import * as replayScreen from './scr-replay.js';
 import * as summaryScreen from './scr-summary.js';
 import * as trial from './trial.js';
+import { TEXT, mountSaveUi, openSave } from './save-ui.js';
+import * as faults from './savefaults.js';
 import { mountTestMenu } from './testmenu.js';
 
 // «key» — мітка для кольорів екрана (як у макеті).
@@ -21,8 +23,11 @@ const SCREENS = {
   summary: { key: 'mode', module: summaryScreen },
 };
 
-// Спершу читаємо збереження (склад), потім малюємо: до цього гри в пам'яті ще нема.
-const boot = await trial.ready();
+// Спершу читаємо збереження (склад), потім малюємо: до цього гри в пам'яті ще нема. Поки читається, видно «Відкриваю…»; пошкоджене чи нема
+// зв'язку — екран із вибором (крок 2б, `save-ui.js`). `faults` — лише для тестової сторінки.
+const app = document.getElementById('app');
+faults.install();
+await openSave(app);
 
 const freshState = () => ({
   hero: { ...NEW_HERO },
@@ -34,7 +39,6 @@ const freshState = () => ({
 });
 
 const state = freshState();
-const app = document.getElementById('app');
 const toastBox = document.getElementById('toast');
 const modal = document.getElementById('modal');
 let shownRoute = '';
@@ -190,16 +194,13 @@ const menu = mountTestMenu(document.getElementById('testMenu'), {
 window.addEventListener('hashchange', () => { closeDialog(); render(); });
 render();
 
-// Збереження в тлі (крок 2а): чуже підтягнуто після конфлікту — перемалювати; не вдалося записати — сказати, що хід лишився лише на сторінці. Повні екрани для цього — крок 2б.
+// Значок «Зберігаю…», банери й замок на кнопки (крок 2б); тут лише те, що міняє сам екран: чуже підтягнуто після конфлікту — перемалювати.
+mountSaveUi({ app });
 trial.onSync((event) => {
-  if (event.type === 'reloaded') {
-    state.run = trial.runCard();
-    state.newcomer = !trial.get() && !trial.hasHistory();
-    closeDialog();
-    render({ fresh: true });
-    toast('Гру оновлено з іншого пристрою.');
-  } else if (event.type === 'status' && (event.status === 'offline' || event.status === 'broken')) {
-    toast('Не вдалося зберегти. Хід лишився в пам’яті сторінки: не закривайте її.');
-  }
+  if (event.type !== 'reloaded') return;
+  state.run = trial.runCard();
+  state.newcomer = !trial.get() && !trial.hasHistory();
+  closeDialog();
+  render({ fresh: true });
+  toast(TEXT.conflict);
 });
-if (boot.damaged) toast('Збереження не відкрилось і відкладене вбік. Гра почалась з чистого аркуша.');

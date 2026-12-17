@@ -102,18 +102,18 @@ export function createLocalStore({ kv }) {
   }
 
   return {
-    // → { seq, seen, current, archive, damaged }: усе в «запакованій» формі, розпаковує гравець (`trial.js`). Пошкоджений блок відкладається, віддається чистий.
+    // → { seq, seen, current, archive, damaged }: усе в «запакованій» формі, розпаковує гравець (`trial.js`). Пошкоджений блок ЛИШАЄТЬСЯ на місці
+    // (крок 2б: нічого не підміняється мовчки); віддається `damaged: true` і порожнє, а відкласти його вбік може лише `setAside()`, на слово гравця.
     async load() {
       let found = readBlock();
       if (!found) { migrateLegacy(); found = readBlock(); }
-      if (found) dropLegacy();                             // переїзд не вдався (старе не розібралось): ключі лишаються, доки нема чим їх замінити
-      let damaged = false;
-      if (found?.damaged) { setAside(found.raw); found = null; damaged = true; }
-      const block = found?.block ?? blankBlock();
+      const damaged = Boolean(found?.damaged);
+      if (found && !damaged) dropLegacy();                 // переїзд не вдався (старе не розібралось): ключі лишаються, доки нема чим їх замінити
+      const block = damaged || !found ? blankBlock() : found.block;
       return { seq: block.seq, seen: block.memory, current: block.current, archive: block.archive, damaged };
     },
 
-    // Відкласти поточний блок, якщо гра не змогла його розпакувати (знімок з іншого випуску тощо); наступний `load()` дасть чисте.
+    // Відкласти поточний блок (пошкоджений чи такий, що гра не змогла розпакувати): не видаляється, а переїжджає в окремий ключ; наступний `load()` дасть чисте.
     async setAside() {
       const raw = kv.getItem(BLOCK);
       if (raw !== null && raw !== undefined) setAside(raw);
