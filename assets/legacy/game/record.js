@@ -64,8 +64,9 @@ export function apply(seen, change) {
 
 // Запис кар'єри: обгортка проби `{ id, form, boost, game, undo, replay, clock }` → `{ rec, seen }`. У `rec` стан (і знімок відкату) без пам'яті,
 // порядок і набір решти ключів не міняються; `seen` — пам'ять профілю на цей момент (її пишуть окремо, приростом `diff(було, seen)`).
-export function pack(current) {
-  const rec = { engine_ver: ENGINE_VER };
+// `engineVer` — випуск гри, під яким кар'єра ПОЧАЛАСЬ (крок 4): не випуск сторінки. Інакше після першого підняття `ENGINE_VER` база відхиляла б кожен запис старої кар'єри.
+export function pack(current, engineVer = ENGINE_VER) {
+  const rec = { engine_ver: engineVer };
   const seen = memoryOf(current.game);
   for (const [key, value] of Object.entries(current)) {
     if (value === undefined) continue;

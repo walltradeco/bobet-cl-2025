@@ -6,11 +6,15 @@
 // Блок `choice-save-v2` = { v: 2, seq, op, memory, current, archive }: `seq` — номер збереженого кроку, `op` — мітка останнього пакета (щоб упізнати повтор),
 // `memory` — пам'ять баченого профілю, `current` — запис кар'єри, що грається зараз (`record.pack`), `archive` — `{ v: 1, list }` записів без пам'яті (`record.packRec`).
 // Запис — один `setItem` усього блоку: або все, або нічого (у базі це одна транзакція).
+// Після кроку 4 це лише ДВІЙНИК бази для тестів (у грі склад — `store-db.js`): повторює і її поведінку навколо таймера (`clockStart`, початок екрана ставить склад; час подає
+// викликач через `now`) і відмову в повному стиранні для звичайного гравця (`wipeAllowed: false`, як SQL 621).
 import { Conflict, Rejected } from './saver.js';
 import { ENGINE_VER, SEEN, emptySeen, apply, pack, packRec } from './game/record.js';
 
 export const BLOCK = 'choice-save-v2';
 export const ASIDE = 'choice-save-v2-damaged';                     // пошкоджений блок відкладається сюди, а не губиться
+export const CLOCK = 'choice-save-v2-clock';                        // початок годинника екрана: { key, at } (у базі він лежить у тому ж рядку, що й збереження)
+export const WIPE_TEXT = 'Choice: повне стирання дозволене лише для тестових акаунтів';      // слово в слово з SQL 621
 const LEGACY = ['choice-trial-v1', 'choice-memory-v1', 'choice-archive-v1'];      // до 17.12: три окремі ключі; ЗНЯТИ при запуску (рішення Р1: з чистого аркуша)
 export const STATE_VERSIONS = [7];                                  // відомі версії стану гри
 // Запобіжники (§7 плану, 🔢; перевірити на справжніх кар'єрах, крок 6): символів у JSON.
@@ -70,8 +74,8 @@ export function memoryKv() {
   return { getItem: (key) => (items.has(key) ? items.get(key) : null), setItem: (key, value) => { items.set(key, String(value)); }, removeItem: (key) => { items.delete(key); } };
 }
 
-// `kv` — `localStorage` або його подібність.
-export function createLocalStore({ kv }) {
+// `kv` — `localStorage` або його подібність; `now` — поточний час у мс (без нього годинник «стоїть»); `wipeAllowed: false` — як у звичайного гравця на базі.
+export function createLocalStore({ kv, now = () => 0, wipeAllowed = true }) {
   const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 
   function readBlock() {
@@ -96,6 +100,13 @@ export function createLocalStore({ kv }) {
   }
   const dropLegacy = () => LEGACY.forEach((key) => { try { kv.removeItem(key); } catch { /* ігноруємо */ } });
 
+  const readClock = () => {
+    const c = parse(kv.getItem(CLOCK));
+    return isObject(c) && typeof c.key === 'string' && Number.isFinite(c.at) ? c : null;
+  };
+  const elapsedOf = (c) => ({ key: c.key, elapsed_ms: Math.max(0, now() - c.at) });
+  const blank = (m) => JSON.stringify(m) === JSON.stringify(emptySeen());
+
   function setAside(raw) {
     try { kv.setItem(ASIDE, raw); } catch { /* місця нема: пошкоджене пропаде, але гра піде далі */ }
     kv.removeItem(BLOCK);
@@ -110,7 +121,17 @@ export function createLocalStore({ kv }) {
       const damaged = Boolean(found?.damaged);
       if (found && !damaged) dropLegacy();                 // переїзд не вдався (старе не розібралось): ключі лишаються, доки нема чим їх замінити
       const block = damaged || !found ? blankBlock() : found.block;
-      return { seq: block.seq, seen: block.memory, current: block.current, archive: block.archive, damaged };
+      const clock = !damaged && readClock();
+      return { seq: block.seq, seen: block.memory, current: block.current, archive: block.archive, damaged, clock: clock ? elapsedOf(clock) : null };
+    },
+
+    // Початок екрана з таймером (№541): ставить склад. Той самий ключ удруге не скидає — каже, скільки минуло. → { key, elapsed_ms }.
+    async clockStart(key) {
+      if (typeof key !== 'string' || !key || key.length > 200) throw new Rejected('ключ годинника має неправильну форму');
+      const known = readClock();
+      if (known?.key === key) return elapsedOf(known);
+      kv.setItem(CLOCK, JSON.stringify({ key, at: now() }));
+      return { key, elapsed_ms: 0 };
     },
 
     // Відкласти поточний блок (пошкоджений чи такий, що гра не змогла розпакувати): не видаляється, а переїжджає в окремий ключ; наступний `load()` дасть чисте.
@@ -133,6 +154,7 @@ export function createLocalStore({ kv }) {
       checkPackage(pkg, memory);
       const list = mergeList(block.archive.list, pkg.archive);
       if (list.length > LIMITS.careers) throw new Rejected('забагато кар\'єр у профілі');
+      if (!wipeAllowed && pkg.current === null && list.length === 0 && blank(memory) && (block.archive.list.length > 0 || !blank(block.memory))) throw new Rejected(WIPE_TEXT);      // повне стирання (SQL 621)
       const next = { v: 2, seq: block.seq + 1, op: pkg.op ?? null, memory, current: pkg.current, archive: { v: 1, list } };
       try { kv.setItem(BLOCK, JSON.stringify(next)); } catch { throw new Rejected('сховище браузера не прийняло запис'); }
       return { seq: next.seq };

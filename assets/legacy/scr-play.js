@@ -330,7 +330,7 @@ export function render() {
   }
 }
 
-function startTimer(root, view, rerender) {
+async function startTimer(root, view, rerender) {
   const box = root.querySelector('.decision-timer');
   if (!box) return;
   // Відлік не починається, доки попередній хід не підтверджено (крок 2б): чекаємо й стартуємо на тому самому екрані, якщо його не перемалювали.
@@ -342,7 +342,9 @@ function startTimer(root, view, rerender) {
   // Після відкату стан (і зерно) те саме, що було: без лічильника відкатів у ключі годинник «продовжив» би старий, а не пішов заново (№725).
   const key = clock.keyOf(trial.get().game, view, trial.undoInfo()?.key ?? 0);
   const read = view.type === 'card' ? readSeconds(view.title, view.text) : readSeconds(view.intro, view.opening);
-  const timer = trial.clockFor(key, read, view.seconds);
+  const timer = await trial.clockFor(key, read, view.seconds);        // початок екрана ставить склад (база): це запит, тож екран за цей час міг змінитись
+  if (!timer || !box.isConnected) return;
+  stop();                                                              // другий показ того самого екрана не мусить лишити два відліки
   const label = box.querySelector('span');
   const digits = box.querySelector('b');
   const paint = () => {

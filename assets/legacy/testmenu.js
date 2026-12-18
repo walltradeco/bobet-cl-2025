@@ -9,10 +9,11 @@ const VIEWS = [['ready', 'Звичайний'], ['loading', 'Завантаже�
 const LINKS = [['ok', 'Нормально'], ['slow', 'Повільно'], ['offline', 'Нема зв’язку'], ['broken', 'Відмова']];
 const SAVE_FAULTS = [['other', 'Зіграв інший пристрій'], ['slow-open', 'Оновити повільно'], ['offline-open', 'Оновити без зв’язку'], ['damage', 'Пошкодити'], ['repair', 'Полагодити назад']];
 
-export function mountTestMenu(box, { state, activeRun, go, rerender, reset, steps }) {
+export function mountTestMenu(box, { state, activeRun, go, rerender, reset, steps, logout }) {
   box.innerHTML = '<button type="button" class="test-toggle" aria-expanded="false" aria-controls="testPanel">Тест</button><div class="test-panel" id="testPanel" hidden></div>';
   const toggle = box.querySelector('.test-toggle');
   const panel = box.querySelector('.test-panel');
+  let leaving = false;                                                  // «Вийти» натиснуто й ще йде: меню більше нічого не робить (вихід не вдався — знову працює)
 
   const setOpen = (open) => {
     panel.hidden = !open;
@@ -30,7 +31,7 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
       <h4>Проба: таймер</h4><div>${button('timer', '', trial.timerOff() ? 'Вимкнений' : 'Увімкнений', !trial.timerOff())}</div>
       <h4>Проба: відкати за сезон</h4><div>${DIFFICULTY_NAMES.map((name, i) => button('undo', name, `${name} · ${2 - i}`, trial.undoLevel() === name)).join('')}</div>
       <h4>Проба: збереження (екрани)</h4><div>${LINKS.map(([id, label]) => button('link', id, label, faults.getLink() === id)).join('')}</div><div>${SAVE_FAULTS.map(([id, label]) => button('fault', id, label)).join('')}</div>
-      <p>Стан зв’язку видно після наступного ходу. «Зіграв інший пристрій» — теж зроби хід. Після «Пошкодити» натисни «Почати нову кар’єру», тоді «Полагодити назад».</p>
+      <p>Стан зв’язку видно після наступного ходу. «Зіграв інший пристрій» — теж зроби хід: гра підтягне те, що справді збережено в базі. «Пошкодити» лише показує екран пошкодженого (база не чіпається); «Почати нову кар’єру» на ньому нічого не відкладає й знімає штучну поломку.</p>
       <h4>Екрани</h4><div>${SCREEN_LINKS.map(([hash, label]) => button('go', hash, label, here === hash)).join('')}</div>
       <h4>Кроки створення</h4><div>${Array.from({ length: steps }, (_, i) => button('go', `#create/${i + 1}`, i + 1, here === `#create/${i + 1}`)).join('')}</div>
       <h4>Складність</h4><div>${DIFFICULTY_NAMES.map((name) => button('difficulty', name, name, difficulty === name)).join('')}</div>
@@ -38,19 +39,30 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
       <h4>Стан (головна й кар’єра)</h4><div>${VIEWS.map(([id, label]) => button('view', id, label, state.view === id)).join('')}</div>
       <h4>Крок «Ім’я»</h4><div>${button('collision', '', 'Збіг із реальним')}${button('uncertain', '', 'Невпевнені форми', state.nameUncertain)}</div>
       <h4>Усе</h4><div>${button('reset', '', 'Стерти пробу й архів кар’єр')}</div>
-      <p>Меню лише для тестової сторінки. Дані вигадані; проба зберігається лише в цьому браузері.</p>`;
+      ${logout ? `<h4>Акаунт</h4><div>${button('logout', '', 'Вийти')}</div><p>«Вийти» чекає, поки останній хід збережено, виходить лише на цьому пристрої й показує екран входу. Дані в базі не міняються.</p>` : ''}
+      <p>Меню лише для тестової сторінки. Проба зберігається в базі під твоїм профілем; стирати все база дозволяє лише тестовим акаунтам.</p>`;
   }
 
-  toggle.addEventListener('click', () => setOpen(panel.hidden));
+  toggle.addEventListener('click', () => { if (!leaving) setOpen(panel.hidden); });
 
   panel.addEventListener('click', (event) => {
     const target = event.target.closest('[data-test]');
     if (!target) return;
     // Власні кнопки меню не мають долітати до загальних обробників сторінки.
     event.stopPropagation();
+    if (leaving) return;
     const { test, value } = target.dataset;
     if (test === 'go') { setOpen(false); go(value); return; }
-    if (test === 'reset') { setOpen(false); reset(); return; }
+    // Дії, що міняють саму гру, чекають, поки попередній хід підтверджено: інакше склеєний запис міг би зменшити пам'ять без відкату, і база його відхилила б (Р5, БЛ «Збереження в базі», §5).
+    const settled = () => trial.sync().status === 'idle';
+    if (test === 'reset') { if (!settled()) return; setOpen(false); reset(); return; }
+    if (test === 'logout') {
+      if (!logout || !settled()) return;
+      leaving = true;
+      setOpen(false);
+      Promise.resolve().then(logout).then((answer) => { if (answer?.error) leaving = false; }, () => { leaving = false; });
+      return;
+    }
     if (test === 'collision') {
       const [firstName, lastName] = REAL_PLAYER_EXAMPLE.split(' ');
       Object.assign(state.hero, { firstName, lastName, realNames: true });
@@ -61,7 +73,7 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
       return;
     }
     if (test === 'boost') {
-      if (!trial.get()) return;
+      if (!trial.get() || !settled()) return;
       trial.boost(value);
     }
     if (test === 'link') faults.setLink(value);
@@ -73,7 +85,7 @@ export function mountTestMenu(box, { state, activeRun, go, rerender, reset, step
       else faults.reloadWith(value === 'slow-open' ? 'slow' : 'offline');
       return;
     }
-    if (test === 'timer') trial.toggleTimer();
+    if (test === 'timer') { if (!settled()) return; trial.toggleTimer(); }
     if (test === 'undo') trial.setUndoLevel(value);
     if (test === 'difficulty') {
       state.hero.difficulty = value;

@@ -1,15 +1,15 @@
 // Пробний сезон: старт із форми створення й збереження. Правила — у game/season.js, вигляд — у scr-play.js.
-// Збереження (крок 2а плану збереження в базі, 17.12): гра живе в пам'яті сторінки, а на склад (`store-local.js`, потім база) пише через чергу `saver.js`
-// пакетами `game/record.js`. Екрани й далі викликають ці самі синхронні функції; записом керує `persist()`, а при імпорті нічого не читається:
-// сторінка спершу чекає `ready()`.
+// Збереження (кроки 2а–4 плану збереження в базі): гра живе в пам'яті сторінки, а на склад пише через чергу `saver.js` пакетами `game/record.js`.
+// Склад приходить ззовні (`configure({ store })`): у грі це `store-db.js` над базою, у тестах — двійник `store-local.js`; власного складу тут НЕМАЄ,
+// тож гра ніколи мовчки не пише в сховище браузера. Екрани й далі викликають ті самі синхронні функції (крім `clockFor`); записом керує `persist()`,
+// а при імпорті нічого не читається: сторінка спершу чекає `ready()`.
 import * as game from './game/season.js';
 import * as undo from './game/undo.js';
 import * as clock from './game/clock.js';
 import * as replay from './game/replay.js';
 import * as format from './game/record.js';
 import { copy } from './game/rng.js';
-import { Offline, Rejected, createSaver } from './saver.js';
-import { createLocalStore, memoryKv } from './store-local.js';
+import { Conflict, Offline, Rejected, createSaver } from './saver.js';
 
 const TIMER_OFF = 'choice-timer-off'; // перемикач із меню «Тест» (лише цього браузера, у склад не йде)
 const UNDO_LEVEL = 'choice-undo-level'; // перемикач із меню «Тест»: скільки відкатів за сезон (у пробі складність одна, №843)
@@ -38,22 +38,20 @@ const write = (key, value) => {
   } catch { /* приватний режим: перемикач живе до перезавантаження */ }
 };
 
-// Сховище браузера; без нього (приватний режим, заблоковані дані сайту) проба живе до перезавантаження.
-function browserKv() {
-  try {
-    localStorage.setItem('choice-probe', '1');
-    localStorage.removeItem('choice-probe');
-    return localStorage;
-  } catch { return memoryKv(); }
-}
+// Кар'єра іншого випуску гри (її `engine_ver` ≠ випуску цієї сторінки): її не відкриваємо й НЕ вважаємо пошкодженою, нічого не пишемо (рішення Богдана 18.12). Відкривати старі випуски — окрема робота
+// (заморожена копія гри + завантажувач за `engine_ver`), яку треба зробити ДО першого підняття `ENGINE_VER`.
+class OtherVersion extends Error { constructor(version) { super(`кар'єра випуску ${version}, сторінка ${format.ENGINE_VER}`); this.name = 'OtherVersion'; } }
 
-// Що підставляється ззовні (тести, потім база): склад, удача, пауза між автоповторами. До `ready()`.
+// Відмова бази в повному стиранні (SQL 621: лише Богдан і тестові акаунти): кнопка меню «Тест» у звичайного гравця нічого не ламає, гра вертається до збереженого.
+const WIPE_REFUSED = /повне стирання/i;
+
+// Що підставляється ззовні (база; тести): склад, удача, пауза між автоповторами. До `ready()`.
 const env = {
   store: null,
   random: () => crypto.getRandomValues(new Uint32Array(1))[0],
   pause: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
   waits: undefined,
-  wrap: (call) => call(),           // навколо кожного `load`/`save` складу: у тестах меню «Тест» (`savefaults.js`) тут збої й затримки; звичайно — прямий виклик у тому ж такті
+  wrap: (call) => call(),           // навколо кожного звернення до складу (`load` · `save` · `aside` · `clock`): у меню «Тест» (`savefaults.js`) тут збої й затримки; звичайно — прямий виклик у тому ж такті
 };
 export function configure(options) { Object.assign(env, options); }
 
@@ -69,6 +67,7 @@ let starting = null;
 let session = '';
 let opNo = 0;
 let resolving = null;                // чуже вже підтягується
+let epoch = 0;                       // росте з кожною зміною гри: запізніла відповідь складу про годинник відкидається, якщо екран уже інший
 const listeners = new Set();
 
 // Коробка для `game/replay.js`: те, що грається зараз, і архів. Лічильник відкатів (`current.undo`) лежить там само, поза станом гри.
@@ -80,7 +79,8 @@ function emit(event) {
     try { fn(event); } catch { /* слухач не ламає збереження */ }
   }
 }
-// Подія: { type: 'status', status, error } (idle · saving · offline · conflict · broken) · { type: 'reloaded' } (підтягнули чуже після конфлікту; екрани перемалювати).
+// Подія: { type: 'status', status, error } (idle · saving · offline · conflict · broken · auth) · { type: 'reloaded', cause } (підтягнули збережене з складу: cause = 'conflict' (чуже) або 'wipe'
+// (склад не дозволив стерти); екрани перемалювати) · { type: 'other-version' } (чужий пристрій зберіг кар'єру іншого випуску гри: цю не відкрити).
 export function onSync(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -101,9 +101,12 @@ export function confirmed() {
 
 // Замінити те, що в пам'яті, тим, що віддав склад (старт сторінки, конфлікт). Усе, що може кинути помилку, робимо ДО змін. Повертає `true`, якщо після цього є що дописати.
 function adopt(data) {
+  if (data.current && data.current.engine_ver !== format.ENGINE_VER) throw new OtherVersion(data.current.engine_ver);
   const nextSeen = copy(data.seen);
   const list = data.archive.list.map(format.unpackRec);
   const wrapper = data.current ? format.unpack(data.current, nextSeen) : null;
+  // Годинник екрана рахує сервер (№541): збережений тут той самий екран (ключ збігся) — перезлік за часом бази, а не за годинником пристрою, що його писав.
+  if (wrapper?.clock && data.clock?.key === wrapper.clock.key) wrapper.clock = clock.rebase(wrapper.clock, data.clock.elapsed_ms, Date.now());
   seq = data.seq;
   seen = nextSeen;
   savedSeen = copy(data.seen);
@@ -142,61 +145,68 @@ function onSaved(answer, { after }) {
 }
 
 // Хтось зберіг раніше (другий пристрій): підтягуємо чуже, своє непідтверджене губимо (рішення Р2: виграє перший збережений). Одне підтягування за раз.
-function resolveConflict() {
-  resolving ??= pullForeign().finally(() => { resolving = null; });
+function resolveConflict(cause = 'conflict') {
+  resolving ??= pullForeign(cause).finally(() => { resolving = null; });
   return resolving;
 }
 
-async function pullForeign() {
+async function pullForeign(cause) {
   try {
     const data = await env.wrap(() => store.load(), 'load');
     if (data.damaged) throw new Rejected('збереження пошкоджене');      // порожнім складом гру в пам'яті не затираємо
     const changed = adopt(data);
     saver.reset();
-    emit({ type: 'reloaded' });
+    emit({ type: 'reloaded', cause });
     if (changed) persist();
   } catch (error) {
-    emit({ type: 'status', status: error instanceof Offline ? 'offline' : 'broken', error });
+    if (error instanceof OtherVersion) emit({ type: 'other-version' });
+    else emit({ type: 'status', status: error instanceof Offline ? 'offline' : 'broken', error });
   }
 }
 
 function onChange({ status, error }) {
   emit({ type: 'status', status, error });
   if (status === 'conflict') resolveConflict();
+  else if (status === 'broken' && error instanceof Rejected && WIPE_REFUSED.test(error.message)) resolveConflict('wipe');      // стирання не дозволено: підтягуємо збережене
 }
 
 async function open() {
-  store ??= env.store ?? createLocalStore({ kv: browserKv() });
+  if (!store && !env.store) throw new Error('trial.configure({ store }) не викликано: склад (база) подає app.js');
+  store ??= env.store;
   session = `${Date.now().toString(36)}${env.random().toString(36)}`;
   saver = createSaver({ build, send: ({ pkg }) => env.wrap(() => store.save(pkg), 'save'), pause: env.pause, waits: env.waits, onSaved, onChange });
   const data = await env.wrap(() => store.load(), 'load');
   // Пошкоджене не відкриваємо, не чіпаємо й нічого не пишемо: далі вирішує гравець (`save-ui.js`).
   if (data.damaged) return { damaged: true };
   let changed;
-  try { changed = adopt(data); } catch { return { damaged: true }; }      // блок цілий, а запис кар'єри не розпакувався (знімок з іншого випуску тощо)
+  try { changed = adopt(data); } catch (error) {
+    if (error instanceof OtherVersion) return { old: true, damaged: false };      // інший випуск гри: нічого не чіпаємо, нічого не пишемо, «пошкодженою» не називаємо
+    return { damaged: true };                                                      // блок цілий, а запис кар'єри не розпакувався
+  }
   if (changed) persist();
   return { damaged: false };
 }
 
-// Старт сторінки: прочитати склад і відновити гру. → { damaged }: збереження не відкрилось і нічого не змінено. Ні це, ні відмова складу не запам'ятовуються:
+// Старт сторінки: прочитати склад і відновити гру. → { damaged } або { old: true }: збереження не відкрилось і нічого не змінено. Ні це, ні відмова складу не запам'ятовуються:
 // наступний `ready()` читає знову.
 export function ready() {
   if (!starting) {
     starting = open();
-    starting.then((result) => { if (result.damaged) starting = null; }, () => { starting = null; saver = null; });
+    starting.then((result) => { if (result.damaged || result.old) starting = null; }, () => { starting = null; saver = null; });
   }
   return starting;
 }
 
-// Пошкоджене відкласти вбік (не видалити) й почати з чистого: лише на слово гравця.
+// Пошкоджене відкласти вбік (не видалити) й почати з чистого: лише на слово гравця. «Хтось зберіг, поки ти вирішував» (Conflict) — не помилка: просто читаємо ще раз.
 export async function discardDamaged() {
-  await store.setAside();
+  try { await env.wrap(() => store.setAside(), 'aside'); } catch (error) { if (!(error instanceof Conflict)) throw error; }
   starting = null;
   return ready();
 }
 
 function persist() {
   if (!saver) throw new Error('trial.ready() ще не викликано');
+  epoch++;
   if (current) seen = game.memoryOf(current.game);
   saver.push();
 }
@@ -300,10 +310,18 @@ export function toggleTimer() {
   }
 }
 
-// Годинник цього екрана (№541): збережений у пробі поруч зі станом гри, тож оновлення сторінки його не скидає, а новий записується одразу.
-export function clockFor(key, read, seconds) {
+// Годинник цього екрана (№541): початок ставить БАЗА (`clockStart`: той самий ключ удруге не скидає, а каже, скільки минуло), збережений поруч зі станом гри — тож оновлення сторінки й інший
+// пристрій його не скидають. → годинник або `null`, коли екран за час запиту змінився (запізніла відповідь нікому не потрібна). Бази не видно (обрив, сесія) — годинник цього пристрою:
+// без зв'язку таймер не знімається, наступний екран знову спитає базу.
+export async function clockFor(key, read, seconds) {
+  if (current.clock?.key === key) return current.clock;
+  const box = current;
+  const turn = epoch;
+  let elapsed = 0;
+  try { elapsed = (await env.wrap(() => store.clockStart(key), 'clock')).elapsed_ms; } catch { elapsed = 0; }
+  if (current !== box || epoch !== turn) return null;
   const known = current.clock?.key === key;
-  const timer = clock.ensure(current, key, { read, seconds, now: Date.now() });
+  const timer = clock.ensure(current, key, { read, seconds, now: Date.now() - elapsed });
   if (!known) persist();
   return timer;
 }

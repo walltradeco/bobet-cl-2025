@@ -12,8 +12,16 @@ export const keyOf = (game, view, undoKey = 0) => `${game.rng}:${view.type}:${vi
 export function ensure(box, key, { read, seconds, now }) {
   if (box.clock?.key === key) return box.clock;
   const from = now + read * 1000;
-  box.clock = { key, from, to: from + seconds * 1000, total: seconds * 1000 };
+  box.clock = { key, from, to: from + seconds * 1000, total: seconds * 1000, lead: read * 1000 };
   return box.clock;
+}
+
+// Перезлік годинника за часом сервера (крок 4, №541): база каже, скільки минуло від початку екрана (`elapsedMs`), а `now` — час цього пристрою. Початок = `now − elapsedMs`;
+// читання (`lead`) і сам відлік (`total`) ті самі. Збережені числа `from` / `to` — з годинника ІНШОГО пристрою (чи іншого моменту), тож їх замінюємо, а не зсуваємо.
+export function rebase(clock, elapsedMs, now) {
+  const lead = Number.isFinite(clock.lead) ? clock.lead : 0;
+  const from = now - Math.max(0, elapsedMs) + lead;
+  return { ...clock, from, to: from + clock.total, lead };
 }
 
 // Після будь-якого кроку (вибір, «Далі», відкат, зміна показників, перемикач таймера) старий годинник нікому не потрібен.

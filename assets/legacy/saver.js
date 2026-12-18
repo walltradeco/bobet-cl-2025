@@ -6,11 +6,13 @@
 export class Offline extends Error { constructor(message = 'немає зв\'язку') { super(message); this.name = 'Offline'; } }
 export class Conflict extends Error { constructor(message = 'збережено з іншого пристрою') { super(message); this.name = 'Conflict'; } }
 export class Rejected extends Error { constructor(message = 'склад не прийняв запис') { super(message); this.name = 'Rejected'; } }
+// Сесія закінчилась (база не впізнала користувача): повторювати марно, потрібен новий вхід (крок 4).
+export class AuthLost extends Error { constructor(message = 'сесія закінчилась') { super(message); this.name = 'AuthLost'; } }
 
 // `build()` → пакет або `null` (нічого зберігати); `send(пакет)` → проміс із відповіддю або одна з помилок вище; `pause(мс)` → проміс;
 // `onSaved(відповідь, пакет)` — після кожного підтвердженого запису; `onChange({ status, error })` — на кожну зміну стану черги.
 // Статуси: `idle` · `saving` · `offline` (автоповтори вичерпано, чекає `retry()` чи наступної зміни) · `conflict` (чекає `reset()` після підтягування чужого)
-// · `broken` (склад відмовив або пакет не зібрався; чекає `retry()`).
+// · `broken` (склад відмовив або пакет не зібрався; чекає `retry()`) · `auth` (сесія закінчилась: нічого не шлемо й не повторюємо, потрібен новий вхід).
 // Той самий пакет при автоповторі йде ПОВТОРНО, тож відправка мусить бути ідемпотентною (у пакеті є `op`; склад впізнає повтор).
 export function createSaver({ build, send, pause, waits = [300, 1000, 3000], onSaved = () => {}, onChange = () => {} }) {
   let status = 'idle';
@@ -46,7 +48,7 @@ export function createSaver({ build, send, pause, waits = [300, 1000, 3000], onS
         } catch (err) {
           if (err instanceof Offline && attempt < waits.length) { await pause(waits[attempt]); continue; }
           dirty = true;                                   // непідтверджене лишається «брудним»: `retry()` надішле найновіше
-          return finish(err instanceof Offline ? 'offline' : err instanceof Conflict ? 'conflict' : 'broken', err);
+          return finish(err instanceof Offline ? 'offline' : err instanceof Conflict ? 'conflict' : err instanceof AuthLost ? 'auth' : 'broken', err);
         }
       }
     }
@@ -66,10 +68,10 @@ export function createSaver({ build, send, pause, waits = [300, 1000, 3000], onS
     error: () => error,
     // Є що зберегти (змінилось, поки йшов запис, або запис не вдався).
     pending: () => dirty || busy,
-    // Позначити «змінилось». Поки черга стоїть на конфлікті чи відмові, нічого не шлемо: стан застарів або склад відмовляє.
+    // Позначити «змінилось». Поки черга стоїть на конфлікті, відмові чи втраченій сесії, нічого не шлемо: стан застарів, склад відмовляє або треба увійти.
     push() {
       dirty = true;
-      if (status === 'conflict' || status === 'broken') return Promise.resolve();
+      if (status === 'conflict' || status === 'broken' || status === 'auth') return Promise.resolve();
       return start();
     },
     // Після обриву чи відмови: спробувати ще (надішле найновіший стан).
@@ -82,7 +84,7 @@ export function createSaver({ build, send, pause, waits = [300, 1000, 3000], onS
       dirty = false;
       if (!busy && status !== 'idle') set('idle');
     },
-    // Проміс, що здається, коли черга спорожніла або зупинилась (idle / offline / conflict / broken).
+    // Проміс, що здається, коли черга спорожніла або зупинилась (idle / offline / conflict / broken / auth).
     idle: () => running ?? Promise.resolve(),
   };
 }

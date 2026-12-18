@@ -8,7 +8,9 @@ import * as play from './scr-play.js';
 import * as replayScreen from './scr-replay.js';
 import * as summaryScreen from './scr-summary.js';
 import * as trial from './trial.js';
-import { TEXT, mountSaveUi, openSave } from './save-ui.js';
+import { TEXT, mountSaveUi, openLogin, openSave, showOldVersion } from './save-ui.js';
+import { connect, enter, leave, sendCode, verifyCode, watch } from './session.js';
+import { createDbStore } from './store-db.js';
 import * as faults from './savefaults.js';
 import { mountTestMenu } from './testmenu.js';
 
@@ -23,11 +25,35 @@ const SCREENS = {
   summary: { key: 'mode', module: summaryScreen },
 };
 
-// Спершу читаємо збереження (склад), потім малюємо: до цього гри в пам'яті ще нема. Поки читається, видно «Відкриваю…»; пошкоджене чи нема
-// зв'язку — екран із вибором (крок 2б, `save-ui.js`). `faults` — лише для тестової сторінки.
+// Спершу вхід і збереження (склад — база під профілем), потім малюємо: до цього гри в пам'яті ще нема. Поки відкривається, видно «Відкриваю…»; нема профілю — екран входу (пошта → код);
+// пошкоджене, кар'єра іншої версії гри чи нема зв'язку — екран із вибором (`save-ui.js`). `faults` — лише для тестової сторінки.
 const app = document.getElementById('app');
 faults.install();
-await openSave(app);
+let link = null;                                                      // { sb, rpc, uid }: з'являється при першому відкритті, лишається на «Спробувати ще»
+let configured = false;
+async function prepare() {
+  link ??= await connect();                                           // supabase-js не завантажився (нема мережі) — кидає, і гра покаже «Немає зв'язку»
+  return enter({
+    link,
+    login: () => openLogin(app, {                                     // нема профілю (чи сесія мертва): вхід за кодом з пошти, поки не вийде
+      send: (email) => sendCode(link.sb, email),
+      verify: async (email, code) => {
+        const answer = await verifyCode(link.sb, email, code);
+        if (answer.error) return answer;
+        const uid = answer.uid ?? (await link.sb.auth.getSession()).data?.session?.user?.id;
+        return uid ? { uid } : { error: TEXT.login.failed };
+      },
+    }),
+    configure: () => {
+      if (configured) return;
+      trial.configure({ store: createDbStore({ rpc: link.rpc }) });
+      configured = true;
+    },
+    ready: () => trial.ready(),
+    watchFor: (uid) => watch(link.sb, uid),                           // вийшов (і з іншої вкладки) чи ввійшов інший акаунт → перезавантажити; той самий — ні
+  });
+}
+await openSave(app, { ready: prepare, discardDamaged: () => trial.discardDamaged() });
 
 const freshState = () => ({
   hero: { ...NEW_HERO },
@@ -189,6 +215,12 @@ const menu = mountTestMenu(document.getElementById('testMenu'), {
   rerender: render,
   steps: create.STEPS,
   reset() { trial.wipe(); Object.assign(state, freshState()); closeDialog(); go('#catalog'); },
+  // «Вийти»: гра замикається ДО виходу (таймери екрана стоять, кліки не доходять); не вийшло — розмикається й перемальовується.
+  async logout() {
+    const answer = await leave({ link, lock: () => { play.stop(); app.inert = true; }, unlock: () => { app.inert = false; render(); }, reload: () => window.location.reload() });
+    if (answer.error) toast(answer.error);
+    return answer;
+  },
 });
 
 window.addEventListener('hashchange', () => { closeDialog(); render(); });
@@ -197,10 +229,11 @@ render();
 // Значок «Зберігаю…», банери й замок на кнопки (крок 2б); тут лише те, що міняє сам екран: чуже підтягнуто після конфлікту — перемалювати.
 mountSaveUi({ app });
 trial.onSync((event) => {
+  if (event.type === 'other-version') { closeDialog(); showOldVersion(app); return; }      // чужий пристрій зберіг кар'єру іншої версії гри: цю сторінку не відкриє
   if (event.type !== 'reloaded') return;
   state.run = trial.runCard();
   state.newcomer = !trial.get() && !trial.hasHistory();
   closeDialog();
   render({ fresh: true });
-  toast(TEXT.conflict);
+  toast(event.cause === 'wipe' ? TEXT.wipe : TEXT.conflict);
 });
