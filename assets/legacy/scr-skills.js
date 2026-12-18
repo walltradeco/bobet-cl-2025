@@ -10,6 +10,7 @@ import { esc, letters, stepName, stepOf, statusOf } from './kit.js';
 import { num0, ratingOf, startOf } from './scr-report.js';
 import { NAMES as PRIV, TEXTS as PRIV_TEXT } from './game/privileges.js';
 import { shield } from './scr-privilege.js';
+import { markHtml, moveOf } from './shift.js';
 
 const CX = 170;
 const CY = 150;
@@ -50,9 +51,9 @@ export function summaryOf(state, form) {
   const slots = ['tech', 'int', 'phys'].map((type) => ['sk1', 'sk2', 'sk3'].find((slot) => types[slot] === type));
   const axis = (key, name) => {
     const to = num0(state.stats[key]);
-    const from = start ? num0(start[key]) : null;
     const perk = state.career.privs?.[key];                       // привілей цього показника (крок В): `on` — діє, інакше загублений
-    return { key, name, perk: perk && perk.on ? PRIV[perk.key] : null, value: to, word: stepName(state.stats[key]), was: from !== null && from !== to ? from : null, dir: from === null ? 0 : Math.sign(to - from) };
+    // Зрушення від початку сезону (макет №4, частина A): `move` — null, якщо нема з чим порівнювати чи число не змінилось (`shift.js`)
+    return { key, name, perk: perk && perk.on ? PRIV[perk.key] : null, value: to, word: stepName(state.stats[key]), move: start ? moveOf(start[key], state.stats[key]) : null };
   };
   const axes = [...slots.map((slot) => axis(slot, names[Number(slot.slice(2)) - 1])), axis('fit', 'Форма'), axis('ment', 'Ментальність')];
   const status = statusOf(state);
@@ -65,7 +66,7 @@ export function summaryOf(state, form) {
     where: `${form.subposition} · ${hero.club} · ${where.team === 'adult' ? 'основна команда' : where.team === 'second' ? `друга команда «${where.second}»` : 'молодіжна команда'}`,
     names: axes.map((a) => a.name),
     privs: [...axes].map((a) => ({ stat: a.name, ...(state.career.privs?.[a.key] || {}) })).filter((p) => p.key).map((p) => ({ name: PRIV[p.key], text: PRIV_TEXT[p.key], stat: p.stat, on: p.on })),
-    axes, discipline: axis('disc', 'Дисципліна'), rating, ratingWas,
+    axes, discipline: axis('disc', 'Дисципліна'), rating, ratingMove: ratingWas === null ? null : moveOf(ratingWas, rating),
     norm: where.norm, normName: { adult: 'Тобі треба для основи', second: 'Тобі треба в другій команді', youth: 'Тобі треба в молодіжці' }[where.team],
     facts: [['Підпозиція', form.subposition], ['Фізичний акцент', hero.accent], ['Статус у команді', status || 'ще не визначено'],
       ...(where.team === 'youth' ? [] : [
@@ -104,20 +105,19 @@ function radar(s) {
 }
 
 export function skillsView(s) {
-  const moved = (dir, was) => `<small class="ev-moved ${dir > 0 ? 'up' : 'down'}">${dir > 0 ? '▲' : '▼'} було: ${was}</small>`;
-  const row = (a, hint = '') => `<div><span>${esc(a.name)}${a.perk ? `<i class="priv-pin" title="Привілей: ${esc(a.perk)}">${shield}</i>` : ''}</span><strong>${a.value}</strong><small>${a.word}${hint}</small>${a.was === null ? '' : moved(a.dir, a.was)}</div>`;
-  const ratingMoved = s.ratingWas === null || s.ratingWas === s.rating ? '' : moved(Math.sign(s.rating - s.ratingWas), s.ratingWas);
+  // Рядок скіла за макетом №4: ліворуч назва й позначка зрушення, праворуч число і слово сходинки; «твоя власна якість» — окремим рядком знизу.
+  const row = (a, hint = '') => `<div class="skill-line"><div class="skill-name"><span>${esc(a.name)}${a.perk ? `<i class="priv-pin" title="Привілей: ${esc(a.perk)}">${shield}</i>` : ''}</span>${markHtml(a.move)}</div><div class="skill-level"><strong>${a.value}</strong><small>${a.word}</small></div>${hint ? `<small class="skill-hint">${hint}</small>` : ''}</div>`;
   const ladder = s.ladder.map((name) => `<i class="${name === s.status ? 'active' : ''}"${name === s.status ? ' aria-current="true"' : ''}>${esc(name)}</i>`).join('');
   const facts = s.facts.map(([label, value]) => `<div><span>${label}</span><strong>${esc(value)}</strong></div>`).join('');
   return `<section class="play-box ev-skills">
     <button type="button" class="breadcrumb ev-back" data-skills-back>← Назад до гри</button>
     <div class="skills-title"><div><span class="eyebrow">Профіль героя</span><h1 class="display">Скіли</h1><p class="lede">Пунктир на радарі — «тобі треба»: видно, де ти вище нього, а де нижче.</p></div><span class="difficulty-badge normal">Нормально</span></div>
-    <article class="card hybrid-overview"><div class="player-summary"><div class="player-emblem pastel">${esc(s.emblem)}</div><div><span class="eyebrow">${esc(s.where)}</span><h2>${esc(s.name)}</h2><p>${s.names.map(esc).join(' · ')}</p></div><div class="overall"><span>Рейтинг</span><strong>${s.rating}</strong>${ratingMoved}</div></div>
+    <article class="card hybrid-overview"><div class="player-summary"><div class="player-emblem pastel">${esc(s.emblem)}</div><div><span class="eyebrow">${esc(s.where)}</span><h2>${esc(s.name)}</h2><p>${s.names.map(esc).join(' · ')}</p></div><div class="overall"><span>Рейтинг</span><strong>${s.rating}</strong>${markHtml(s.ratingMove)}</div></div>
       ${s.rating >= 90 ? '<p class="play-note">Понад 90 рейтинг росте дуже повільно, навіть коли скіли ростуть: 91 — звичайна межа, вище 94 не буває.</p>' : ''}
       <div class="hybrid-radar"><div>${radar(s)}</div><div class="status-notes">${facts}</div></div></article>
     <div class="ev-skillgrid">
       <article class="skill-visibility-card normal"><header><span class="difficulty-badge normal">Скіли</span><small>цифри від 0 до 100</small></header>
-        <div class="visible-skill-list">${s.axes.map((x) => row(x)).join('')}${row(s.discipline, ' · твоя власна якість')}</div></article>
+        <div class="visible-skill-list">${s.axes.map((x) => row(x)).join('')}${row(s.discipline, 'твоя власна якість')}</div></article>
       <article class="skill-visibility-card normal"><header><span class="difficulty-badge normal">Команда</span><small>чужа думка</small></header>
         <div class="coach-trust-card"><span>Статус у команді</span><strong>${esc(s.status || 'Ще не визначено')}</strong>
           <div class="team-status-ladder ev-ladder" role="img" aria-label="Статус у команді: ${esc(s.status || 'ще не визначено')}">${ladder}</div>

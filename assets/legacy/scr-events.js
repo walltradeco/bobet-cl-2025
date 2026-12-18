@@ -5,6 +5,7 @@ import { castFor } from './game/cast.js';
 import { skillNames } from './game/match.js';
 import * as trial from './trial.js';
 import { esc, letters, nextButton, PERSON_ROLE, roleOf, statusOf, tag, undoBlock } from './kit.js';
+import { avatar } from './portraits.js';
 
 const LETTERS = 'ABCD';
 const STAT_NAMES = { fit: 'Форма', ment: 'Ментальність', disc: 'Дисципліна', trust: 'Довіра тренера', rel: 'Стосунки в команді', pop: 'Популярність', rep: 'Репутація' };
@@ -33,7 +34,7 @@ function people(cardId, hero, deputy) {
   if (!card) return [];
   const cast = castFor(hero);
   const keys = [...new Set([...card.text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].filter((k) => PERSON_ROLE[k]);
-  return keys.slice(0, 3).map((key) => ({ name: cast[key][''], role: roleOf(key, deputy) }));
+  return keys.slice(0, 3).map((key) => ({ key, name: cast[key][''], role: roleOf(key, deputy) }));
 }
 
 // Хто реагує в наслідку: перша людина, яку названо в тексті наслідку (у будь-якому відмінку); інакше — головна з картки.
@@ -43,7 +44,7 @@ function reactor(text, hero, fallback, deputy) {
   for (const key of Object.keys(PERSON_ROLE)) {
     for (const form of new Set(Object.values(cast[key]))) {
       const at = text.search(new RegExp(`(^|[^А-ЯІЇЄҐа-яіїєґ])${form}`));
-      if (at >= 0 && (!best || at < best.at)) best = { at, name: cast[key][''], role: roleOf(key, deputy) };
+      if (at >= 0 && (!best || at < best.at)) best = { at, key, name: cast[key][''], role: roleOf(key, deputy) };
     }
   }
   return best || fallback;
@@ -52,7 +53,7 @@ function reactor(text, hero, fallback, deputy) {
 const choices = (view) => view.choices.map((c, i) => `<button type="button" class="scene-choice" data-pick="${i}"><b>${LETTERS[i]}</b><span><strong>${esc(c.text)}</strong><small>${esc(c.hint)}</small></span>${c.risk ? '<em class="play-risk">ризиковано</em>' : ''}</button>`).join('');
 const hot = (view) => (view.seconds ? `<div class="hot-decision-head"><span class="hot-label">гаряче</span>${timerBox(view.seconds)}</div>` : '');
 const cast = (list) => (list.length
-  ? `<ul class="ev-cast" aria-label="Хто в сцені">${list.map((p) => `<li><i class="portrait" aria-hidden="true">${esc(letters(p.name))}</i><span><strong>${esc(p.name)}</strong><small>${p.role}</small></span></li>`).join('')}</ul>`
+  ? `<ul class="ev-cast" aria-label="Хто в сцені">${list.map((p) => `<li>${avatar(p.key, p.role)}<span><strong>${esc(p.name)}</strong><small>${p.role}</small></span></li>`).join('')}</ul>`
   : '');
 
 // Картка після останнього матчу (11.12) підписана так, щоб було зрозуміло, чому вона йде за матчем.
@@ -110,6 +111,6 @@ export function result(view, hero, state) {
   }
   const kicker = who ? `Реакція · ${esc(who.name)}, ${who.role}` : 'Що з цього вийшло';
   const risk = view.risk ? tag(view.won ? 'good' : 'bad', view.won ? 'Ризик вдався' : 'Ризик не вдався') : '';
-  return `<article class="card dialogue-scene play-box ev-result">${head}<div class="outcome-card narrative ev-outcome"><div class="reaction-avatar" aria-hidden="true">${esc(letters(who ? who.name : hero.name))}</div>
+  return `<article class="card dialogue-scene play-box ev-result">${head}<div class="outcome-card narrative ev-outcome">${who ? avatar(who.key, who.role) : `<div class="reaction-avatar" aria-hidden="true">${esc(letters(hero.name))}</div>`}
     <div><span class="outcome-kicker">${kicker}</span>${risk}<p class="play-text play-lead">${esc(view.text)}</p>${effects ? `<div class="play-effects">${effects}</div>` : ''}</div></div>${nextButton(after(view))}${undoBlock(trial.undoInfo())}</article>`;
 }
