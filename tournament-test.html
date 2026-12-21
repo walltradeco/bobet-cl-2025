@@ -175,7 +175,8 @@ table.lb td.total{font-size:17px;font-weight:700}
 /* ── зріз 2: бусти, Rivals, Manager Style, Автопілот, All Games ── */
 .boost-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:11px;border-top:1px solid var(--t-border-subtle)}
 .boost-row .none{font-size:13px;color:var(--t-text-3);padding:8px 2px}
-.bchip{min-height:40px;padding:0 13px;border-radius:999px;border:1px solid var(--bc,var(--t-border-strong));background:transparent;color:var(--bc,var(--t-text));
+.bchip{display:inline-flex;align-items:center;justify-content:center;   /* 21.12: .static — це <span>, а не <button>: без flex текст липнув до верху рамки */
+  min-height:40px;padding:0 13px;border-radius:999px;border:1px solid var(--bc,var(--t-border-strong));background:transparent;color:var(--bc,var(--t-text));
   font-weight:600;font-size:13.5px;white-space:nowrap;transition:background var(--t-ease)}
 .bchip:hover:not(:disabled):not(.out){background:color-mix(in srgb,var(--bc) 16%,transparent)}
 .bchip.on{background:var(--bc);color:#0b0b0f;font-weight:700}
@@ -236,6 +237,11 @@ details.bex{margin-top:12px;border-top:1px solid var(--t-border-subtle);padding-
 details.bex summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--t-accent-soft);min-height:32px;display:flex;align-items:center}
 details.bex > div{margin-top:8px;font-size:13.5px;color:var(--t-text-2);white-space:pre-line;max-width:82ch}
 .ap-card{border-color:color-mix(in srgb,var(--bc) 55%,var(--t-border));background:color-mix(in srgb,var(--bc) 8%,var(--t-card))}
+/* 21.12 (правка Богдана): у режимі вибору матчів блок Автопілота їде за прокруткою — «Готово» завжди перед очима, не треба гортати вгору.
+   Фон картки непрозорий, тож картки матчів під ним не просвічують; z-index нижчий за #flash (20). */
+#ap-bar.ap-sticky{position:sticky;top:8px;z-index:15}
+#ap-bar.ap-sticky .ap-card{box-shadow:0 10px 26px rgba(0,0,0,.5)}
+@media(max-width:640px){#ap-bar.ap-sticky .mech-note{display:none}}
 .ap-card .big{font-family:var(--t-font-mono);font-size:22px;font-weight:700;color:var(--bc)}
 .bcard{border-left:3px solid var(--bc)}
 .bcard .bt{font-weight:700;font-size:16px;color:var(--bc)}
@@ -639,9 +645,16 @@ async function loadRefs(){
   for (const d of (gwd.data || [])) S.gwDots[d.gameweek_id] = d;
   S.stageDots = sd.data || {};
   S.bonus = (bq.data || []).filter(q => q['етап'] === S.stage.key).sort((a, b) => a['поз'] - b['поз']);
+  S.allBonus = bq.data || [];   // питання ВСІХ етапів турніру (view my_bonus_questions) — для гейта першого дня
   S.bonusTodo = S.bonus.some(q => !q['зафіксовано'] && countdown(q['дедлайн']));
   S.boostTypes = bt.data || [];
   S.prices = bp.data || [];
+  // Чи підтверджено мій драфт бустів цього етапу — потрібно гейту першого дня.
+  S.draftConfirmed = false;
+  if (S.me && S.prices.length) {
+    const { data: dsr } = await sb.from('draft_submissions').select('confirmed_at').eq('tournament_id', sid).eq('participant_id', S.me.participant_id).maybeSingle();
+    S.draftConfirmed = !!(dsr && dsr.confirmed_at);
+  }
   S.payouts = pay.data || [];
   S.hasRivals = !!(mod.data && mod.data.rivals);
   S.hasMvp = !!(mod.data && mod.data.mvp);
@@ -925,6 +938,44 @@ function boostLeftover(){
   return Math.min(n, slots.length);
 }
 
+// 21.12 (правка Богдана, за зразком планувальника Squad): попередження ЗАЗДАЛЕГІДЬ, що всі бусти мають бути витрачені до останнього «бустового»
+// дня етапу. 📅 — лишилось ≤3 ігрових днів із бустами (рахуючи цей), а в запасі ще є; ⚠️ — місць на матчах уже НЕ вистачає на все (частина згорить);
+// 🏁 — це останній день, кабінет не підтвердить без бустів. Лише підказка: сам замок на останньому дні — boostLeftover()/todo().
+function boostPlan(){
+  if (!S.prices.length || !S.gw || !S.stage || S.stage.is_general) return null;
+  const last = lastBoostGw();
+  if (!last || S.gw.number > last) return null;
+  const { free } = boostPool();
+  const used = boostUsedNow();
+  const left = {};                       // скільки юнітів кожного коду ще лишається ПІСЛЯ того, що вже розкладено на цьому дні
+  for (const code of Object.keys(free)) { const k = free[code].length - (used[code] || 0); if (k > 0) left[code] = k; }
+  const apLeft = (S.ap.unit && S.ap.unit.status === 'in_stock' && S.ap.picks.length < 2) ? 1 : 0;
+  const total = Object.values(left).reduce((a, b) => a + b, 0) + apLeft;
+  if (!total) return null;
+  // Місця: вільні матчі сьогодні + усі матчі наступних бустових днів до кінця етапу (Overtime — лише матчі з можливим ET).
+  const todaySlots = S.matches.filter(m => boostSlotOk(m.match_id) && !(S.myPred[m.match_id] || {}).boost && !S.ap.picks.includes(m.match_id));
+  let totCap = todaySlots.length, etCap = todaySlots.filter(m => mmOf(m.match_id).et).length, apDays = todaySlots.length >= 2 ? 1 : 0, daysLeft = 1;
+  for (const g of S.gameweeks.filter(x => x.number > S.gw.number && x.number <= last)) {
+    const sl = Object.entries(S.mm).filter(([id, m]) => m.gw === g.gameweek_id && boostSlotOk(id));
+    if (!sl.length) continue;
+    daysLeft++; totCap += sl.length; etCap += sl.filter(([, m]) => m.et).length; if (sl.length >= 2) apDays++;
+  }
+  const nonAp = total - apLeft;
+  const burn = (left.overtime || 0) > etCap || nonAp > totCap || apLeft > apDays;
+  const items = Object.entries(left).map(([c, k]) => `${typeOf(c).title} ×${k}`).concat(apLeft ? ['Автопілот ×1'] : []).join(', ');
+  const dw = (n) => `${n} ${n === 1 ? 'ігровий день' : (n >= 2 && n <= 4 ? 'ігрових дні' : 'ігрових днів')}`;
+  if (S.gw.number === last) return boostLeftover() > 0 ? { kind: 'last', html: `🏁 <b>Останній день із бустами — використай усі.</b> Без цього кабінет не дасть підтвердити. У запасі: <b>${esc(items)}</b>.` } : null;
+  if (burn) return { kind: 'burn', html: `⚠️ <b>Усе не вмістиш.</b> У запасі: <b>${esc(items)}</b>, а місць на матчах до кінця етапу менше — частина згорить. Став якомога більше вже зараз; на останньому дні етапу без усіх бустів підтвердити не вийде.` };
+  if (daysLeft <= 3) return { kind: 'soon', html: `📅 <b>До кінця етапу ${dw(daysLeft)} із бустами (з цим).</b> У запасі ще: <b>${esc(items)}</b>. Усі бусти мають бути використані — на останньому дні кабінет не підтвердить без них, тож розкладай уже зараз.` };
+  return null;
+}
+function renderBoostPlan(){
+  const host = $('boost-plan');
+  if (!host) return;
+  const b = boostPlan();
+  host.innerHTML = b ? `<div class="msg ${b.kind === 'soon' ? '' : 'err'}" style="margin:0 0 14px">${b.html}</div>` : '';
+}
+
 // Автопілот: юніт цього дня, збережені кандидати, чернетка вибору (до підтвердження).
 function apInit(gwId){
   const here = (id) => S.matches.some(m => m.match_id === id);
@@ -942,10 +993,26 @@ function apInit(gwId){
 }
 const apStore = () => { if (S.gw) S.apDraft[S.gw.gameweek_id] = { picks: S.ap.picks.slice(), on: S.ap.on }; };
 
+// 21.12 (правка Богдана; так було й у ЄвроСезоні): Boosts і Bonus КОЖНОГО етапу — до першого дедлайну цього етапу, а Bonus General —
+// до початку всього турніру, тобто до першого дедлайну першого етапу. Тож перший ігровий день етапу не внести й не підтвердити,
+// поки це не зроблено (інакше людина вносить прогнози без бустів і потім відкочує). Дедлайн уже минув → не блокуємо (глухого кута не робимо).
+function firstDayGaps(){
+  if (!S.gw || !S.stage || S.stage.is_general || !S.me || !S.gameweeks.length) return [];
+  if (S.gw.number !== Math.min(...S.gameweeks.map(g => g.number))) return [];
+  const gaps = [];
+  if (S.prices.length && !S.draftConfirmed && countdown(S.stage.draft_deadline || S.gw.deadline_at)) gaps.push({ txt: 'підтвердити Boosts', tab: 'boosts', label: 'Boosts' });
+  const pending = (key) => (S.allBonus || []).some(q => q['етап'] === key && !q['зафіксовано'] && countdown(q['дедлайн']));
+  if (pending(S.stage.key)) gaps.push({ txt: 'підтвердити Bonus', tab: 'bonus', label: 'Bonus' });
+  const gen = S.stages.find(s => s.is_general), first = S.stages.find(s => !s.is_general);
+  if (gen && first && first.key === S.stage.key && pending(gen.key)) gaps.push({ txt: 'підтвердити Bonus General', tab: 'bonus', stage: gen.key, label: 'Bonus General' });
+  return gaps;
+}
+
 // Гейти підтвердження: усе, що вимагає сервер або правила дня. Порожній масив — можна.
 function todo(){
   collectScores();
   const gaps = [];
+  for (const g of firstDayGaps()) gaps.push(g.txt);
   const noScore = S.matches.filter(m => !isFilled(m)).length;
   if (noScore) gaps.push(`${noScore} ${noScore === 1 ? 'матч' : (noScore < 5 ? 'матчі' : 'матчів')} без прогнозу`);
   const dpGap = S.matches.filter(m => { const p = S.myPred[m.match_id]; return p && p.boost === 'double_predict' && (p.home2 == null || p.away2 == null); }).length;
@@ -1013,6 +1080,8 @@ async function viewMatches(){
   const left = countdown(S.gw.deadline_at);
   const rOn = dayRivals(S.gw), sOn = dayStyle(S.gw);
   const boostsHere = S.prices.length > 0 && S.matches.some(m => boostSlotOk(m.match_id));
+  const prereq = locked ? [] : firstDayGaps();
+  const held = prereq.length > 0;          // перший день етапу, а Boosts/Bonus ще не підтверджені — прогнози поки закриті
 
   let html = chipsHtml();
   html += `<div class="deadline ${open || deadlinePassed ? 'closed' : ''}">
@@ -1029,6 +1098,8 @@ async function viewMatches(){
   </div>`;
 
   if (S.gw.deadline_note) html += `<div class="msg ok">Дедлайн зсунуто: ${esc(S.gw.deadline_note)}</div>`;
+  if (held) html += `<div class="msg err" id="prereq"><b>Спершу Boosts і Bonus.</b> Це перший день етапу: Boosts і Bonus підтверджуються до його дедлайну, а вже потім вносяться прогнози — щоб бусти стали на матчі без переробок. Лишилось: ${esc(prereq.map(g => g.label).join(', '))}.
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${prereq.map(g => `<button type="button" class="btn sm" data-prereq="${g.tab}"${g.stage ? ` data-stage="${esc(g.stage)}"` : ''}>Відкрити ${esc(g.label)}</button>`).join('')}</div></div>`;
   if (S.iConfirmed && !open) html += `<div class="msg ok">Твої прогнози зафіксовано. Чекаємо решту — коли підтвердять усі, прогнози відкриються. Поправити їх тепер можна лише через адміна.</div>`;
   else if (!S.iConfirmed && deadlinePassed && !open) html += `<div class="msg err">Дедлайн минув — прийом прогнозів закрито.</div>`;
 
@@ -1038,11 +1109,12 @@ async function viewMatches(){
       `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'підтвердив' : 'ще ні'}</span></span>`).join('')}</div>
   </div>`;
 
-  if (!locked && boostsHere && S.ap.unit) html += `<div id="ap-bar"></div>`;
+  if (!locked && !held && boostsHere) html += `<div id="boost-plan"></div>`;
+  if (!locked && !held && boostsHere && S.ap.unit) html += `<div id="ap-bar"></div>`;
 
   for (const m of S.matches) {
     const p = S.myPred[m.match_id] || {};
-    const dis = locked ? 'disabled' : '';
+    const dis = (locked || held) ? 'disabled' : '';
     const mx = mmOf(m.match_id);
     const code = p.boost || null;
     const canBoost = boostsHere && boostSlotOk(m.match_id);
@@ -1065,8 +1137,8 @@ async function viewMatches(){
         <input class="sc sc-h2" type="number" min="0" max="20" inputmode="numeric" value="${p.home2 ?? ''}" ${dis} aria-label="${esc(m.home_team)}: другий рахунок">
         <span class="sep" aria-hidden="true">:</span>
         <input class="sc sc-a2" type="number" min="0" max="20" inputmode="numeric" value="${p.away2 ?? ''}" ${dis} aria-label="${esc(m.away_team)}: другий рахунок"></div>` : ''}
-      ${!locked && canBoost ? `<div class="boost-row" data-boosts="${m.match_id}" role="group" aria-label="Бусти на матч"></div>` : ''}
-      ${!locked && canBoost ? `<div class="ap-cand" data-apcand="${m.match_id}"></div>` : ''}
+      ${!locked && !held && canBoost ? `<div class="boost-row" data-boosts="${m.match_id}" role="group" aria-label="Бусти на матч"></div>` : ''}
+      ${!locked && !held && canBoost ? `<div class="ap-cand" data-apcand="${m.match_id}"></div>` : ''}
       ${m.status === 'played' ? breakdownHtml(m, p) : ''}
     </article>`;
   }
@@ -1110,7 +1182,10 @@ async function viewMatches(){
   $('view').querySelectorAll('nav.nav-row').forEach(centerActive);
   if (rOn) renderRivalBox(open);
   if (sOn) renderStyleBox(locked, open);
-  if (!locked && boostsHere) { renderBoostPickers(); renderApBar(); }
+  if (!locked && !held && boostsHere) { renderBoostPickers(); renderApBar(); }
+  $('view').querySelectorAll('[data-prereq]').forEach(b => {
+    b.onclick = () => { if (b.dataset.stage) setStage(b.dataset.stage, 'bonus'); else go(b.dataset.prereq); };
+  });
   const cb = $('btn-confirm');
   if (cb) cb.onclick = reviewAndSave;
   if (!locked) {
@@ -1223,6 +1298,7 @@ function renderBoostPickers(){
     if (cur && cur !== 'autopilot') chips += `<button type="button" class="bchip" style="--bc:var(--t-text-3)" data-set-boost="${m.match_id}" data-code="">зняти</button>`;
     host.innerHTML = chips || '<span class="none">вільних бустів немає</span>';
   }
+  renderBoostPlan();
   $('view').querySelectorAll('[data-set-boost]').forEach(b => { b.onclick = () => setBoost(b.dataset.setBoost, b.dataset.code); });
 }
 
@@ -1247,6 +1323,7 @@ function renderApBar(){
   const u = S.ap.unit;
   if (!u) { host.innerHTML = ''; return; }
   const n = S.ap.picks.length;
+  host.classList.toggle('ap-sticky', !!S.ap.on);   // липкий лише поки йде вибір матчів
   host.innerHTML = `<div class="card tight ap-card" style="--bc:${boostColor('autopilot')}">
     <div class="bcard-row">
       <div>
@@ -1261,6 +1338,7 @@ function renderApBar(){
       ${n ? '<button type="button" class="btn ghost sm" id="ap-off">Зняти Автопілот</button>' : ''}
     </div>
   </div>`;
+  renderBoostPlan();
   $('ap-toggle').onclick = () => { S.ap.on = !S.ap.on; apStore(); renderApBar(); refreshConfirmState(); };
   if ($('ap-off')) $('ap-off').onclick = () => { S.ap.picks = []; S.ap.on = false; apStore(); renderApBar(); refreshConfirmState(); };
   paintApTargets();
@@ -1682,16 +1760,36 @@ async function viewBonus(){
 
   if (openQ.length) {
     const some = openQ.length < S.bonus.length;
-    html += `<button class="btn primary block" id="b-confirm">${some ? 'Зафіксувати нові відповіді' : 'Зафіксувати відповіді'}</button>
-      <p class="dim" style="margin:10px 0 0;font-size:14px;text-align:center">${some ? 'Фіксуються лише відкриті питання. Раніше підтверджені лишаються як є.' : 'Після фіксації змінити не вийде.'}</p>`;
+    // 21.12 (правка Богдана): без відповіді на КОЖНЕ відкрите питання зафіксувати не можна — щоб ніхто не забув одне й не відкочував.
+    html += `<button class="btn primary block" id="b-confirm" disabled>${some ? 'Зафіксувати нові відповіді' : 'Зафіксувати відповіді'}</button>
+      <p class="dim" id="b-note" data-base="${some ? 'Фіксуються лише відкриті питання. Раніше підтверджені лишаються як є.' : 'Після фіксації змінити не вийде.'}" style="margin:10px 0 0;font-size:14px;text-align:center"></p>`;
   }
   $('view').innerHTML = html;
   if (!openQ.length) return;
+
+  // Відповідь = те, що вже збережено, АБО те, що зараз стоїть у полі (число/текст зберігаються лише при виході з поля).
+  const answerNow = (q) => {
+    const id = q['питання_id'];
+    const f = $('view').querySelector(`[data-num="${id}"], [data-txt="${id}"]`);
+    return String(f ? f.value : (q['моя_відповідь'] || '')).trim();
+  };
+  const refreshBonusConfirm = () => {
+    const miss = openQ.filter(q => !answerNow(q)).length;
+    const btn = $('b-confirm'), note = $('b-note');
+    if (btn) btn.disabled = miss > 0;
+    if (note) {
+      const base = note.dataset.base || '';
+      note.textContent = miss ? `Щоб зафіксувати, лишилось відповісти: ${miss} ${miss === 1 ? 'питання' : 'питань'}.` : base;
+      note.style.color = miss ? 'var(--t-danger)' : '';
+    }
+  };
+  refreshBonusConfirm();
 
   const save = async (bet, val, q) => {
     const { error } = await sb.rpc('save_special_answer', { p_bet: bet, p_answer: val });
     if (error) { flash('err', 'Не збереглось: ' + error.message); await viewBonus(); }
     else if (q) q['моя_відповідь'] = val;
+    refreshBonusConfirm();
   };
   $('view').querySelectorAll('[data-ans]').forEach(b => {
     b.onclick = async () => {
@@ -1702,7 +1800,7 @@ async function viewBonus(){
     };
   });
   $('view').querySelectorAll('[data-num]').forEach(inp => {
-    inp.oninput = () => { inp.value = inp.value.replace(/[^\d]/g, ''); };
+    inp.oninput = () => { inp.value = inp.value.replace(/[^\d]/g, ''); refreshBonusConfirm(); };
     inp.onblur = async () => {
       const bet = inp.dataset.num, val = inp.value.trim(), q = S.bonus.find(x => x['питання_id'] === bet);
       if (!val || (q && String(q['моя_відповідь'] || '') === val)) return;
@@ -1710,6 +1808,7 @@ async function viewBonus(){
     };
   });
   $('view').querySelectorAll('[data-txt]').forEach(inp => {
+    inp.oninput = refreshBonusConfirm;
     inp.onblur = async () => {
       const bet = inp.dataset.txt, val = inp.value.trim(), q = S.bonus.find(x => x['питання_id'] === bet);
       if (!val || (q && String(q['моя_відповідь'] || '') === val)) return;
@@ -1720,9 +1819,10 @@ async function viewBonus(){
   $('b-confirm').onclick = async () => {
     const act = document.activeElement;   // дозберегти те, що в полі, але фокус ще не втрачено
     if (act && act.dataset && (act.dataset.txt || act.dataset.num)) { act.blur(); await new Promise(r => setTimeout(r, 250)); }
+    // Страховка: кнопка й так неактивна, поки є питання без відповіді, але збережено має бути саме в базі.
     const missing = openQ.filter(q => !String(q['моя_відповідь'] || '').trim());
-    const body = openQ.map(q => `<div class="rev-line"><span>${esc(q['питання'])}</span><span class="s">${esc(q['моя_відповідь'] || '—')}</span></div>`).join('')
-      + (missing.length ? `<div class="msg err" style="margin:12px 0 0">Без відповіді: ${missing.length}. Ці питання підуть як пропущені. Точно фіксуєш?</div>` : '');
+    if (missing.length) { refreshBonusConfirm(); return flash('err', `Без відповіді: ${missing.length}. Дай відповідь на кожне питання — тоді можна зафіксувати.`); }
+    const body = openQ.map(q => `<div class="rev-line"><span>${esc(q['питання'])}</span><span class="s">${esc(q['моя_відповідь'] || '—')}</span></div>`).join('');
     showModal('Фіксуємо відповіді', body, 'Так, фіксую', async () => {
       const { error } = await sb.rpc('confirm_special', { p_month: S.stage.key });
       if (error) throw new Error(error.message);
@@ -1861,6 +1961,7 @@ function drawDraft(host, ds, stock){
         const { data: msg, error: e2 } = await sb.rpc('confirm_draft', { p_tournament: S.stage.id });   // друга дія — власне замок (45)
         if (e2) throw new Error(e2.message);
         if (S.stageDots) S.stageDots.boosts_todo = false;
+        S.draftConfirmed = true;
         closeModal();
         await go('boosts');
         flash('ok', msg || 'Boosts зафіксовано.');
