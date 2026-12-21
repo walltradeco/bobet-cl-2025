@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="uk" data-tournament-theme="champions-night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Борда · Ліга чемпіонів · BoBet (STAGE)</title>
+<!-- ⚠️ ТІЛЬКИ STAGE (рішення Богдана 04.12.2026: «на прод це точно ніяк поки не буде йти»; борду замовив Богдан 21.12.2026).
+     Публічна БОРДА Турніру Конструктора (читання, без дій): Leaderboard · All Games · Bonus («Хто пройде далі») · MVP.
+     Працює для БУДЬ-ЯКОГО Турніру Конструктора (`?root=<ключ>`); перший — ЛЧ. Тема — assets/themes/champions-night.css.
+     Дані — лише з бази, нічого не прошито. Тестовий Турнір (is_test) ніколи не буває публічним (SQL 652): його видно лише залогіненим
+     учасникам/адмінам; звичайний (відкритий) Турнір ця сама сторінка показує всім БЕЗ логіну.
+     Кабінет (дії) — tournament-test.html; його веде інший чат, тут посилань на нього нема.
+     Бізнес-логіка: bobet/docs/БІЗНЕС-ЛОГІКА-Борда-ЛЧ.md -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/themes/champions-night.css">
+<style>
+/* Сторінка пишеться ЛИШЕ на смислових ролях --t-* (assets/themes/champions-night.css). Золото — лише нагороди, зелений — успіх, активне — синій. */
+html[data-tournament-theme]{background-attachment:fixed;min-height:100%}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:var(--t-font-ui);font-size:15px;line-height:1.5;color:var(--t-text);
+  -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.01em}
+h2{font-size:18px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.dim{color:var(--t-text-2)}
+.faint{color:var(--t-text-3)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 clamp(14px,3vw,28px)}
+
+/* ── шапка ── */
+.t-identity{padding:clamp(16px,2.6vw,26px) 0 clamp(14px,2vw,20px)}
+.t-identity .wrap{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.id-eyebrow{font-family:var(--t-font-mono);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--t-accent-soft)}
+.id-title{font-size:clamp(26px,4.4vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.08;margin-top:4px}
+.id-user{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--t-text-2)}
+.id-user b{color:var(--t-text);font-weight:600}
+.stage-badge{font-family:var(--t-font-mono);font-size:12px;font-weight:700;letter-spacing:.12em;padding:3px 7px;border-radius:6px;
+  border:1px solid var(--t-border-strong);color:var(--t-accent-soft)}
+.who-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;border:1px solid var(--t-border);color:var(--t-text-2);font-size:13.5px}
+
+/* ── кнопки ── */
+.btn{min-height:44px;padding:0 18px;border-radius:var(--t-radius-md);border:1px solid var(--t-border);background:var(--t-surface);
+  color:var(--t-text);font-weight:600;transition:background var(--t-ease),border-color var(--t-ease),box-shadow var(--t-ease)}
+.btn:hover:not(:disabled){background:var(--t-surface-hover);border-color:var(--t-border-strong)}
+.btn.primary{background:var(--t-primary);border-color:var(--t-primary);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--t-primary-hover);border-color:var(--t-primary-hover);box-shadow:var(--t-shadow-active)}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn:disabled{background:var(--t-card);border-color:var(--t-border-subtle);color:var(--t-disabled);cursor:not-allowed}
+.btn.block{width:100%}
+
+/* ── навігація: Турнір → етап → розділ ── */
+.nav-row,.tabs{position:relative;scrollbar-width:thin;scrollbar-color:var(--t-border-strong) transparent}
+.nav-row::-webkit-scrollbar,.tabs::-webkit-scrollbar{height:6px}
+.nav-row::-webkit-scrollbar-thumb,.tabs::-webkit-scrollbar-thumb{background:var(--t-border-strong);border-radius:6px}
+.nav-row::-webkit-scrollbar-track,.tabs::-webkit-scrollbar-track{background:transparent}
+.nav-row{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;-webkit-overflow-scrolling:touch}
+@media (min-width:721px){.nav-days{flex-wrap:wrap;overflow-x:visible}}
+.nav-row > *{flex:0 0 auto}
+.nav-cap{font-family:var(--t-font-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--t-text-3);margin:14px 2px 4px}
+.chip{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--t-border);background:var(--t-card);
+  color:var(--t-text-2);font-weight:600;font-size:14px;white-space:nowrap;position:relative;
+  transition:background var(--t-ease),border-color var(--t-ease),color var(--t-ease)}
+.chip:hover{border-color:var(--t-border-strong);color:var(--t-text)}
+.chip[aria-current="true"]{background:color-mix(in srgb,var(--t-accent) 16%,var(--t-card));border-color:var(--t-accent);color:var(--t-text);box-shadow:var(--t-shadow-active)}
+.stage-chip{font-family:var(--t-font-mono);font-size:12.5px;letter-spacing:.1em;text-transform:uppercase}
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--t-border);margin-top:12px}
+.tab{flex:0 0 auto;min-height:46px;padding:0 16px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;
+  color:var(--t-text-2);font-weight:600;font-size:15px;white-space:nowrap;position:relative}
+.tab:hover{color:var(--t-text)}
+.tab[aria-current="true"]{color:var(--t-text);border-bottom-color:var(--t-accent)}
+
+/* ── картки й блоки ── */
+main{padding:18px 0 40px}
+.card{background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:clamp(14px,2.2vw,22px);margin-bottom:14px}
+.card.tight{padding:14px 16px}
+.card h2{margin-bottom:8px}
+.cap{font-family:var(--t-font-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--t-text-3)}
+.msg{border-radius:var(--t-radius-md);padding:12px 14px;margin:0 0 14px;font-size:14.5px;border:1px solid var(--t-border);background:var(--t-surface);color:var(--t-text-2)}
+.msg.err{border-color:color-mix(in srgb,var(--t-danger) 50%,transparent);background:var(--t-danger-bg);color:var(--t-text)}
+.spin{padding:44px 0;text-align:center;color:var(--t-text-3);font-family:var(--t-font-mono);font-size:13px;letter-spacing:.1em}
+.note-p{margin:12px 0 0;font-size:13.5px;color:var(--t-text-3);max-width:76ch}
+.note-p b{color:var(--t-text-2);font-weight:600}
+.foot-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:var(--t-text-3)}
+.test-note{border-left:3px solid var(--t-warning)}
+
+.deadline{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--t-primary) 22%,var(--t-card)),var(--t-card));
+  border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:16px 20px;margin-bottom:14px}
+.deadline.closed{background:var(--t-card)}
+.deadline .t{font-family:var(--t-font-mono);font-size:clamp(20px,3.2vw,28px);font-weight:700;line-height:1.15;margin-top:2px}
+.deadline .when{font-size:13.5px;color:var(--t-text-2);margin-top:3px}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.chk{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:14px;border:1px solid var(--t-border);color:var(--t-text-2)}
+.chk.yes{border-color:color-mix(in srgb,var(--t-success) 50%,transparent);color:var(--t-text);background:var(--t-success-bg)}
+.chk.yes b{color:var(--t-success)}
+
+/* ── матч ── */
+.match{background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:14px clamp(14px,2.2vw,22px) 16px;margin-bottom:12px}
+.match-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--t-text-2)}
+.match-meta .tag{font-family:var(--t-font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:6px;border:1px solid var(--t-border);color:var(--t-text-3)}
+.match-meta .tag.et{border-color:var(--bc);color:var(--bc)}
+.match-body{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto minmax(0,1fr);grid-template-areas:"home sch sep sca away";align-items:center;gap:12px}
+.team{font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.team.home{grid-area:home;text-align:right}
+.team.away{grid-area:away;text-align:left}
+.sc{font-family:var(--t-font-mono);font-size:24px;font-weight:700;text-align:center;min-width:44px}
+.sc-h{grid-area:sch}.sc-a{grid-area:sca}
+.sep{grid-area:sep;color:var(--t-text-3);font-family:var(--t-font-mono);font-size:22px}
+.et-line{margin-top:8px;text-align:center;font-size:13px;color:var(--t-text-2)}
+.et-line b{font-family:var(--t-font-mono);color:var(--t-text)}
+.gm-who{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:center;margin-top:12px;padding-top:11px;border-top:1px solid var(--t-border-subtle);font-size:14.5px}
+.gm-who .nm{font-weight:600;overflow-wrap:anywhere}
+.gm-who .nm.me{color:var(--t-accent-soft)}
+.gm-who .pr{font-family:var(--t-font-mono);font-weight:700;white-space:nowrap;text-align:right}
+.gm-who .pt{font-family:var(--t-font-mono);color:var(--t-text-2);white-space:nowrap;text-align:right;min-width:3.2em}
+.gm-who .bx{grid-column:1 / -1;margin:-2px 0 4px;font-size:12.5px;color:var(--t-text-3)}
+.bchip{display:inline-flex;align-items:center;justify-content:center;min-height:26px;padding:0 9px;margin-left:6px;border-radius:999px;border:1px solid var(--bc,var(--t-border-strong));
+  background:color-mix(in srgb,var(--bc,#9fb0e6) 12%,transparent);color:var(--bc,var(--t-text));font-weight:600;font-size:12px;white-space:nowrap}
+
+/* ── таблиці ── */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.lb{width:100%;border-collapse:collapse;min-width:520px}
+table.lb th{font-family:var(--t-font-mono);font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t-text-3);
+  text-align:right;padding:8px 10px;border-bottom:1px solid var(--t-border)}
+table.lb th.l,table.lb td.l{text-align:left}
+table.lb td{padding:12px 10px;border-bottom:1px solid var(--t-border-subtle);text-align:right}
+table.lb td.n{font-family:var(--t-font-mono);font-variant-numeric:tabular-nums}
+table.lb tr.me td{background:color-mix(in srgb,var(--t-accent) 9%,transparent)}
+table.lb td.name{font-weight:600;text-align:left}
+table.lb td.total{font-size:17px;font-weight:700}
+.award{color:var(--t-award)}
+.up{color:var(--t-success)} .down{color:var(--t-danger)}
+.res-w{color:var(--t-success);font-weight:600} .res-n{color:var(--t-text-2)}
+
+/* ── MVP (золото — лише нагороди) ── */
+.mvp-badge{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:6px;border:1px solid color-mix(in srgb,var(--t-award) 60%,transparent);
+  background:color-mix(in srgb,var(--t-award) 14%,transparent);color:var(--t-award);font-family:var(--t-font-mono);font-size:11.5px;font-weight:700;letter-spacing:.06em;vertical-align:middle;cursor:help}
+.mvp-nom{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--t-border-subtle)}
+.mvp-nom:last-child{border-bottom:none}
+.mvp-nom .r{min-width:3.4ch;font-family:var(--t-font-mono);font-weight:700;color:var(--t-text-2);white-space:nowrap}
+.mvp-nom .n{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.mvp-nom .c{font-family:var(--t-font-mono);font-weight:700;font-size:17px}
+.mvp-nom.first .n,.mvp-nom.first .c,.mvp-nom.first .r{color:var(--t-award)}
+.mvp-nom.me .n{text-decoration:underline;text-decoration-color:var(--t-accent);text-underline-offset:4px}
+.mvp-hx{margin-left:6px;border:1px solid var(--t-border);background:transparent;color:var(--t-accent-soft);border-radius:50%;width:22px;height:22px;font-size:13px;line-height:1;cursor:pointer;vertical-align:middle}
+.mvp-hx[aria-expanded="true"]{background:color-mix(in srgb,var(--t-accent) 16%,transparent);border-color:var(--t-accent)}
+.mvp-hist{margin:2px 0 8px 3.4ch;padding:8px 12px;border:1px solid var(--t-border-subtle);border-radius:10px;background:color-mix(in srgb,var(--t-card) 70%,transparent);font-size:13.5px;color:var(--t-text-2)}
+.mvp-hist div{padding:3px 0}
+.mvp-hist .d{font-family:var(--t-font-mono);color:var(--t-text-3)}
+.pairs{margin-top:12px}
+.pair{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--t-border-subtle);font-size:14.5px}
+
+/* ── Bonus: питання × учасники ── */
+table.bn{border-collapse:separate;border-spacing:0;min-width:100%}
+table.bn th{font-family:var(--t-font-mono);font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--t-text-3);padding:8px 10px;border-bottom:1px solid var(--t-border);text-align:left;white-space:nowrap}
+table.bn td{padding:10px;border-bottom:1px solid var(--t-border-subtle);vertical-align:top;font-size:14.5px}
+table.bn td.q,table.bn th.q{position:sticky;left:0;z-index:1;background:var(--t-card);min-width:190px;max-width:260px;border-right:1px solid var(--t-border-subtle)}
+table.bn .qt{font-weight:600;line-height:1.3}
+table.bn .qm{font-size:12.5px;color:var(--t-text-3);margin-top:3px}
+table.bn .qm .ok{color:var(--t-success);font-weight:600}
+table.bn td.a{white-space:nowrap}
+table.bn td.a .p{display:block;font-family:var(--t-font-mono);font-size:12.5px;color:var(--t-text-3)}
+table.bn td.a .p.got{color:var(--t-success);font-weight:700}
+table.bn td.a.right{background:var(--t-success-bg)}
+table.bn tr.me-col td.me,table.bn th.me{background:color-mix(in srgb,var(--t-accent) 9%,transparent)}
+
+/* ── вхід ── */
+.login{max-width:380px;margin:10vh auto 0;padding:26px;background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg)}
+.login h1{font-size:22px;margin-bottom:6px}
+.txt{height:48px;width:100%;padding:0 14px;border-radius:var(--t-radius-md);border:1px solid var(--t-border);background:var(--t-surface);color:var(--t-text);font-size:16px;margin:12px 0}
+.txt:focus{outline:none;border-color:var(--t-accent);box-shadow:var(--t-ring)}
+.login .code{letter-spacing:.3em;text-align:center;font-family:var(--t-font-mono);font-size:22px}
+
+/* ── вбудований режим (iframe в test.html): шапку дає оболонка ── */
+body.embed .t-identity{display:none}
+body.embed main{padding-top:6px}
+body.embed .wrap{max-width:none;padding:0 4px}
+
+@media (max-width:720px){
+  .chip{min-height:44px}
+  .tab{min-height:48px}
+  .nav-row,.tabs{scrollbar-width:none}
+  .nav-row::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
+  .match-body{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"home sch" "away sca";gap:10px 14px}
+  .team.home,.team.away{text-align:left}
+  .sep{display:none}
+  .id-user{width:100%}
+  table.bn td.q,table.bn th.q{min-width:150px;max-width:170px}
+  /* таблиці заліку на телефоні: тісніші відступи, щоб «Разом» не йшло за край; ім'я липке — при прокрутці завжди видно, чий рядок */
+  table.lb{min-width:0;font-size:14.5px}
+  .card{padding:14px 12px}
+  table.lb th{padding:8px 4px;font-size:11px;letter-spacing:.04em}
+  table.lb td{padding:11px 4px}
+  table.lb td.name{max-width:104px;overflow-wrap:anywhere}
+  table.lb td.total{font-size:16px}
+  .mvp-badge{margin-left:5px;padding:1px 5px}
+}
+@media (min-width:1200px){
+  .match-body{max-width:780px;margin-left:auto;margin-right:auto}
+  .team{font-size:20px}
+  table.lb{font-size:16.5px}
+}
+@media (min-width:1500px){ .wrap{max-width:1280px} }
+@media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+</style>
+<script src="assets/common/stage-gate.js" defer></script>
+<script src="assets/emoji-unify.js" defer></script>
+</head>
+<body>
+<div class="t-atmosphere" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- ============ ВХІД (лише коли без логіну нічого не видно, або за кнопкою «Увійти») ============ -->
+<div id="screen-login" class="wrap" hidden>
+  <div class="login">
+    <h1>Борда · Champions League <span class="stage-badge">STAGE</span></h1>
+    <p class="dim" id="login-why" style="margin:6px 0 0">Тестовий Турнір публічно не видно — лише учасникам. Увійди по пошті.</p>
+    <div id="step-email">
+      <label class="sr" for="in-email">Пошта</label>
+      <input type="email" id="in-email" class="txt" placeholder="пошта" autocomplete="email" inputmode="email">
+      <button class="btn primary block" id="btn-send">Надіслати код</button>
+    </div>
+    <div id="step-code" hidden>
+      <p class="dim" style="margin:12px 0 0">Код із листа. Перевір і спам.</p>
+      <label class="sr" for="in-code">Код із листа</label>
+      <input type="text" id="in-code" class="txt code" placeholder="000000" maxlength="12" inputmode="numeric" autocomplete="one-time-code">
+      <button class="btn primary block" id="btn-verify">Увійти</button>
+      <button class="btn ghost block" id="btn-back" style="margin-top:9px">Інша пошта</button>
+    </div>
+    <div id="login-msg" role="status" style="margin-top:12px"></div>
+    <button class="btn ghost block" id="btn-login-close" style="margin-top:12px" hidden>Назад до борди</button>
+  </div>
+</div>
+
+<!-- ============ БОРДА ============ -->
+<div id="screen-app" hidden>
+  <header class="t-identity">
+    <img class="t-hero-art" src="assets/themes/ucl-trophy.webp" width="511" height="420" alt="" aria-hidden="true" decoding="async">
+    <div class="wrap">
+      <div>
+        <div class="id-eyebrow">BoBet · Борда</div>
+        <h1 class="id-title" id="id-title">Champions League</h1>
+      </div>
+      <div class="id-user">
+        <span class="stage-badge">STAGE</span>
+        <span class="who-chip" id="who-chip">🌐 без логіну</span>
+        <button class="btn ghost sm" id="btn-login">Увійти</button>
+        <button class="btn ghost sm" id="btn-logout" hidden>вийти</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div id="roots-box" hidden>
+      <div class="nav-cap">Турнір</div>
+      <nav class="nav-row" id="roots" aria-label="Турніри"></nav>
+    </div>
+    <div class="nav-cap">Етап</div>
+    <nav class="nav-row" id="stages" aria-label="Етапи Турніру"></nav>
+    <nav class="tabs" id="tabs" aria-label="Розділи етапу"></nav>
+
+    <main>
+      <div id="notice"></div>
+      <div id="view"><div class="spin">завантаження…</div></div>
+      <div class="foot-row"><span id="updated">—</span><button class="btn ghost sm" id="btn-refresh">↻ Оновити</button></div>
+    </main>
+  </div>
+</div>
+
+<script type="module">
+// =====================================================================
+//  НАЛАШТУВАННЯ. anon key публічний: захист не в ключі, а в правилах доступу бази (RLS).
+//  service_role key сюди НЕ КЛАСТИ НІКОЛИ. Сторінка лише ЧИТАЄ — жодного запису в базу.
+// =====================================================================
+const SUPABASE_URL  = 'https://wsdamzcezumjmgxmvakw.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_bkXuSYswtmg4xCtecLb9cw_No0oCuSo';
+
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON);
+
+const TZ = 'Europe/Kyiv';                      // у базі UTC, людям — київський
+const ARCHIVE_ROOTS = ['euroseason2026'];      // ЄвроСезон — архів: у цій борді не показується (лише за явним ?root=, для перевірки)
+// Підписи етапів за суфіксом ключа (у базі «ЛЧ 2027 · KPO» не міняємо). Невідомий ключ → title з бази.
+const STAGE_LABELS = [['_general', 'GENERAL'], ['_kpo', 'KNOCKOUT PHASE'], ['_playoff', 'PLAYOFF']];
+const BOOST_COLORS = {
+  double_predict: '#40c4ff', goal_diff: '#b388ff', x2: '#ffd740', total35: '#69f0ae',
+  under25: '#78909c', autopilot: '#ff9100', btts: '#ff4081', x3: '#ff5252', overtime: '#2dd4bf',
+};
+const REFRESH_MS = 5 * 60 * 1000;              // борда сама оновлюється раз на 5 хв (як борд ЄвроСезону)
+
+const Q = new URLSearchParams(location.search);
+if (Q.has('embed')) document.body.classList.add('embed');
+
+// =====================================================================
+//  Стан
+// =====================================================================
+const S = {
+  session: null,
+  roots: [], root: null,
+  stages: [], stage: null,
+  tab: 'board',
+  mod: {},            // tournament_modules Турніру: {mvp, mvp_points, …}
+  hasMvp: false, mvpPts: 3,
+  boostTypes: [],
+  gameweeks: [],      // gameweeks поточного етапу (за номером)
+  gwDays: {},         // gameweek_id -> {a,b} перший/останній київський день матчів
+  matchesAll: [],     // матчі етапу (id, gameweek_id, kickoff_at, status)
+  gw: null,           // вибраний ігровий день (All Games)
+  hasBets: false,     // чи є в етапі бонусні питання
+  me: null,           // {participant_id, display_name} у поточному етапі (лише для залогіненого учасника)
+  updatedAt: null,
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+const boostColor = (c) => BOOST_COLORS[c] || '#9fb0e6';
+const boostTitle = (c) => (S.boostTypes.find(x => x.code === c) || { title: c }).title;
+
+// запит → масив рядків; помилка бази — виняток (її покаже go())
+async function q(builder){
+  const r = await builder;
+  if (r.error) throw new Error(r.error.message || String(r.error));
+  return r.data || [];
+}
+
+function stageLabel(t){
+  for (const [suf, l] of STAGE_LABELS) if (t.key.endsWith(suf)) return l;
+  return t.title;
+}
+function countdown(iso){
+  const ms = new Date(iso) - new Date();
+  if (!(ms > 0)) return null;
+  const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), d = Math.floor(h / 24);
+  if (d >= 1) return `${d} дн ${h % 24} год`;
+  if (h >= 1) return `${h} год ${m} хв`;
+  return `${m} хв`;
+}
+function matchWhen(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('uk-UA', { weekday: 'short', timeZone: TZ })}, ${d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short', timeZone: TZ })} · ${d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: TZ })}`;
+}
+function dayKey(iso){ return new Date(iso).toLocaleDateString('sv-SE', { timeZone: TZ }); }
+function fmtDayRange(a, b){   // «9–10 бер.», «28 лют. – 1 бер.», «9 бер.»
+  const A = new Date(a + 'T12:00:00Z'), B = new Date(b + 'T12:00:00Z');
+  const mon = (d) => d.toLocaleDateString('uk-UA', { month: 'short', timeZone: 'UTC' });
+  if (a === b) return `${A.getUTCDate()} ${mon(A)}`;
+  if (A.getUTCMonth() === B.getUTCMonth()) return `${A.getUTCDate()}–${B.getUTCDate()} ${mon(A)}`;
+  return `${A.getUTCDate()} ${mon(A)} – ${B.getUTCDate()} ${mon(B)}`;
+}
+function fmtDeadline(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'long', timeZone: TZ })}, ${d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: TZ })}`;
+}
+// Місця — competition rank (1,1,3,3,5), як на публічному борді ЄвроСезону (не dense_rank)
+function competitionRank(rows, getPts){
+  const out = []; let pos = 1;
+  rows.forEach((r, i) => { if (i > 0 && getPts(r) !== getPts(rows[i - 1])) pos = i + 1; out[i] = pos; });
+  return out;
+}
+const medal = (p, isGeneral) => p === 1 ? '🥇' + (isGeneral ? '🏆' : '') : p === 2 ? '🥈' : p === 3 ? '🥉' : '';
+const lbDelta = (d) => d === null || d === undefined ? '' : d > 0 ? `<span class="up" title="піднявся на ${d}">▲${d}</span>` : d < 0 ? `<span class="down" title="опустився на ${-d}">▼${-d}</span>` : '<span class="faint">=</span>';
+const isOpen = (g) => !!(g && (g.opened_at || (g.deadline_at && new Date(g.deadline_at) <= new Date())));   // чужі прогнози видно (як gameweek_is_open у базі)
+
+function centerActive(row){
+  const el = row && row.querySelector('[aria-current="true"]');
+  if (!el) return;
+  row.scrollLeft = Math.max(0, el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2);
+}
+
+// =====================================================================
+//  ВХІД (той самий шлях, що в кабінеті: пошта → код з листа)
+// =====================================================================
+function loginMsg(t, kind = 'err'){ $('login-msg').innerHTML = t ? `<div class="msg ${kind}">${esc(t)}</div>` : ''; }
+function showScreen(which){ $('screen-login').hidden = which !== 'login'; $('screen-app').hidden = which !== 'app'; }
+
+$('btn-send').onclick = async () => {
+  const email = $('in-email').value.trim().toLowerCase();
+  if (!email) return loginMsg('Вкажи пошту');
+  $('btn-send').disabled = true; $('btn-send').textContent = 'надсилаю…';
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  $('btn-send').disabled = false; $('btn-send').textContent = 'Надіслати код';
+  if (error) {
+    return loginMsg(/не.*доступ|not allowed|Database error/i.test(error.message)
+      ? 'Немає доступу — ця пошта не в списку учасників' : error.message);
+  }
+  window.__email = email;
+  $('step-email').hidden = true; $('step-code').hidden = false; loginMsg('');
+  $('in-code').focus();
+};
+$('btn-verify').onclick = async () => {
+  const token = $('in-code').value.trim();
+  if (token.length < 4) return loginMsg('Код закороткий');
+  $('btn-verify').disabled = true;
+  let error = null;
+  for (const type of ['email', 'signup', 'magiclink']) {   // ззовні не видно, який саме випадок
+    const res = await sb.auth.verifyOtp({ email: window.__email, token, type });
+    if (!res.error) { error = null; break; }
+    error = res.error;
+  }
+  $('btn-verify').disabled = false;
+  if (error) return loginMsg('Не вийшло: ' + (error.message || 'невідома помилка'));
+  boot();
+};
+$('btn-back').onclick = () => { $('step-code').hidden = true; $('step-email').hidden = false; loginMsg(''); };
+$('in-code').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
+$('in-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-verify').click(); });
+$('btn-login').onclick = () => { $('btn-login-close').hidden = false; $('login-why').textContent = 'Увійди по пошті — побачиш і закриті (тестові) Турніри, де ти учасник.'; showScreen('login'); };
+$('btn-login-close').onclick = () => showScreen('app');
+$('btn-logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$('btn-refresh').onclick = () => { if (S.stage) go(S.tab, true); };
+
+function renderWho(){
+  const s = S.session;
+  $('who-chip').textContent = s ? '🔒 ' + (s.user.email || 'увійшов') : '🌐 без логіну';
+  $('btn-login').hidden = !!s;
+  $('btn-logout').hidden = !s || Q.has('embed');   // у вкладці оболонки сесія спільна — вихід звідси розлогінив би весь сайт
+}
+
+// =====================================================================
+//  ЗАПУСК
+// =====================================================================
+async function boot(){
+  const { data: { session } } = await sb.auth.getSession();
+  S.session = session;
+  const [boost] = await Promise.all([
+    sb.from('boost_types').select('code,title').order('sort_order'),
+    loadRoots(),
+  ]);
+  S.boostTypes = boost.data || [];
+  renderWho();
+  if (!S.roots.length) {
+    // Анонім і нічого публічного: або Турніру ще нема, або він тестовий (закритий). Просимо увійти; залогінений — «немає доступу».
+    if (!S.session) { $('btn-login-close').hidden = true; $('login-why').textContent = 'Борду поки не відкрито публічно. Тестовий Турнір видно лише учасникам — увійди по пошті.'; showScreen('login'); return; }
+    showScreen('app');
+    $('roots-box').hidden = true; $('stages').innerHTML = ''; $('tabs').innerHTML = '';
+    $('view').innerHTML = `<div class="card"><h2>Поки нічого немає</h2>
+      <p class="dim" style="margin:0">Турнір Ліги чемпіонів ще не відкрито, або тебе немає в його складі. Коли відкриють — він зʼявиться тут.</p></div>`;
+    return;
+  }
+  showScreen('app');
+  const root = S.roots.find(r => r.key === Q.get('root')) || S.roots[0];
+  await setRoot(root.key, { stage: Q.get('stage'), tab: Q.get('tab') });
+}
+
+// Турніри з бази. Чернетки не показуємо. Те, що не видно за RLS (тестовий без логіну), просто не приходить.
+async function loadRoots(){
+  const want = Q.get('root');
+  const [rr, tt] = await Promise.all([
+    sb.from('tournament_root').select('*').eq('mode', 'bobet').order('sort_order'),
+    sb.from('tournaments').select('id,key,title,status,starts_at,root_key,is_general,is_public,mode').eq('mode', 'bobet'),
+  ]);
+  const archived = (k) => ARCHIVE_ROOTS.includes(k) && k !== want;
+  const stages = (tt.data || []).filter(t => t.root_key && !archived(t.root_key) && t.status !== 'draft');
+  S.roots = (rr.data || [])
+    .filter(r => !archived(r.key))
+    .map(r => ({
+      ...r,
+      stages: stages.filter(t => t.root_key === r.key).sort((a, b) =>
+        (b.is_general - a.is_general) || String(a.starts_at).localeCompare(String(b.starts_at)) || a.key.localeCompare(b.key)),
+    }))
+    .filter(r => r.stages.length);
+}
+
+function renderRoots(){
+  $('roots-box').hidden = S.roots.length < 2;
+  $('roots').innerHTML = S.roots.map(r =>
+    `<button class="chip" data-root="${esc(r.key)}" aria-current="${r === S.root}">${esc(r.title)}</button>`).join('');
+  $('roots').querySelectorAll('button').forEach(b => { b.onclick = () => setRoot(b.dataset.root); });
+}
+
+async function setRoot(key, pick = {}){
+  const r = S.roots.find(x => x.key === key);
+  if (!r) return;
+  S.root = r; S.stages = r.stages;
+  $('id-title').textContent = r.title;
+  document.title = 'Борда · ' + r.title + ' · BoBet (STAGE)';
+  renderRoots();
+  // Модулі Турніру (MVP та очки за нього). select('*'): mvp_points зʼявилась у 664 — без колонки сторінка має жити (тоді +3).
+  const { data: mod } = await sb.from('tournament_modules').select('*').eq('root_key', r.key).maybeSingle();
+  S.mod = mod || {};
+  S.hasMvp = !!S.mod.mvp;
+  S.mvpPts = S.mod.mvp_points != null ? S.mod.mvp_points : 3;
+  // Тестовий Турнір публічно не видно — нагадуємо, чому бачимо його лише ми.
+  const hidden = r.stages.every(s => s.is_public === false);
+  $('notice').innerHTML = hidden
+    ? `<div class="msg test-note">🧪 <b>Тестовий Турнір</b> — публічно його не видно (так задумано). Ти бачиш борду, бо ти залогінений учасник або адмін. Коли справжній Турнір відкриють усім, ця сама сторінка покаже його кожному без логіну.</div>`
+    : '';
+  await setStage((S.stages.find(s => s.key === pick.stage) || S.stages.find(s => s.is_general) || S.stages[0]).key, pick.tab);
+}
+
+function renderStages(){
+  $('stages').innerHTML = S.stages.map(s =>
+    `<button class="chip stage-chip" data-stage="${esc(s.key)}" aria-current="${s === S.stage}">${esc(stageLabel(s))}</button>`).join('');
+  $('stages').querySelectorAll('button').forEach(b => { b.onclick = () => { if (b.dataset.stage !== S.stage.key) setStage(b.dataset.stage); }; });
+  centerActive($('stages'));
+}
+
+async function setStage(key, tab){
+  const st = S.stages.find(s => s.key === key);
+  if (!st) return;
+  S.stage = st; S.gw = null; S.me = null;
+  $('view').innerHTML = '<div class="spin">завантаження…</div>';
+  renderStages();
+  await loadRefs();
+  await go(tabsFor(st).some(t => t.key === tab) ? tab : 'board');
+}
+
+// Довідники етапу: ігрові дні, матчі (дати днів), чи є бонусні питання, «я» (лише залогінений учасник).
+async function loadRefs(){
+  const st = S.stage, sid = st.id;
+  const [gws, bets, me] = await Promise.all([
+    q(sb.from('gameweeks').select('*').eq('tournament_id', sid).order('number')),
+    q(sb.from('special_bets').select('id').eq('tournament_id', sid)),
+    S.session ? sb.rpc('me', { p_tournament: sid }).then(r => (!r.error && r.data && r.data.length) ? r.data[0] : null, () => null) : Promise.resolve(null),
+  ]);
+  S.gameweeks = gws;
+  S.hasBets = bets.length > 0;
+  S.me = me;
+  S.gwDays = {}; S.matchesAll = [];
+  const ids = gws.map(g => g.id);
+  if (ids.length) {
+    S.matchesAll = await q(sb.from('matches').select('id,gameweek_id,kickoff_at,status').in('gameweek_id', ids));
+    for (const m of S.matchesAll) {
+      if (!m.kickoff_at) continue;
+      const k = dayKey(m.kickoff_at), d = S.gwDays[m.gameweek_id] || (S.gwDays[m.gameweek_id] = { a: k, b: k });
+      if (k < d.a) d.a = k;
+      if (k > d.b) d.b = k;
+    }
+  }
+}
+
+function tabsFor(st){
+  const tabs = [{ key: 'board', label: 'Leaderboard' }];
+  if (st.is_general) {
+    if (S.hasMvp) tabs.push({ key: 'mvp', label: 'MVP' });
+  } else if (S.gameweeks.length) {
+    tabs.push({ key: 'games', label: 'All Games' });
+  }
+  if (S.hasBets) tabs.push({ key: 'bonus', label: 'Bonus' });
+  return tabs;
+}
+function renderTabs(){
+  $('tabs').innerHTML = tabsFor(S.stage).map(t =>
+    `<button class="tab" data-tab="${t.key}" aria-current="${S.tab === t.key}">${esc(t.label)}</button>`).join('');
+  $('tabs').querySelectorAll('button[data-tab]').forEach(b => { b.onclick = () => go(b.dataset.tab); });
+  centerActive($('tabs'));
+}
+
+async function go(tab, quiet){
+  const same = S.tab === tab;
+  const keepY = window.scrollY;
+  S.tab = tab;
+  renderTabs();
+  if (!same && !quiet) $('view').innerHTML = '<div class="spin">завантаження…</div>';
+  try {
+    if (tab === 'board') await viewBoard();
+    else if (tab === 'games') await viewGames();
+    else if (tab === 'mvp') await viewMvp();
+    else if (tab === 'bonus') await viewBonus();
+    S.updatedAt = new Date();
+    $('updated').textContent = 'Оновлено: ' + S.updatedAt.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+  } catch (e) {
+    console.error(e);
+    $('view').innerHTML = `<div class="msg err">${esc(e.message || e)}</div>`;
+  }
+  if (same || quiet) window.scrollTo(0, keepY);
+}
+
+// =====================================================================
+//  LEADERBOARD
+//    · етап   — leaderboard (+ ▲▼ leaderboard_rank_delta, поки етап не закрито) + золотий бейдж MVP
+//    · General — root_leaderboard + очки етапів із leaderboard
+//  Призових грошей тут нема: root_prize_* база віддає лише залогіненим (рішення Богдана 21.12 — без грошей на борді).
+// =====================================================================
+async function viewBoard(){
+  const general = S.stage.is_general;
+  const myName = S.me ? S.me.display_name : null;
+  let rows, cols, delta = {};
+  let badge = () => '';
+
+  if (general) {
+    const stageCols = S.stages.filter(s => !s.is_general);
+    const stageIds = stageCols.map(s => s.id);
+    const [lb, per] = await Promise.all([
+      q(sb.from('root_leaderboard').select('*').eq('root_key', S.root.key).order('place')),
+      stageIds.length ? q(sb.from('leaderboard').select('display_name,tournament_id,total_points,bonus_points').in('tournament_id', stageIds)) : [],
+    ]);
+    rows = lb;
+    const byName = {};
+    per.forEach(r => { (byName[r.display_name] = byName[r.display_name] || {})[r.tournament_id] = r; });
+    // Bonus General = усі бонуси людини мінус ті, що вже враховані всередині сум етапів (інакше цифра рахувалась би двічі).
+    const generalBonus = (r) => (r.bonus_points ?? 0) - stageCols.reduce((a, s) => a + ((byName[r.display_name] || {})[s.id] || {}).bonus_points || 0, 0);
+    const stagePts = (r, s) => ((byName[r.display_name] || {})[s.id] || {}).total_points ?? 0;
+    cols = {
+      head: `<th>Точних</th>${stageCols.map(s => `<th>${esc(stageLabel(s))}</th>`).join('')}<th>Bonus</th>`,
+      cells: (r) => `<td class="n">${r.exact_count}</td>${stageCols.map(s => `<td class="n">${stagePts(r, s)}</td>`).join('')}<td class="n">${generalBonus(r)}</td>`,
+    };
+  } else {
+    const closed = S.stage.status === 'finished';   // закрито → місця фінальні, ▲▼ більше нічого не кажуть
+    const [lb, dl, mvb] = await Promise.all([
+      q(sb.from('leaderboard').select('*').eq('tournament_id', S.stage.id).order('place')),
+      closed ? [] : q(sb.from('leaderboard_rank_delta').select('participant_id,delta,tournament_key').eq('tournament_key', S.stage.key)),
+      S.hasMvp ? q(sb.from('mvp_board').select('participant_id,gameweek_id,gameweek_number,points').eq('tournament_id', S.stage.id)) : [],
+    ]);
+    rows = lb;
+    dl.forEach(d => { delta[d.participant_id] = d.delta; });
+    const mvpBy = {};
+    mvb.forEach(a => { (mvpBy[a.participant_id] = mvpBy[a.participant_id] || []).push(a); });
+    badge = (r) => {
+      const a = mvpBy[r.participant_id];
+      if (!a || !a.length) return '';
+      const tip = a.slice().sort((x, y) => x.gameweek_number - y.gameweek_number)
+        .map(x => `${(S.gameweeks.find(g => g.id === x.gameweek_id) || {}).title || ('день ' + x.gameweek_number)} (+${x.points})`).join(', ');
+      return `<span class="mvp-badge" title="${esc('MVP дня: ' + tip)}" aria-label="${esc('MVP дня ' + a.length + ' раз: ' + tip)}">MVP${a.length > 1 ? a.length : ''}</span>`;
+    };
+    // Колонки механік, яких у цьому етапі нема, не показуємо порожніми. MVP, коли модуль увімкнено, — завжди (навіть на нулях).
+    const has = (k) => rows.some(r => (r[k] ?? 0) !== 0) || (k === 'mvp_points' && S.hasMvp);
+    const extra = [['rival_points', '⚔️'], ['mvp_points', 'MVP'], ['style_points', '👔']].filter(([k]) => has(k));
+    cols = {
+      head: `<th>Точних</th><th>Матчі</th><th>Бонуси</th>${extra.map(([, h]) => `<th>${h}</th>`).join('')}`,
+      cells: (r) => `<td class="n">${r.exact_count}</td><td class="n">${r.match_points ?? 0}</td><td class="n">${r.bonus_points ?? 0}</td>${extra.map(([k]) => `<td class="n">${r[k] ?? 0}</td>`).join('')}`,
+      id: (r) => r.participant_id,
+    };
+  }
+
+  const title = general ? 'General' : stageLabel(S.stage);
+  if (!rows.length) {
+    $('view').innerHTML = `<div class="card"><h2>${esc(title)}</h2><p class="dim" style="margin:0">Учасників ще немає або Турнір не відкрито.</p></div>`;
+    return;
+  }
+  rows = [...rows].sort((a, b) => b.total_points - a.total_points);
+  const rank = competitionRank(rows, r => r.total_points);
+  const anyPoints = rows.some(r => r.total_points > 0);   // до першого результату всі на нулях: медалей ще ніхто не заслужив
+  const hasDelta = !general && Object.values(delta).some(d => d !== null && d !== undefined);
+
+  $('view').innerHTML = `<div class="card"><h2>${esc(title)}</h2>
+    <div class="tbl-wrap"><table class="lb"><caption class="sr">Залік: ${esc(title)}</caption>
+    <thead><tr><th class="l">№</th>${hasDelta ? '<th><span class="sr">Зміна місця</span></th>' : ''}<th class="l">Учасник</th>${cols.head}<th>Разом</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr class="${r.display_name === myName ? 'me' : ''}">
+      <td class="n l">${rank[i]} <span class="award">${anyPoints ? medal(rank[i], general) : ''}</span></td>
+      ${hasDelta ? `<td class="n">${lbDelta(delta[cols.id(r)])}</td>` : ''}
+      <td class="name">${esc(r.display_name)}${badge(r)}</td>
+      ${cols.cells(r)}
+      <td class="n total">${r.total_points}</td>
+    </tr>`).join('')}</tbody></table></div>
+    <p class="note-p"><b>Точних</b> — вгадані точні рахунки. У «Разом» тайбрейків немає: однакові очки — спільне місце.${general ? ' <b>General</b> = очки всіх етапів + власний Bonus General; MVP і Manager Style вже всередині сум етапів.' : ''}</p>
+    ${!general && S.hasMvp ? `<p class="note-p"><span class="mvp-badge" style="margin-left:0;cursor:default">MVP</span> — був MVP ігрового дня (цифра — скільки разів). Колонка <b>MVP</b> — очки за ці нагороди (+${S.mvpPts} за день), вони вже в «Разом».${hasDelta ? ' <b>▲▼</b> — зміна місця після останнього закритого ігрового дня.' : ''}</p>` : ''}
+  </div>`;
+}
+
+// =====================================================================
+//  ALL GAMES — результати ігрового дня і прогнози всіх (чужі — лише коли день відкрито: усі підтвердили або минув дедлайн; це робить RLS бази)
+// =====================================================================
+function splitTitle(t){ const i = t.indexOf('·'); return i < 0 ? [t.trim(), ''] : [t.slice(0, i).trim(), t.slice(i + 1).trim()]; }
+// Один ряд пілюль, по одній на ігровий день: підпис = раунд + дати його матчів («1/8 · 9–10 бер.»); у KPO (одна «голова») — самі дати.
+function buildRounds(){
+  const parsed = S.gameweeks.map(g => {
+    const [head, sub] = splitTitle(g.title || ('День ' + g.number));
+    const d = S.gwDays[g.id];
+    return { g, head, sub, when: d ? fmtDayRange(d.a, d.b) : '' };
+  });
+  const oneHead = new Set(parsed.map(p => p.head)).size === 1 && parsed.every(p => p.sub);
+  return parsed.map(p => ({
+    gw: p.g,
+    title: p.g.title || p.head,
+    label: oneHead ? (p.when || cap(p.sub)) : [p.head, p.when || (p.sub ? cap(p.sub) : '')].filter(Boolean).join(' · '),
+  }));
+}
+function chipsHtml(){
+  const chips = buildRounds();
+  if (chips.length < 2) return '';
+  return `<nav class="nav-row nav-days" aria-label="Ігрові дні етапу">${chips.map(c =>
+    `<button class="chip" data-gw="${c.gw.id}" aria-current="${c.gw.id === S.gw.id}" title="${esc(c.title)}">${esc(c.label)}</button>`).join('')}</nav>`;
+}
+// Який день показати першим: перший, де ще є незіграні матчі (поточний); усе зіграно — останній.
+function defaultDay(){
+  const byGw = {};
+  S.matchesAll.forEach(m => { (byGw[m.gameweek_id] = byGw[m.gameweek_id] || []).push(m); });
+  return S.gameweeks.find(g => (byGw[g.id] || []).some(m => m.status !== 'played' && m.status !== 'cancelled'))
+      || S.gameweeks[S.gameweeks.length - 1];
+}
+
+async function viewGames(){
+  if (!S.gameweeks.length) {
+    $('view').innerHTML = `<div class="card"><h2>Матчів ще немає</h2><p class="dim" style="margin:0">Розклад ще не заведено.</p></div>`;
+    return;
+  }
+  if (!S.gw) S.gw = defaultDay();
+  const gwId = S.gw.id;
+  // Свіжий рядок дня: opened_at міняється, коли всі підтвердили; кеш етапу цього не знає (автооновлення раз на 5 хв).
+  const fresh = await sb.from('gameweeks').select('*').eq('id', gwId).maybeSingle();
+  if (fresh.data) { S.gameweeks = S.gameweeks.map(g => g.id === gwId ? fresh.data : g); S.gw = fresh.data; }
+  const gw = S.gw;
+  const open = isOpen(gw);
+  // confirmation_board і style_board — найкращі зусилля: без логіну/до відкриття дня можуть бути порожні чи закриті.
+  const soft = (p) => Promise.resolve(p).then(r => (r && r.error) ? [] : ((r && r.data) || []), () => []);
+  const [rows, checks, sty, mvp] = await Promise.all([
+    q(sb.from('match_board').select('*').eq('gameweek_id', gwId)),
+    soft(sb.from('confirmation_board').select('*').eq('gameweek_id', gwId)),
+    soft(sb.from('style_board').select('*').eq('gameweek_id', gwId)),
+    S.hasMvp ? soft(sb.from('mvp_board').select('*').eq('gameweek_id', gwId)) : [],
+  ]);
+  const me = S.me ? S.me.participant_id : null;
+  const nParticipants = checks.length;
+  const confirmed = checks.filter(c => c.confirmed).length;
+
+  let html = chipsHtml();
+  html += `<div class="deadline ${open ? 'closed' : ''}"><div>
+      <div class="cap">${esc(gw.title || ('День ' + gw.number))}</div>
+      <div class="t">${open ? 'прогнози відкрито' : (countdown(gw.deadline_at) ? 'до дедлайну ' + countdown(gw.deadline_at) : 'дедлайн минув')}</div>
+      <div class="when">${open ? 'прогнози всіх учасників нижче' : `дедлайн: ${esc(fmtDeadline(gw.deadline_at))} · чужі прогнози зʼявляться, коли підтвердять усі або мине дедлайн`}</div></div></div>`;
+
+  if (!open && nParticipants) {
+    html += `<div class="card tight"><div class="cap" style="margin-bottom:8px">Підтвердили · ${confirmed} з ${nParticipants}</div>
+      <div class="checks">${[...checks].sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(c =>
+        `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'підтвердив' : 'ще ні'}</span></span>`).join('')}</div></div>`;
+  }
+
+  // Матчі → рядки учасників.
+  const byMatch = new Map();
+  for (const r of rows) {
+    if (!byMatch.has(r.match_id)) byMatch.set(r.match_id, { m: r, who: [] });
+    if (r.participant_id) byMatch.get(r.match_id).who.push(r);
+  }
+  const extra = {};   // ET-поля з matches (match_board їх не віддає)
+  (await q(sb.from('matches').select('id,et_possible,is_final,went_to_et,home_score_full,away_score_full').eq('gameweek_id', gwId))).forEach(m => { extra[m.id] = m; });
+
+  const list = [...byMatch.values()].sort((a, b) => a.m.position - b.m.position);
+  for (const { m, who } of list) {
+    const played = m.status === 'played';
+    const x = extra[m.match_id] || {};
+    const sorted = who.slice().sort((a, b) => ((b.total_points ?? -1) - (a.total_points ?? -1)) || a.display_name.localeCompare(b.display_name, 'uk'));
+    const etTag = x.et_possible ? `<span class="tag et" style="--bc:${boostColor('overtime')}">можливий додатковий час</span>` : '';
+    html += `<article class="match" aria-label="${esc(m.home_team)} — ${esc(m.away_team)}">
+      <div class="match-meta"><span>${esc(matchWhen(m.kickoff_at))}</span>${m.competition ? `<span class="tag">${esc(m.competition)}</span>` : ''}${x.is_final ? '<span class="tag">фінал</span>' : ''}${etTag}</div>
+      <div class="match-body">
+        <div class="team home">${esc(m.home_team)}</div>
+        <div class="sc sc-h">${played ? m.home_score : '–'}</div>
+        <span class="sep" aria-hidden="true">:</span>
+        <div class="sc sc-a">${played ? m.away_score : '–'}</div>
+        <div class="team away">${esc(m.away_team)}</div>
+      </div>
+      ${played && x.went_to_et ? `<div class="et-line">після додаткового часу: <b>${x.home_score_full}:${x.away_score_full}</b> <span class="faint">(рахунок у таблиці — основний час)</span></div>` : ''}
+      ${played && x.et_possible && x.went_to_et === false ? `<div class="et-line faint">додатковий час не знадобився</div>` : ''}
+      ${sorted.length ? `<div class="gm-who">${sorted.map(r => {
+        const has = r.pred_home != null && r.pred_away != null;
+        const sc = has ? `${r.pred_home}:${r.pred_away}${r.boost_code === 'double_predict' && r.pred_home_2 != null ? ` / ${r.pred_home_2}:${r.pred_away_2}` : ''}` : '—';
+        return `<div class="nm${r.participant_id === me ? ' me' : ''}">${esc(r.display_name)}${r.boost_code ? `<span class="bchip" style="--bc:${boostColor(r.boost_code)}">${esc(boostTitle(r.boost_code))}</span>` : ''}</div>
+          <div class="pr">${sc}</div><div class="pt">${played && r.total_points != null ? '+' + r.total_points : ''}</div>
+          ${played && r.breakdown && r.breakdown.note ? `<div class="bx">${esc(r.breakdown.note)}</div>` : ''}`;
+      }).join('')}</div>` : `<div class="faint" style="margin-top:10px;font-size:13.5px">${open ? 'Прогнозів на цей матч нема.' : 'Прогнози цього матчу поки закриті.'}</div>`}
+    </article>`;
+  }
+
+  // Підсумок дня: матчі + Manager Style по кожному учаснику (лише коли день відкрито й є що рахувати); MVP — з mvp_board.
+  const anyPlayed = list.some(x => x.m.status === 'played');
+  if (open && anyPlayed) {
+    const names = {};
+    const add = (id, name, k, v) => { const o = names[id] || (names[id] = { name, m: 0, s: 0 }); o.name = name; o[k] += (v || 0); };
+    for (const r of rows) if (r.participant_id && r.total_points != null) add(r.participant_id, r.display_name, 'm', r.total_points);
+    for (const r of sty) if (r.points != null && r.scored) add(r.participant_id, r.display_name, 's', r.points);
+    const mvpIds = new Set(mvp.map(a => a.participant_id));
+    const mvpPts = mvp.length ? mvp[0].points : null;
+    const sOn = sty.some(r => r.scored);
+    const tab = Object.entries(names).map(([id, o]) => ({ id, ...o, t: o.m + o.s })).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'uk'));
+    const rank = competitionRank(tab, x => x.t);
+    html += `<div class="card"><h2>Підсумок ігрового дня</h2><div class="tbl-wrap"><table class="lb" style="min-width:380px"><caption class="sr">Підсумок дня</caption>
+      <thead><tr><th class="l">№</th><th class="l">Учасник</th><th>Матчі</th>${sOn ? '<th>👔</th>' : ''}<th>Разом</th>${mvp.length ? '<th>MVP</th>' : ''}</tr></thead>
+      <tbody>${tab.map((x, i) => `<tr class="${x.id === me ? 'me' : ''}"><td class="n l">${rank[i]}</td><td class="name">${esc(x.name)}</td><td class="n">${x.m}</td>${sOn ? `<td class="n">${x.s}</td>` : ''}<td class="n total">${x.t}</td>${mvp.length ? `<td class="n award">${mvpIds.has(x.id) ? '+' + mvpPts : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+      <p class="note-p">«Матчі» — разом із бустами. ${sOn ? '👔 — очки Manager Style. ' : ''}${mvp.length ? `<b>MVP</b> — нагорода за день (+${mvpPts}) тому, хто набрав найбільше за день; вона йде в залік окремо від цієї суми.` : (S.hasMvp ? 'MVP дня зʼявиться, коли день буде закрито.' : '')}</p></div>`;
+  }
+  if (open && sty.length) {
+    html += `<div class="card tight"><div class="cap">👔 Стилі дня</div><div class="pairs">${sty.slice().sort((a, b) => a.display_name.localeCompare(b.display_name, 'uk')).map(r =>
+      `<div class="pair"><div><b>${esc(r.display_name)}</b> <span class="faint">·</span> ${esc(r.style_icon || '')} ${esc(r.style_title || '')}</div><div class="${r.points > 0 ? 'res-w' : 'res-n'}">${r.scored ? '+' + r.points : 'очікує'}</div></div>`).join('')}</div></div>`;
+  }
+
+  $('view').innerHTML = html;
+  $('view').querySelectorAll('[data-gw]').forEach(b => { b.onclick = () => { S.gw = S.gameweeks.find(g => g.id === b.dataset.gw); go('games'); }; });
+  $('view').querySelectorAll('nav.nav-row').forEach(centerActive);
+}
+
+// =====================================================================
+//  MVP (General; 664) — номінація «MVP — найбільше нагород за турнір» + журнал днів
+//    · кількість нагород = root_prize_board.mvp_count; місця «спільні» (3&4, 5–7): однакова кількість = одне місце
+//    · ⓘ біля цифри — історія (mvp_board; RLS віддає лише відкриті дні); грошей за номінацію зараз нема
+// =====================================================================
+async function viewMvp(){
+  const stages = S.stages.filter(s => !s.is_general);
+  const ids = stages.map(s => s.id);
+  const [pb, mb, gw, pp] = await Promise.all([
+    q(sb.from('root_prize_board').select('person_key,display_name,mvp_count').eq('root_key', S.root.key)),
+    ids.length ? q(sb.from('mvp_board').select('*').in('tournament_id', ids)) : [],
+    ids.length ? q(sb.from('gameweeks').select('id,tournament_id,number,title').in('tournament_id', ids)) : [],
+    ids.length ? q(sb.from('participants').select('id,display_name,profile_id,tournament_id').in('tournament_id', ids)) : [],
+  ]);
+  const key = {};   // participant_id -> person_key (як у root_prize_board: profile_id або імʼя)
+  pp.forEach(p => { key[p.id] = p.profile_id ? String(p.profile_id) : p.display_name; });
+  const stageOf = {}; stages.forEach((s, i) => { stageOf[s.id] = { s, i }; });
+  const dayTitle = {}; gw.forEach(g => { dayTitle[g.id] = g.title || ('день ' + g.number); });
+  const awards = mb.slice().sort((a, b) =>
+    ((stageOf[a.tournament_id] || {}).i ?? 99) - ((stageOf[b.tournament_id] || {}).i ?? 99) || a.gameweek_number - b.gameweek_number);
+  const byDay = {}; awards.forEach(a => { (byDay[a.gameweek_id] = byDay[a.gameweek_id] || []).push(a); });
+  const hist = {};
+  awards.forEach(a => {
+    const k = key[a.participant_id] || a.display_name;
+    const mates = (byDay[a.gameweek_id] || []).filter(x => x.participant_id !== a.participant_id).map(x => x.display_name);
+    (hist[k] = hist[k] || []).push({ stage: stageLabel((stageOf[a.tournament_id] || {}).s || S.stage), day: dayTitle[a.gameweek_id] || ('день ' + a.gameweek_number), pts: a.points, ex: a.exact_count, mates });
+  });
+
+  const people = pb.map(r => ({ k: r.person_key, name: r.display_name, n: Number(r.mvp_count) || 0 }))
+    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'uk'));
+  const total = people.reduce((x, p) => x + p.n, 0);
+  const myName = S.me ? S.me.display_name : null;
+  let pos = 1, i = 0;   // спільні місця: однакова кількість → одне місце; підпис «3&4», «5–7»
+  const label = {};
+  while (i < people.length) {
+    let j = i; while (j < people.length && people[j].n === people[i].n) j++;
+    const k = j - i;
+    for (let x = i; x < j; x++) label[x] = { pos, text: k === 1 ? String(pos) : k === 2 ? `${pos}&${pos + 1}` : `${pos}–${pos + k - 1}` };
+    pos += k; i = j;
+  }
+
+  let html = `<div class="card"><h2>MVP — найбільше нагород за турнір</h2>
+    <p class="note-p" style="margin:0 0 10px">Нагорода MVP — за кожен ігровий день. Рахується від очок за день: матчі й бусти${S.mod.rivals ? ' + Rivals' : ''} + Manager Style (де він є); при рівності — точні рахунки; рівно й там — MVP усі, хто ділить перше місце. За кожну нагороду — +${S.mvpPts} в залік. Грошей за цю номінацію на борді не показуємо.</p>`;
+  if (!people.length) html += `<p class="dim" style="margin:0">Складу ще нема.</p>`;
+  else if (!total) html += `<p class="dim" style="margin:0">Жодного MVP ще нема — перша нагорода зʼявиться, щойно закриється перший ігровий день.</p>`;
+  html += people.map((p, ix) => {
+    const first = total > 0 && label[ix].pos === 1;
+    const h = hist[p.k] || [];
+    const hx = h.length ? `<button type="button" class="mvp-hx" data-hx="${ix}" aria-expanded="false" aria-controls="hx-${ix}" aria-label="Звідки цифра: історія нагород ${esc(p.name)}">ⓘ</button>` : '';
+    return `<div class="mvp-nom${first ? ' first' : ''}${p.name === myName ? ' me' : ''}"><span class="r">${total > 0 ? esc(label[ix].text) + (first ? ' 🥇' : '') : ''}</span><span class="n">${esc(p.name)}</span><span class="c">${p.n}${hx}</span></div>
+      ${h.length ? `<div class="mvp-hist" id="hx-${ix}" hidden>${h.map(x => `<div><span class="d">${esc(x.stage)} · ${esc(x.day)}</span> — +${x.pts}, точних ${x.ex}${x.mates.length ? ` · спільний MVP з ${esc(x.mates.join(', '))}` : ''}</div>`).join('')}</div>` : ''}`;
+  }).join('');
+  html += `</div>`;
+
+  const days = Object.values(byDay);
+  if (days.length) {
+    html += `<div class="card"><h2>Журнал днів</h2><div class="tbl-wrap"><table class="lb" style="min-width:420px"><caption class="sr">MVP по ігрових днях</caption>
+      <thead><tr><th class="l">День</th><th class="l">MVP</th><th>Очок за день</th><th>Точних</th><th>Нагорода</th></tr></thead>
+      <tbody>${days.map(d => { const a = d[0]; return `<tr><td class="l">${esc(stageLabel((stageOf[a.tournament_id] || {}).s || S.stage))} · ${esc(dayTitle[a.gameweek_id] || '')}</td>
+        <td class="name">${esc(d.map(x => x.display_name).join(', '))}</td><td class="n">${a.match_points}</td><td class="n">${a.exact_count}</td><td class="n award">+${a.points}</td></tr>`; }).join('')}</tbody></table></div>
+      <p class="note-p">«Очок за день» — сума дня, від якої рахувався MVP. Дні без жодного очка в усіх MVP не мають.</p></div>`;
+  }
+  $('view').innerHTML = html;
+  $('view').querySelectorAll('.mvp-hx').forEach(b => {
+    b.onclick = () => {
+      const panel = $('hx-' + b.dataset.hx);
+      const on = panel.hidden;
+      panel.hidden = !on;
+      b.setAttribute('aria-expanded', String(on));
+    };
+  });
+}
+
+// =====================================================================
+//  BONUS — бонусні питання етапу; пари «Who advances: A vs B» (KPO) — окремим блоком «Хто пройде далі».
+//  Таблиця: питання × учасники. Відповіді інших видно лише після дедлайну питання (RLS special_predictions).
+// =====================================================================
+const isAdv = (b) => /^who advances:/i.test(b.question || '');
+const advName = (b) => String(b.question).replace(/^who advances:\s*/i, '');
+function ruleOf(b){
+  const kind = b.answer_kind || (b.points_yes != null ? 'yesno' : 'text');
+  if (kind === 'yesno') return `YES +${b.points_yes} · NO +${b.points_no}`;
+  if (kind === 'number') return b.points_near != null
+    ? `точно +${b.points_if_correct} · ±${b.near_window ?? 1} → +${b.points_near}` : `+${b.points_if_correct} за точне число`;
+  return `+${b.points_if_correct}`;
+}
+
+async function viewBonus(){
+  const sid = S.stage.id;
+  const [bets, people] = await Promise.all([
+    q(sb.from('special_bets').select('id,position,question,correct_answer,answer_kind,points_yes,points_no,points_if_correct,points_near,near_window,deadline_at').eq('tournament_id', sid).order('position')),
+    q(sb.from('participants').select('id,display_name').eq('tournament_id', sid).order('display_name')),
+  ]);
+  if (!bets.length) {
+    $('view').innerHTML = `<div class="card"><h2>Bonus</h2><p class="dim" style="margin:0">Для етапу «${esc(stageLabel(S.stage))}» бонусних питань ще немає.</p></div>`;
+    return;
+  }
+  const betIds = bets.map(b => b.id);
+  const [ans, pts] = await Promise.all([
+    q(sb.from('special_predictions').select('special_bet_id,participant_id,answer').in('special_bet_id', betIds)),
+    q(sb.from('special_points').select('special_bet_id,participant_id,points').in('special_bet_id', betIds)),
+  ]);
+  const aBy = {}, pBy = {};
+  ans.forEach(a => { aBy[a.special_bet_id + '|' + a.participant_id] = a.answer; });
+  pts.forEach(p => { pBy[p.special_bet_id + '|' + p.participant_id] = p.points; });
+  const me = S.me ? S.me.participant_id : null;
+  const adv = bets.filter(isAdv), rest = bets.filter(b => !isAdv(b));
+
+  const block = (title, list, hint) => {
+    if (!list.length) return '';
+    const head = people.map(p => `<th class="${p.id === me ? 'me' : ''}">${esc(p.display_name)}</th>`).join('');
+    const body = list.map(b => {
+      const done = b.correct_answer != null && b.correct_answer !== '';
+      const passed = b.deadline_at && new Date(b.deadline_at) <= new Date();
+      return `<tr class="${me ? 'me-col' : ''}"><td class="q"><div class="qt">${esc(isAdv(b) ? advName(b) : b.question)}</div>
+        <div class="qm">${esc(ruleOf(b))} · ${done ? `<span class="ok">✓ ${esc(b.correct_answer)}</span>` : passed ? 'відповідь ще не внесено' : 'до ' + esc(fmtDeadline(b.deadline_at))}</div></td>
+        ${people.map(p => {
+          const a = aBy[b.id + '|' + p.id], pt = pBy[b.id + '|' + p.id];
+          const right = done && a != null && String(a).trim().toLowerCase() === String(b.correct_answer).trim().toLowerCase();
+          return `<td class="a ${right ? 'right' : ''} ${p.id === me ? 'me' : ''}">${a != null && a !== '' ? esc(a) : '<span class="faint">' + (passed || p.id === me ? '—' : '·') + '</span>'}${pt != null && pt !== 0 ? `<span class="p got">+${pt}</span>` : (done && a != null ? '<span class="p">0</span>' : '')}</td>`;
+        }).join('')}</tr>`;
+    }).join('');
+    return `<div class="card"><h2>${esc(title)}</h2>${hint ? `<p class="note-p" style="margin:0 0 10px">${hint}</p>` : ''}
+      <div class="tbl-wrap"><table class="bn"><caption class="sr">${esc(title)}</caption><thead><tr><th class="q">Питання</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+  };
+
+  const anyHidden = bets.some(b => b.deadline_at && new Date(b.deadline_at) > new Date());
+  $('view').innerHTML =
+    block('Хто пройде далі', adv, 'Пара з двох матчів (перший і другий): хто пройде далі. Відповідь зараховується, коли пара зіграна.') +
+    block(adv.length ? 'Інші бонусні питання' : 'Bonus', rest, '') +
+    (anyHidden ? `<p class="note-p">Відповіді інших учасників зʼявляться після дедлайну питання. «·» — відповідь ще закрита.</p>` : '');
+}
+
+// Увійшли вже ПІСЛЯ відкриття борди (напр. кнопка «Увійти» оболонки test.html — сесія спільна): перечитуємо Турніри.
+// Лише коли сесії не було: supabase-js шле SIGNED_IN і при поверненні на вкладку — тоді перезавантажувати борду не треба (пастка 16.11).
+sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_IN' && session && !S.session) boot(); });
+
+// авто-оновлення раз на 5 хв (лише коли вкладка видима)
+setInterval(() => { if (!document.hidden && S.stage && !$('screen-app').hidden) go(S.tab, true); }, REFRESH_MS);
+
+boot().catch(e => { console.error(e); $('view').innerHTML = `<div class="msg err">${esc(e.message || e)}</div>`; showScreen('app'); });
+</script>
+</body>
+</html>

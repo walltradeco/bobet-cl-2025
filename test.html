@@ -2313,6 +2313,17 @@ const TOURNAMENTS = [
     source:'squad',
     tabs:[],
   },
+  /*UCL-BOARD*/
+  // ЛІГА ЧЕМПІОНІВ — БОРДА Турніру Конструктора (STAGE, 21.12.2026, замовив Богдан). Як Squad: власний файл tournament-board-test.html
+  // вбудовується iframe-ом (гілка loadActiveTab нижче). ТІЛЬКИ STAGE: tools/promote.py вирізає блоки UCL-BOARD (PUBLIC_REGEX_RULES) і
+  // валить промоут, якщо щось лишилось (FORBID_IN_PROD). Дані — з бази; тестовий Турнір бачать лише залогінені учасники/адміни.
+  {
+    key:'ucl',
+    title:'Ліга чемпіонів',
+    source:'ucl',
+    tabs:[],
+  },
+  /*/UCL-BOARD*/
   // HONORS — наскрізна вітрина по ВСІХ турнірах ліги, а не ще один
   // турнір. Стоїть праворуч останньою: турніри йдуть хронологічно,
   // і це підсумок усієї історії.
@@ -5839,6 +5850,27 @@ async function loadActiveTab(){
   if(etapiLbl) etapiLbl.style.display = '';
   document.getElementById('tabs').style.display = '';
 
+  /*UCL-BOARD*/
+  // ЛІГА ЧЕМПІОНІВ — борда Турніру (tournament-board-test.html, STAGE). Власна навігація (Турнір → етап → розділ) усередині iframe,
+  // тож ряд етапів оболонки ховаємо — як у Squad. embed=1 ховає шапку борди (контекст дає оболонка); сесія Supabase спільна (той самий origin).
+  if(activeTournament.source === 'ucl'){
+    document.getElementById('tabs').innerHTML = '';
+    document.getElementById('tabs').style.display = 'none';
+    if(etapiLbl) etapiLbl.style.display = 'none';
+    content.innerHTML =
+      '<iframe id="ucl-board-frame" src="tournament-board-test.html?embed=1" title="Ліга чемпіонів — борда" scrolling="no" ' +
+      'style="width:100%;border:0;min-height:82vh;display:block"></iframe>';
+    (function(){   // висота iframe = висоті вмісту (один загальний скрол сторінки), як у борді Squad
+      const fr = document.getElementById('ucl-board-frame'); if(!fr) return;
+      const fit = () => { try{ const b = fr.contentDocument && fr.contentDocument.body; const h = b ? b.scrollHeight : 0;
+        if(h > 200) fr.style.height = (h + 28) + 'px'; }catch(e){} };
+      fr.addEventListener('load', () => { fit(); setTimeout(fit, 400);
+        try{ new ResizeObserver(fit).observe(fr.contentDocument.body); }catch(e){} });
+      window.addEventListener('resize', fit, { passive:true });
+    })();
+    return;
+  }
+  /*/UCL-BOARD*/
   // SQUAD MODE — власний фронт (борда у стилі BoBet), вбудований iframe-ом у оболонку
   // BoBet. Свій файл (squad-stage.html), а не вплетений сюди: механіка
   // market_* не має спільного з прогнозами/бустами. embed=1 ховає власний
