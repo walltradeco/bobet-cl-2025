@@ -2192,6 +2192,14 @@ table.boosts.ucl-many td.boost-val{padding:8px 2px; font-size:13px;}
   box-shadow:0 8px 16px rgba(0,0,0,.5); padding-top:env(safe-area-inset-top,0px); pointer-events:none;}
 #ucl-stick.on{display:block;}
 #ucl-stick .ucl-st-in{will-change:transform;}
+/* 21.12 (Богдан): Overtime — бірюзовий, як у кабінеті ЛЧ (BOOST_COLORS.overtime); раніше падав у бузковий bgen */
+:root{--lbot:#2dd4bf;}
+td.pred.lbot{box-shadow:inset 0 0 0 5px var(--lbot);}
+.chip.lbot{background:transparent; box-shadow:inset 0 0 0 5px var(--lbot);}
+table.boosts td.boost-label.lbot{color:var(--lbot); box-shadow:inset 3px 0 0 var(--lbot);}
+/* MVP-картка під трьома бордами Leaderboards — одна, по центру */
+.ucl-mvp{max-width:460px; margin:0 auto;}
+.ucl-mvp .boards{grid-template-columns:1fr;}
 /*/UCL-BOARD*/
 </style>
 <script src="assets/common/stage-gate.js" defer></script>
@@ -2371,7 +2379,7 @@ const TOURNAMENTS = [
   },
   /*UCL-BOARD*/
   // ЛІГА ЧЕМПІОНІВ — Турнір Конструктора ЗВИЧАЙНОЮ вкладкою (STAGE, 21.12.2026): ті самі рендерери, що ЄвроСезон; вкладки будує uclPrepare() з бази.
-  { key:'ucl', title:'Ліга чемпіонів', source:'supabase', tabs:[] },
+  { key:'ucl', title:'ЛЧ 2027', source:'supabase', tabs:[] },
   /*/UCL-BOARD*/
   // HONORS — наскрізна вітрина по ВСІХ турнірах ліги, а не ще один
   // турнір. Стоїть праворуч останньою: турніри йдуть хронологічно,
@@ -3022,7 +3030,7 @@ async function uclGet(path){
 }
 const uclSoft = (path) => uclGet(path).catch(() => []);   // косметика (дельти, бейджі): збій → просто без неї
 
-// Вкладки з того, що є в базі: Leaderboards → по етапу: матчі · Winners · Bonus → General · Bonus → Rules. Нема даних — нема вкладки.
+// Вкладки з того, що є в базі: Leaderboards → по етапу: матчі · Bonus → General · Bonus → Rules. Нема даних — нема вкладки.
 async function uclPrepare(){
   const t = activeTournament;
   t.tabs = []; UCL.msg = ''; UCL.root = null; UCL.stages = []; t.preparedAt = Date.now();
@@ -3034,7 +3042,7 @@ async function uclPrepare(){
     const stages = all.filter(s => s.status !== 'draft')
       .sort((a, b) => (a.is_general - b.is_general) || String(a.starts_at).localeCompare(String(b.starts_at)) || a.key.localeCompare(b.key));
     if(!stages.length){
-      UCL.msg = 'Турнір Ліги чемпіонів ще не відкрито або тебе немає в його складі. Тестовий Турнір публічно не видно — його бачать лише залогінені учасники й адміни (⚽ Мій кабінет → увійти).';
+      UCL.msg = 'Турнір ЛЧ 2027 ще не відкрито або тебе немає в його складі. Тестовий Турнір публічно не видно — його бачать лише залогінені учасники й адміни (⚽ Мій кабінет → увійти).';
       return;
     }
     UCL.root = root; UCL.stages = stages;
@@ -3049,8 +3057,8 @@ async function uclPrepare(){
     for(const s of stages){
       const lab = uclLabel(s), mine = bets.filter(b => b.tournament_id === s.id);
       if(!s.is_general && gws.some(g => g.tournament_id === s.id)) t.tabs.push({ sheet: lab, kind: 'auto', source: 'ucl-stage', stageKey: s.key });
-      if(mine.some(b => uclAdv(b.question))) t.tabs.push({ sheet: lab + ' · Winners', kind: 'pairWinners', source: 'ucl-pairs', stageKey: s.key });
-      if(mine.some(b => !uclAdv(b.question))) t.tabs.push({ sheet: lab + ' · Bonus', kind: 'special', source: 'ucl-special', stageKey: s.key });
+      // 21.12 (Богдан): як в ЄвроСезоні — «<етап> · Bonus» (пари «хто пройде далі» + інші питання етапу в одній вкладці) і «General · Bonus» (завжди)
+      if(mine.length || s.is_general) t.tabs.push({ sheet: lab + ' · Bonus', kind: 'uclBonus', source: 'ucl-bonus', stageKey: s.key });
     }
     t.tabs.push({ sheet: 'Rules', kind: 'rules', source: 'ucl-rules' });
   }catch(e){
@@ -3060,16 +3068,32 @@ async function uclPrepare(){
 
 async function uclFetchTab(tab){
   const st = UCL.stages.find(s => s.key === tab.stageKey);
-  if(tab.source === 'ucl-lb')      return { rows: await uclLeaderboardRows() };
+  if(tab.source === 'ucl-lb')      return { rows: await uclLeaderboardRows(), uclMvp: await uclMvpBoard() };
   if(tab.source === 'ucl-stage')   return { rows: await uclStageRows(st) };
-  if(tab.source === 'ucl-pairs')   return { rows: (await uclBetRows(st)).pairs };
-  if(tab.source === 'ucl-special') return { rows: (await uclBetRows(st)).bonus };
+  if(tab.source === 'ucl-bonus'){ const r = await uclBetRows(st); return { rows: r.pairs.length ? r.pairs : r.bonus, pairs: r.pairs, bonus: r.bonus }; }
   if(tab.source === 'ucl-rules')   return { rows: await uclRulesRows() };
   return { rows: [['Невідома вкладка']] };
 }
 
 // LEADERBOARDS: борди «етап | етап | General» у тій самій сітці, що buildLeaderboardRows ЄвроСезону ([№ | Name | Points | ▲▼]).
 // General = root_leaderboard (сума етапів). ▲▼ — SQL 668/364; закритий етап/Турнір — без стрілок (як в ЄвроСезоні).
+// MVP за весь Турнір (як «MVP — найбільше нагород за турнір» ЄвроСезону): кількість ігрових днів, де учасник — MVP; усі учасники (і з нулем). Підказка — назви днів.
+async function uclMvpBoard(){
+  if(!(UCL.mods || {}).mvp) return null;
+  const stages = UCL.stages.filter(s => !s.is_general);
+  if(!stages.length) return null;
+  const ids = stages.map(s => s.id);
+  const [rows, gws, root] = await Promise.all([
+    uclSoft('mvp_board?select=tournament_id,display_name,gameweek_number&tournament_id=in.' + uclIn(ids)),
+    uclSoft('gameweeks?select=tournament_id,number,title&tournament_id=in.' + uclIn(ids)),
+    uclGet('root_leaderboard?select=display_name&root_key=eq.' + encodeURIComponent(UCL.root.key)),
+  ]);
+  const dayOf = {}; gws.forEach(g => { dayOf[g.tournament_id + '|' + g.number] = g.title || ('День ' + g.number); });
+  const by = {}; root.forEach(r => { by[r.display_name] = []; });
+  rows.forEach(r => { (by[r.display_name] = by[r.display_name] || []).push(dayOf[r.tournament_id + '|' + r.gameweek_number] || ('День ' + r.gameweek_number)); });
+  return Object.keys(by).sort((a, z) => a.localeCompare(z)).map(n => ({ name: n, count: by[n].length, days: by[n].join(', ') }));
+}
+
 async function uclLeaderboardRows(){
   const stages = UCL.stages.filter(s => !s.is_general);
   const done = (s) => s.status === 'finished';
@@ -3121,8 +3145,9 @@ async function uclStageRows(st){
     mods.rivals ? uclSoft('rival_board?select=chooser_name,rival_name,gameweek_number,status,points&tournament_id=eq.' + tid) : [],
   ]);
   const by = (rows, key, f) => { const o = {}; rows.forEach(r => { (o[r[key]] = o[r[key]] || []).push(f(r)); }); return o; };
-  LIVE_MVP = mods.mvp ? by(mvpRows, 'display_name', r => ({ gw: r.gameweek_number, points: r.points })) : null;
-  LIVE_STYLES = styleRows.length ? by(styleRows, 'display_name', r => ({ gw: r.gameweek_number, title: r.style_title, icon: r.style_icon,
+  const dayT = {}; weeks.forEach(w => { dayT[w.number] = w.title || ('День ' + w.number); });   // у ЛЧ день називається так, як у кабінеті («KPO · матч 1»), а не «Вікенд N»
+  LIVE_MVP = mods.mvp ? by(mvpRows, 'display_name', r => ({ gw: r.gameweek_number, day: dayT[r.gameweek_number], points: r.points })) : null;
+  LIVE_STYLES = styleRows.length ? by(styleRows, 'display_name', r => ({ gw: r.gameweek_number, day: dayT[r.gameweek_number], title: r.style_title, icon: r.style_icon,
     photo: r.style_photo, points: r.points, raw: r.raw_points, capped: r.capped, scored: r.scored })) : null;
   LIVE_RIVALS = rivalRows.length ? by(rivalRows, 'chooser_name', r => ({ rival: r.rival_name, status: r.status, gw: r.gameweek_number, points: r.points })) : null;
   board.forEach(b => { b.home_team = uclUk(b.home_team); b.away_team = uclUk(b.away_team); });   // українські назви + емблеми (див. UCL_UK)
@@ -3262,12 +3287,13 @@ async function uclBetRows(st){
 // очки питань «хто пройде» (special_bets), бусти (опис із boost_types; набір — з boost_prices, а гість бачить ті, що вже використані на матчах).
 async function uclRulesRows(){
   const ids = UCL.stages.map(s => s.id), mods = UCL.mods || {};
-  const gws = await uclGet('gameweeks?select=id&tournament_id=in.' + uclIn(ids));
-  const [bets, prices, usedAll, types] = await Promise.all([
+  const gws = await uclGet('gameweeks?select=id,tournament_id,style_on&tournament_id=in.' + uclIn(ids));
+  const [bets, prices, usedAll, types, styleCfg] = await Promise.all([
     uclSoft('special_bets?select=tournament_id,question,points_if_correct&tournament_id=in.' + uclIn(ids)),
     uclSoft('boost_prices?select=boost_code&tournament_id=in.' + uclIn(ids)),
     gws.length ? uclSoft('match_board?select=boost_code&gameweek_id=in.' + uclIn(gws.map(g => g.id))) : [],
     uclGet('boost_types?select=code,title,description,sort_order&order=sort_order.asc'),
+    uclSoft('manager_style_config?select=tournament_id,weekend_cap&tournament_id=in.' + uclIn(ids)),
   ]);
   const used = usedAll.filter(u => u.boost_code);
   const rows = [['Condition', 'Points'], ['', '']];
@@ -3278,8 +3304,13 @@ async function uclRulesRows(){
     const v = [...new Set(bets.filter(b => b.tournament_id === s.id && uclAdv(b.question) && b.points_if_correct != null).map(b => b.points_if_correct))];
     if(v.length === 1) rows.push(['«Хто пройде далі» (' + uclLabel(s) + ') — вгаданий переможець пари', String(v[0])]);
   }
+  // Manager Style: лише якщо в Турнірі є дні з увімкненим стилем і налаштована стеля (дані — з manager_style_config / gameweeks.style_on)
+  if(gws.some(g => g.style_on) && styleCfg.length){
+    const cap = Math.max(...styleCfg.map(c => c.weekend_cap || 0));
+    rows.push(['Manager Style — один тренерський стиль на ігровий день (лише в днях, де механіку ввімкнено). Очки — за фінальними рахунками матчів дня, а не за прогнозом' + (cap > 0 && cap < 99 ? '; не більше ' + cap + ' за день' : '') + '. Той самий стиль двічі за етап узяти не можна.', '—']);
+  }
   const codes = new Set(prices.map(p => p.boost_code).concat(used.map(u => u.boost_code)));
-  types.filter(t => codes.has(t.code)).forEach(t => rows.push([t.title + ' — ' + t.description, '—']));
+  types.filter(t => codes.has(t.code)).forEach(t => rows.push([t.title + ' — ' + String(t.description || '').replace(/на вікенд/gi, 'на ігровий день'), '—']));   // у ЛЧ — ігровий день, не вікенд
   return rows;
 }
 // ---- «Багато учасників» (> 8): порядок колонок, читання сторінками, перебудова таблиць (CSS — блок UCL-BOARD у <style>) ----
@@ -3352,7 +3383,8 @@ function uclMany(content){
     tbl.classList.add('ucl-many'); const card = tbl.closest('.table-card'); if(card) card.classList.add('ucl-many');
   });
   // Leaderboards: спільне місце з ≥ 3 людей («5&6&7&8&9») на 15 учасників розпирає колонку → «5–9» (повний підпис — у title)
-  if(UCL.n > UCL_MANY) content.querySelectorAll('.lb-rank').forEach(el => {
+  // MVP-картка (нулі в багатьох) — скорочуємо завжди: у ній ≥ 3 однакових чисел трапляються й на 6 учасниках
+  content.querySelectorAll(UCL.n > UCL_MANY ? '.lb-rank' : '.ucl-mvp .lb-rank').forEach(el => {
     const t = el.textContent.trim();
     if(/^\d+(&\d+){2,}$/.test(t)){ const a = t.split('&'); el.title = t; el.textContent = a[0] + '–' + a[a.length - 1]; }
   });
@@ -4184,6 +4216,7 @@ function renderLeaderboard(data){
   // не тулимо в той самий flex-ряд, інакше він ламається на п'ятому/
   // шостому борді. Той самий renderBoards — тайбрейк і медалі рахуються
   // так само, як в August/September/October/General.
+  /*UCL-BOARD*/ if(data.uclMvp) return out + '<div class="boards-subhead">Окрема номінація · MVP ігрового дня · рахується наскрізно за весь турнір</div><div class="ucl-mvp">' + renderBoards([{ title: 'MVP — найбільше нагород за турнір', titleHtml: '<span style="color:var(--gold);font-weight:700">MVP</span> — найбільше нагород за турнір', goldOnly: true, entries: data.uclMvp.map(r => ({ name: r.name, pts: r.count, ptsHtml: '<span title="' + escapeHtml(r.days) + '">' + r.count + '</span>', delta: null })) }]) + '</div>'; /*/UCL-BOARD*/
   if(data.prizeBoard && data.prizeBoard.length){
     const prizeBoards = [
       {
@@ -4633,6 +4666,7 @@ function styleBadge(name){
       const pts = s.scored
         ? `<span class="win">+${s.points}${capTxt}</span>${(!noCap && s.capped) ? ` <span class="cap">(зі ${s.raw}, стеля)</span>` : ''}`
         : '<span class="pending">очікує</span>';
+      /*UCL-BOARD*/ if(s.day) return `<div class="rv-tip-row">${escapeHtml(s.day)}: ${escapeHtml(s.title)} · ${pts}</div>`; /*/UCL-BOARD*/
       return `<div class="rv-tip-row">Вікенд ${s.gw}: ${escapeHtml(s.title)} · ${pts}</div>`;
     })
     .join('');
@@ -4646,6 +4680,7 @@ function mvpBadge(name){
   if(!LIVE_MVP) return '';
   const wins = LIVE_MVP[name];
   if(!wins || !wins.length) return '';
+  /*UCL-BOARD*/ if(wins[0].day) return `<span class="rv-badge" style="color:var(--gold);font-weight:700;font-size:11px;letter-spacing:0.03em">MVP${wins.length > 1 ? `<span class="rv-count">${wins.length}</span>` : ''}<span class="rv-tip">${wins.slice().sort((a, b) => a.gw - b.gw).map(w => `<div class="rv-tip-row">${escapeHtml(w.day || ('Вікенд ' + w.gw))}: MVP · <span class="win">+${w.points}</span></div>`).join('')}</span></span>`; /*/UCL-BOARD*/
   const rows = wins
     .slice()
     .sort((a, b) => a.gw - b.gw)
@@ -4937,6 +4972,7 @@ function boostKind(label){
     // В архіві є лише п'ять класів; чого нема — в запасний.
     return ['b2x','b3x','bdp','bot','bgen'].includes(k) ? k : 'bgen';
   }
+  /*UCL-BOARD*/ if(k === 'bot') return 'lbot'; /* ЛЧ: Overtime — власний бірюзовий колір, як у кабінеті ЛЧ */ /*/UCL-BOARD*/
   // EuroSeason: свій набір, овертайму тут не буває
   return k === 'bot' || k === 'bgen' ? 'bgen' : 'l' + k;
 }
@@ -5625,6 +5661,7 @@ function renderTabContent(tab, data){
     return renderRules(data) + (tab.source === 'rules' ? renderEuroRulesExtras() : '');
   }
   // explicit renderers (bypass auto-detect to avoid mis-routing)
+  /*UCL-BOARD*/ if(tab.kind === 'uclBonus') return (data.pairs && data.pairs.length ? renderPairWinners({ rows: data.pairs }) : '') + (data.bonus && data.bonus.length ? renderSpecialBets({ rows: data.bonus }) : '') || '<div class="status-line">Бонусних питань тут ще нема.</div>'; /*/UCL-BOARD*/
   if(tab.kind === 'pairWinners'){ return renderPairWinners(data) || renderGenericTable(data); }
   if(tab.kind === 'special'){ return renderSpecialBets(data) || renderGenericTable(data); }
   if(tab.kind === 'groupPositions'){ return renderGroupPositions(data) || renderGenericTable(data); }
