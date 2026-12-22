@@ -1547,9 +1547,14 @@
      ПЛАНШЕТИ І ВУЗЬКІ ВІКНА: широкі таблиці не стискаються в кашу,
      а прокручуються горизонтально всередині своєї картки.
      =================================================================== */
+  @media(min-width:1101px) and (max-width:1482px){ table.matches td.c-date{font-size:14px;} }   /* 22.12: ноутбук — та сама вада, дата торкалась емблеми */
   @media(max-width:1100px){
     .matches-card, .table-card, .gp-block{-webkit-overflow-scrolling:touch;}
     table.matches{min-width:820px;}
+    /* 22.12.2026: дата «16.02.2027» ширша за свою колонку (9 %) і налазила на назви клубів. Селектор саме `table.matches td.c-date`:
+       просте `td.c-date` програє загальному `table.matches td`, тож дрібніший розмір ніколи не діяв. Рік — другим рядком. */
+    table.matches td.c-date{font-size:12px; line-height:1.35;}
+    td.c-date .d-y{display:block;}
     table.special{min-width:760px;}
     table.gp-table{min-width:720px;}
     table.boosts{min-width:760px;}
@@ -2151,6 +2156,7 @@
 .ucl-pgrid .rv-badges:empty{display:none;}
 @media(max-width:700px){
   .ucl-pgrid{grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px;}
+  .ucl-pgrid.few{grid-template-columns:repeat(3,minmax(0,1fr));}
   .ucl-pgrid .gp-summary-name{font-size:12px;}
   .ucl-pgrid .gp-summary-pts{font-size:17px;}
 }
@@ -3398,7 +3404,8 @@ function uclMany(content){
   content.querySelectorAll('table.matches').forEach(tbl => {
     const heads = tbl.tHead ? Array.from(tbl.tHead.querySelectorAll('th.p-name-cell')) : [];
     const n = heads.length;
-    if(n <= UCL_MANY || tbl.classList.contains('ucl-many')) return;
+    // 22.12 (Богдан): на телефоні ця розкладка і для ≤ 8 учасників — інакше видно лише дату, гру й результат, а прогнози за краєм. Пари «Хто пройде» — як були.
+    if(tbl.classList.contains('ucl-many') || (n <= UCL_MANY && !(uclNarrow() && !tbl.classList.contains('pairs')))) return;
     many = true;
     const card = tbl.closest('.matches-card, .table-card');
     heads.forEach((th, i) => {
@@ -3435,7 +3442,7 @@ function uclMany(content){
     const t = el.textContent.trim();
     if(/^\d+(&\d+){2,}$/.test(t)){ const a = t.split('&'); el.title = t; el.textContent = a[0] + '–' + a[a.length - 1]; }
   });
-  if(many && sum){ sum.classList.remove('gp-summary'); sum.classList.add('ucl-pgrid'); }   // без «липких» карток (їх місце займе шапка таблиці)
+  if(many && sum){ sum.classList.remove('gp-summary'); sum.classList.add('ucl-pgrid'); if(cells.length <= UCL_MANY) sum.classList.add('few'); }   // без «липких» карток (їх місце займе шапка таблиці)
   uclStickSchedule();
 }
 // Копія шапки таблиці матчів: тримається зверху, коли справжня шапка виїхала вгору; їде вбік разом з прокруткою картки
@@ -5184,7 +5191,7 @@ function renderMatches(data){
           const resPair = parseScore(row.result);
           return `
           <tr class="${row.isDayStart ? 'day-start' : ''} ${row.dayIndex % 2 === 0 ? 'day-even' : ''}">
-            ${hasDate ? `<td class="c-date">${escapeHtml(row.date)}</td>` : ''}
+            ${hasDate ? `<td class="c-date">${escapeHtml(row.date).replace(/^(\d\d\.\d\d\.)(\d{4})$/, '$1<span class="d-y">$2</span>')}</td>` : ''}
             <td class="c-game">${row.comp
               ? `<span class="comp-tag">${escapeHtml(row.comp)}</span>` : ''
               }${gameWithFlags(row.game)}</td>
