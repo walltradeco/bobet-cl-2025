@@ -650,13 +650,32 @@ async function setRoot(key, pick = {}){
   $('btn-board').href = 'test.html?t=ucl&root=' + encodeURIComponent(r.key);   // Борда відкриває ТОЙ САМИЙ Турнір
   document.title = r.title + ' · BoBet (STAGE)';
   renderRoots();
-  await setStage((S.stages.find(s => s.key === pick.stage) || defaultStage()).key, pick.tab);
+  await setStage((S.stages.find(s => s.key === pick.stage) || await defaultStage()).key, pick.tab);
 }
 
-// Дефолт — найближчий незакритий етап (не General); немає такого — General, далі перший.
-function defaultStage(){
-  return S.stages.find(s => !s.is_general && s.status === 'active')
-      || S.stages.find(s => s.is_general) || S.stages[0];
+// Який ігровий день відкрити: той, що грають зараз, або найближчий попереду (22.12, К1). День лишається «поточним» ще добу
+// після початку свого останнього матчу — щоб побачити результати. Усі дні позаду — останній. d.end — початок останнього матчу дня (нема матчів — дедлайн).
+const DAY_STAYS_MS = 24 * 3600 * 1000;
+function nearestDay(days){
+  const list = days.filter(d => d.end).sort((a, b) => new Date(a.end) - new Date(b.end));
+  return list.find(d => new Date(d.end).getTime() + DAY_STAYS_MS > Date.now()) || list[list.length - 1] || null;
+}
+const lastKick = (ms) => ms.filter(m => m.kickoff_at && m.status !== 'cancelled').map(m => m.kickoff_at)
+  .reduce((a, k) => (!a || new Date(k) > new Date(a) ? k : a), null);
+
+// Дефолт — активний етап (не General); активних кілька — той, де грають зараз або найближчим часом. Немає активних — General, далі перший.
+async function defaultStage(){
+  const act = S.stages.filter(s => !s.is_general && s.status === 'active');
+  if (act.length > 1) {
+    const { data: gws } = await sb.from('gameweeks').select('id,tournament_id,deadline_at').in('tournament_id', act.map(s => s.id));
+    const { data: ms } = gws && gws.length ? await sb.from('matches').select('gameweek_id,kickoff_at,status').in('gameweek_id', gws.map(g => g.id)) : { data: null };
+    if (ms) {   // не прочиталось — лишаємось на першому активному, як було
+      const d = nearestDay(gws.map(g => ({ stage: g.tournament_id, end: lastKick(ms.filter(m => m.gameweek_id === g.id)) || g.deadline_at })));
+      const st = d && act.find(s => s.id === d.stage);
+      if (st) return st;
+    }
+  }
+  return act[0] || S.stages.find(s => s.is_general) || S.stages[0];
 }
 
 // Вузький екран: рядок гортається, тож активний елемент підтягуємо в видиму зону (без вертикальних стрибків сторінки).
@@ -736,9 +755,11 @@ async function loadRefs(){
   // Матчі всього етапу — потрібні для Overtime (et_possible), фіналу (is_final) і гейта «використати всі бусти».
   S.mm = {};
   S.gwDays = {};
+  const ends = {};   // день → початок його останнього матчу (для nearestDay)
   const ids = (gws.data || []).map(g => g.id);
   if (ids.length) {
     const { data: ms } = await sb.from('matches').select('*').in('gameweek_id', ids);   // '*': pen_winner / result_corrected_at / result_before — з 690, до заливки їх нема
+    for (const id of ids) ends[id] = lastKick((ms || []).filter(m => m.gameweek_id === id));
     for (const m of (ms || [])) {
       S.mm[m.id] = { gw: m.gameweek_id, et: !!m.et_possible, fin: !!m.is_final, played: m.status === 'played', off: m.status === 'cancelled',
         fixed: m.status === 'played' && m.result_corrected_at ? (m.result_before || '') : null,
@@ -751,8 +772,11 @@ async function loadRefs(){
       }
     }
   }
-  // Нечіпаний вікенд: найближчий незакритий (прогнози ще не відкриті всім), інакше останній.
-  S.gw = S.gameweeks.find(g => !g.is_open) || S.gameweeks[S.gameweeks.length - 1] || null;
+  // Вибраний день лишається вибраним (після збереження — теж); новий вхід в етап (S.gw = null) — день, який грають сьогодні або найближчим часом.
+  // День, де треба щось зробити, позначає крапка на його пілюлі.
+  const near = nearestDay(S.gameweeks.map(g => ({ id: g.gameweek_id, end: ends[g.gameweek_id] || g.deadline_at })));
+  S.gw = (S.gw && S.gameweeks.find(g => g.gameweek_id === S.gw.gameweek_id))
+      || (near && S.gameweeks.find(g => g.gameweek_id === near.id)) || S.gameweeks[S.gameweeks.length - 1] || null;
 }
 
 // =====================================================================
@@ -1762,7 +1786,7 @@ function reviewAndSave(){
     const { data, error } = await sb.rpc('confirm_gameweek', { p_gameweek: S.gw.gameweek_id });
     if (error) throw new Error(error.message);
     closeModal();
-    const gwId = S.gw.gameweek_id;   // loadRefs() перебирає S.gw на «найближчий незакритий» — лишаємось на підтвердженому дні
+    const gwId = S.gw.gameweek_id;   // loadRefs() перечитує дні — лишаємось на підтвердженому
     delete S.draft[gwId];
     delete S.apDraft[gwId];
     await loadRefs();
