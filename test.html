@@ -1877,7 +1877,7 @@
   #cabinet-frame.cab-off, #cabinet-frame-euro.cab-off,
   #cabinet-overlay.min #cabinet-frame-euro{display:none;}
   /*UCL-TAB*/
-  /* 04.12.2026: вікно кабінету Ліги чемпіонів — ТІЛЬКИ STAGE (Богдан: «на прод це точно ніяк поки не буде йти»). Вирізається promote.py. */
+  /* 04.12.2026: вікно кабінету Ліги чемпіонів. Чи йде воно на справжній сайт, вирішує tools/promote.py (UCL_LIVE). */
   #cabinet-frame-ucl{flex:1 1 auto; width:100%; border:0; display:block; background:var(--bg);}
   #cabinet-frame-ucl.cab-off, #cabinet-overlay.min #cabinet-frame-ucl{display:none;}
   /*/UCL-TAB*/
@@ -2399,8 +2399,9 @@ const TOURNAMENTS = [
     tabs:[],
   },
   /*UCL-BOARD*/
-  // ЛІГА ЧЕМПІОНІВ — Турнір Конструктора ЗВИЧАЙНОЮ вкладкою (STAGE, 21.12.2026): ті самі рендерери, що ЄвроСезон; вкладки будує uclPrepare() з бази.
-  { key:'ucl', title:'ЛЧ 2027', source:'supabase', tabs:[] },
+  // ЛІГА ЧЕМПІОНІВ — Турнір Конструктора ЗВИЧАЙНОЮ вкладкою (21.12.2026): ті самі рендерери, що ЄвроСезон; вкладки будує uclPrepare() з бази.
+  // hidden: на справжньому сайті чип зʼявляється сам, коли адмін натисне «Відкрити» (uclStart); на STAGE видно завжди (тестові Турніри).
+  { key:'ucl', title:'ЛЧ 2027', source:'supabase', tabs:[], hidden:true },
   /*/UCL-BOARD*/
   // HONORS — наскрізна вітрина по ВСІХ турнірах ліги, а не ще один
   // турнір. Стоїть праворуч останньою: турніри йдуть хронологічно,
@@ -2980,13 +2981,12 @@ function buildRulesRows(){
    належить ЛИШЕ кабінету. Тому тут НІЯКИХ стилів і власних рендерів: адаптер лише будує ту саму СІТКУ КЛІТИНОК, що й
    buildMonthRows / buildSpecialRows ЄвроСезону, а малюють її ті самі renderLeaderboard / renderMatches / renderPairWinners /
    renderSpecialBets / renderRules.
-   Видимість: тестовий Турнір база не віддає публічно (SQL 652: is_public=false назавжди), тож читаємо з токеном сесії з
-   localStorage (як uclTabInit): залогінений учасник/адмін бачить, гість — ні (повідомлення замість вкладок). Відкритий
-   не-тестовий Турнір анонімам віддається звичайним шляхом. Дані етапів/питань/пар — з бази, вкладки будуються з того, що є.
-   Вирізається promote.py (блоки UCL-BOARD): на PROD цього коду нема. Док: bobet/docs/БІЗНЕС-ЛОГІКА-Борда-ЛЧ.md */
+   Видимість: справжній відкритий Турнір читаємо ЯК ГІСТЬ, навіть коли людина ввійшла (UCL.guest): з входом база віддає лише Турніри,
+   де ти в складі, і друг поза ЛЧ побачив би порожнє. Тестовий (is_public=false назавжди, SQL 652) — з токеном сесії і лише на STAGE
+   (UCL_TEST). Дані етапів/питань/пар — з бази, вкладки будуються з того, що є. Док: bobet/docs/БІЗНЕС-ЛОГІКА-Борда-ЛЧ.md */
 const UCL_LABELS = [['_general', 'General'], ['_kpo', 'Knockout phase'], ['_playoff', 'Play-off']];   // за суфіксом ключа; невідомий → title з бази
 const UCL = { root: null, stages: [], mods: null, msg: '', sb: null, n: 0,   // n — кількість учасників Турніру (з General)
-  roots: [], want: new URLSearchParams(location.search).get('root'), seq: 0 };   // roots — усі відкриті Турніри ЛЧ, want — обраний (або test.html?t=ucl&root=ключ)
+  guest: false, roots: [], want: new URLSearchParams(location.search).get('root'), seq: 0 };   // roots — усі відкриті Турніри ЛЧ, want — обраний (або test.html?t=ucl&root=ключ)
 const uclLabel = (t) => { for(const [suf, l] of UCL_LABELS) if(t.key.endsWith(suf)) return l; return t.title; };
 const uclIn = (a) => '(' + a.join(',') + ')';
 const uclAdv = (q) => /^who advances:/i.test(q || '');
@@ -2996,15 +2996,17 @@ const uclAdv = (q) => /^who advances:/i.test(q || '');
 // Викликається з uclPrepare (CLUB_ID оголошено нижче в файлі).
 const UCL_UK = { 'arsenal':'Арсенал', 'atalanta':'Аталанта', 'atlético madrid':'Атлетіко Мадрид', 'atletico madrid':'Атлетіко Мадрид', 'barcelona':'Барселона',
   'bayer leverkusen':'Баєр', 'bayern munich':'Баварія', 'benfica':'Бенфіка', 'bodø/glimt':'Бодо-Глімт', 'borussia dortmund':'Дортмунд',
-  'chelsea':'Челсі', 'club brugge':'Брюге', 'galatasaray':'Галатасарай', 'inter':'Інтер', 'juventus':'Ювентус', 'liverpool':'Ліверпуль',
+  'chelsea':'Челсі', 'club brugge':'Брюге', 'fenerbahçe':'Фенербахче', 'galatasaray':'Галатасарай', 'inter':'Інтер', 'juventus':'Ювентус', 'liverpool':'Ліверпуль',
   'manchester city':'Манчестер Сіті', 'monaco':'Монако', 'newcastle united':'Ньюкасл', 'olympiacos':'Олімпіакос', 'paris saint-germain':'ПСЖ',
-  'qarabağ':'Карабах', 'real madrid':'Реал Мадрид', 'sporting cp':'Спортинг', 'tottenham hotspur':'Тоттенгем' };
+  'qarabağ':'Карабах', 'real madrid':'Реал Мадрид', 'sabah':'Сабах', 'sporting cp':'Спортинг', 'tottenham hotspur':'Тоттенгем' };
 const uclUk = (n) => UCL_UK[String(n == null ? '' : n).toLowerCase().replace(/\s+/g, ' ').trim()] || n;
 // Те саме всередині тексту питання («До якої стадії дійде Arsenal?»); довші назви першими
 const UCL_UK_RE = new RegExp('(^|[^\\p{L}\\d])(' + Object.keys(UCL_UK).sort((a, b) => b.length - a.length).join('|') + ')(?=$|[^\\p{L}\\d])', 'giu');   // без lookbehind — його не знає iOS до 16.4
 const uclUkText = (s) => String(s == null ? '' : s).replace(UCL_UK_RE, (m, pre, club) => pre + uclUk(club));
 function uclCrestSetup(){
-  const extra = { 'галатасарай':645, 'олімпіакос':553, 'бодо-глімт':327, 'карабах':556 };
+  // номери звірено очима за картинкою (23.12.2026): 2003 — НЕ Славія, 781 — НЕ ЛАСК. «Сабах» без емблеми: перевіреного номера немає
+  const extra = { 'галатасарай':645, 'олімпіакос':553, 'бодо-глімт':327, 'карабах':556, 'комо':895, 'рома':497, 'ланс':116, 'славія':560,
+    'аек':575, 'слован':656, 'ласк':1026, 'вікінг':759 };
   for(const k in extra) if(!CLUB_ID[k]) CLUB_ID[k] = extra[k];
 }
 
@@ -3037,8 +3039,8 @@ const UCL_ORDER = { match_board: 'match_id.asc,participant_id.asc', autopilot_ca
   special_predictions: 'special_bet_id.asc,participant_id.asc', special_points: 'special_bet_id.asc,participant_id.asc',
   leaderboard: 'participant_id.asc', participants: 'id.asc', matches: 'id.asc', root_leaderboard: 'person_key.asc',
   mvp_board: 'gameweek_number.asc,display_name.asc', style_board: 'gameweek_number.asc,display_name.asc', rival_board: 'gameweek_number.asc,chooser_name.asc' };
-async function uclGet(path){
-  const tok = await uclToken(), headers = { apikey: SB_KEY, Authorization: 'Bearer ' + (tok || SB_KEY) };
+async function uclGet(path, guest = UCL.guest || !UCL_TEST){
+  const tok = guest ? null : await uclToken(), headers = { apikey: SB_KEY, Authorization: 'Bearer ' + (tok || SB_KEY) };
   const PAGE = window.__UCL_PAGE || 1000, glue = path.indexOf('?') < 0 ? '?' : '&';
   const page = async (off, ord) => {
     const res = await fetch(SB_URL + '/rest/v1/' + path + glue + 'limit=' + PAGE + (off ? '&offset=' + off : '') + (ord ? '&order=' + ord : ''), { headers });
@@ -3063,11 +3065,11 @@ async function uclPrepare(){
   uclCrestSetup();
   try{
     // Турнірів ЛЧ може бути кілька (22.12: другий тестовий; у лютому — тестовий поряд зі справжнім): беремо всі, де є хоч один відкритий етап.
-    const [allRoots, allStages] = await Promise.all([
-      uclGet('tournament_root?select=key,title,sort_order&mode=eq.bobet&order=sort_order.asc,key.asc'),
-      uclGet('tournaments?select=id,key,title,status,starts_at,is_general,is_public,root_key&mode=eq.bobet&order=key.asc'),
-    ]);
+    const qR = 'tournament_root?select=key,title,sort_order&mode=eq.bobet&order=sort_order.asc,key.asc';
+    const qS = 'tournaments?select=id,key,title,status,starts_at,is_general,is_public,root_key&mode=eq.bobet&order=key.asc';
+    const [allRoots, pubStages, myStages] = await Promise.all([uclGet(qR, true), uclGet(qS, true), UCL_TEST ? uclGet(qS, false) : []]);
     if(stale()) return false;
+    const allStages = pubStages.concat(myStages.filter(m => !pubStages.some(p => p.id === m.id)));
     const open = allStages.filter(s => s.status !== 'draft');
     UCL.roots = allRoots.filter(r => r.key !== 'euroseason2026' && open.some(s => s.root_key === r.key))
       .map(r => ({ ...r, pub: open.some(s => s.root_key === r.key && s.is_public) }))
@@ -3076,10 +3078,11 @@ async function uclPrepare(){
     const stages = open.filter(s => root && s.root_key === root.key)
       .sort((a, b) => (a.is_general - b.is_general) || String(a.starts_at).localeCompare(String(b.starts_at)) || a.key.localeCompare(b.key));
     if(!stages.length){
-      UCL.msg = 'Турнір ЛЧ 2027 ще не відкрито або тебе немає в його складі. Тестовий Турнір публічно не видно — його бачать лише залогінені учасники й адміни (⚽ Мій кабінет → увійти).';
+      UCL.msg = !UCL_TEST ? 'Турнір ЛЧ 2027 зараз не відкрито.'
+        : 'Турнір ЛЧ 2027 ще не відкрито або тебе немає в його складі. Тестовий Турнір публічно не видно — його бачать лише залогінені учасники й адміни (⚽ Мій кабінет → увійти).';
       return true;
     }
-    UCL.root = root; UCL.stages = stages;
+    UCL.root = root; UCL.stages = stages; UCL.guest = root.pub;
     const ids = stages.map(s => s.id);
     const [gws, bets, mods] = await Promise.all([
       uclGet('gameweeks?select=id,tournament_id&tournament_id=in.' + uclIn(ids)),
@@ -3374,7 +3377,7 @@ async function uclRulesRows(){
   types.filter(t => codes.has(t.code)).forEach(t => rows.push([t.title + ' — ' + desc(t), '—']));   // у ЛЧ — ігровий день, не вікенд
   return rows;
 }
-// ---- «Багато учасників» (> 8): порядок колонок, читання сторінками, перебудова таблиць (CSS — блок UCL-BOARD у <style>) ----
+// ---- «Багато учасників» (> 8): порядок колонок, читання сторінками, перебудова таблиць (CSS — у <style>) ----
 const UCL_MANY = 8;                                   // > 8 учасників → режим «багато»; ≤ 8 — вигляд архівів без змін
 const UCL_PW = 66, UCL_PW_TEAM = 67, UCL_PW_BOOST = 92, UCL_W1 = 172, UCL_W1_BOOST = 150;   // ширини колонок, px (на вузькому екрані — щільніше, див. uclMany)
 const uclNarrow = () => window.matchMedia('(max-width:700px)').matches;
@@ -4083,7 +4086,44 @@ const LEADERBOARD_NAMES = {
 const SQUAD_IS_MAIN = true;
 let activeTournament = TOURNAMENTS.find(t => t.key === (SQUAD_IS_MAIN ? 'squad' : 'euroseason2026'))
   || TOURNAMENTS[TOURNAMENTS.length - 1];
-/*UCL-BOARD*/ { const k = new URLSearchParams(location.search).get('t'); const t = k && TOURNAMENTS.find(x => x.key === k); if(t) activeTournament = t; }   // test.html?t=ucl
+/*UCL-BOARD*/
+// ======== ЛЧ: коли її видно і з чого починається сайт (23.12.2026) ========
+// Рішення Богдана 23.12: до «Відкрити» учасники не бачать нічого; коли справжню ЛЧ відкрито — сайт і «Мій кабінет» починаються з неї.
+// UCL_TEST: STAGE показує й тестові Турніри (is_public=false). На справжньому сайті promote.py ставить false — тестових там немає ні для кого.
+const UCL_TEST = true;
+const UCL_IS_MAIN = true;                         // false — сайт і далі починається зі Squad, у ЛЧ заходять кнопкою
+const UCL_CACHE = 'boorbit-ucl-open';             // що база сказала минулого разу: '1' / '0' — щоб сторінка не «перестрибувала» зі Squad на ЛЧ
+const uclMem = (k, v) => { try{ if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){} return null; };
+// Чи є відкритий справжній Турнір Конструктора. Питаємо як гість: саме це бачить кожен. null — не дізнались (мережа, база).
+const uclOpen = (async () => {
+  try{
+    const r = await fetch(SB_URL + '/rest/v1/tournaments?select=root_key&mode=eq.bobet&is_public=is.true&status=neq.draft&root_key=neq.euroseason2026&limit=1',
+      { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY } });
+    if(!r.ok) return null;
+    const on = (await r.json()).length > 0;
+    uclMem(UCL_CACHE, on ? '1' : '0');
+    return on;
+  }catch(e){ return null; }
+})();
+// Те саме, але відповідь є завжди й не пізніше ніж за 1,5 с: свіжа → минула → «ні».
+const uclOpenSoon = () => Promise.race([uclOpen, new Promise(r => setTimeout(r, 1500, null))]).then(v => v === null ? uclMem(UCL_CACHE) === '1' : v);
+function uclStart(start){
+  const ucl = TOURNAMENTS.find(t => t.key === 'ucl'), home = activeTournament;
+  const k = new URLSearchParams(location.search).get('t'), asked = k && TOURNAMENTS.find(t => t.key === k);     // ?t=ucl&root=… — посилання з листів
+  const pick = (on) => asked && asked !== ucl ? asked : (asked === ucl ? (on || UCL_TEST) : (on && UCL_IS_MAIN)) ? ucl : home;
+  let touched = false;                            // людина вже сама обрала турнір — більше не перемикаємо
+  document.getElementById('tournaments').addEventListener('click', () => { touched = true; }, true);
+  const go = (on) => { ucl.hidden = !(on || UCL_TEST); activeTournament = pick(on); start(); };
+  const known = uclMem(UCL_CACHE);
+  if(known === null) return void uclOpenSoon().then(go);      // перший захід із цього пристрою: коротко чекаємо, щоб одразу відкрити потрібне
+  go(known === '1');
+  uclOpen.then(on => {                            // з минулого разу щось змінилось (відкрили / сховали)
+    if(on === null || on === (known === '1')) return;
+    ucl.hidden = !(on || UCL_TEST);
+    if(!touched && activeTournament !== pick(on)) setTournament(pick(on).key);
+    renderTournaments();
+  });
+}
 /*/UCL-BOARD*/
 // чи веде кабінет у Squad (отже й вікна — широкі)
 function squadCabinetOn(){
@@ -6708,7 +6748,7 @@ async function checkEuroseasonLive(){
 
 function renderTournaments(){
   const nav = document.getElementById('tournaments');
-  nav.innerHTML = TOURNAMENTS.map(t => {
+  nav.innerHTML = TOURNAMENTS.filter(t => !t.hidden).map(t => {
     const live = t.key === 'euroseason2026' && EUROSEASON_LIVE
       ? '<span class="live-badge"><span class="dot"></span>LIVE</span>' : '';
     const cls = [t.key === activeTournament.key ? 'active' : '', live ? 'has-live' : ''].filter(Boolean).join(' ');
@@ -6762,19 +6802,78 @@ async function refreshAll(){
   const titleOld = bar.querySelector('.t');
   const FRAMES   = { squad: frame, euro: document.getElementById('cabinet-frame-euro') };
   /*UCL-TAB*/
-  { const u = document.getElementById('cabinet-frame-ucl'); if (u) FRAMES.ucl = u; }   // вікно ЛЧ (STAGE); саму вкладку показує uclTabInit()
-  // 21.12: «Мій кабінет» із борди «ЛЧ 2027» відкриває кабінет ЛЧ; з іншої борди — повертає Squad, якщо ЛЧ обрав не сам учасник, а борда.
-  // Ці обробники стоять РАНІШЕ за btn → open(), тож open() бачить уже готовий activeTab.
-  {
-    let byBoard = false;
-    btn.addEventListener('click', () => {
-      const tab = tabsBox.querySelector('.cab-tab[data-tab="ucl"]');
-      const onUcl = typeof activeTournament !== 'undefined' && !!activeTournament && activeTournament.key === 'ucl';
-      if (onUcl && tab && !tab.hidden){ if (activeTab !== 'ucl'){ activeTab = 'ucl'; byBoard = true; } }
-      else if (byBoard){ activeTab = 'squad'; byBoard = false; }
-    });
-    tabsBox.addEventListener('click', e => { if (e.target.closest('.cab-tab')) byBoard = false; });
+  FRAMES.ucl = document.getElementById('cabinet-frame-ucl');
+  // ── Які вкладки бачить людина і яка з них перша (рішення Богдана 23.12.2026) ──
+  // Без входу: Squad · ЄвроСезон, а коли справжню ЛЧ відкрито — ще й вона. Після входу — лише турніри, де людина в складі (адмін сайту — всі).
+  // Перша — ЛЧ, якщо справжню відкрито і людина в ній (адмін, гість — теж); інакше Squad, як і було.
+  // Не дізнались (збій, протермінований вхід) — беремо те, що знали про цю людину минулого разу, а не знали — показуємо як гостю:
+  // зайва вкладка краща за зниклу. Дані захищає база, тут лише зручність.
+  const TABS_MEM = 'boorbit-cab-tabs';                      // {uid, ucl, squad, euro} — остання відповідь бази
+  const tabOf = t => tabsBox.querySelector('.cab-tab[data-tab="' + t + '"]');
+  const tabOn = t => !!t && !tabOf(t).hidden;
+  let mainTab = 'squad', uclPub = uclMem(UCL_CACHE) === '1';
+  let picked = null, pickedOn = null;                       // вкладку обрала сама людина — і на якій борді стояв сайт
+  let hadLogin = signedIn(), tabsSeq = 0;
+  function putTabs(on){
+    for (const t of ['ucl', 'squad', 'euro']) tabOf(t).hidden = !on[t];
+    mainTab = on.ucl && uclPub ? 'ucl' : on.squad ? 'squad' : on.ucl ? 'ucl' : 'euro';
+    if (overlay.classList.contains('open') && !tabOn(activeTab)) showTab(mainTab);      // відкрита вкладка людині не належить (щойно ввійшла)
   }
+  const guestTabs = () => ({ ucl: uclPub, squad: true, euro: true });
+  function knownTabs(){
+    const s = uclStoredSession(), uid = s && s.user && s.user.id;
+    let m = null; try { m = JSON.parse(uclMem(TABS_MEM)); } catch(e) {}
+    return uid && m && m.uid === uid ? { ...m, ucl: m.ucl && (uclPub || UCL_TEST) } : guestTabs();
+  }
+  async function readTabs(){
+    const seq = ++tabsSeq;
+    uclPub = await uclOpenSoon();
+    const s = uclStoredSession(), uid = s && s.user && s.user.id;
+    let on = null;
+    if (uid && (s.expires_at || 0) * 1000 > Date.now() + 5000) try {      // вхід протермінований — його оновить сам кабінет, тоді спитаємо (подія storage)
+      const H = { apikey: SB_KEY, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' };
+      const [a, b] = await Promise.all([
+        fetch(SB_URL + '/rest/v1/tournaments?select=root_key,mode,status,is_public', { headers: H }),                   // з входом база віддає лише мої турніри
+        fetch(SB_URL + '/rest/v1/rpc/is_platform_admin', { method: 'POST', headers: H, body: '{}' }),
+      ]);
+      if (a.ok && b.ok){
+        const my = await a.json(), boss = (await b.json()) === true;
+        const has = f => boss || my.some(f);
+        on = { ucl: boss ? (uclPub || UCL_TEST) : my.some(t => t.mode === 'bobet' && t.root_key && t.root_key !== 'euroseason2026' && t.status !== 'draft' && (t.is_public || UCL_TEST)),
+               squad: has(t => t.mode === 'squad'), euro: has(t => t.root_key === 'euroseason2026') };
+        if (!on.ucl && !on.squad && !on.euro) on = null;    // ніде не грає (напр. лише PSL) — як гість
+        else uclMem(TABS_MEM, JSON.stringify({ uid, ...on }));
+      }
+    } catch(e) {}
+    if (seq === tabsSeq) putTabs(on || knownTabs());
+  }
+  putTabs(knownTabs());
+  let tabsReady = readTabs();
+  // Людина ввійшла або вийшла в одному з вікон (вхід спільний на всі). Після входу інші вже відкриті вікна стоять на екрані входу — перечитуємо їх.
+  window.addEventListener('storage', e => {
+    if (e.key && !(e.key.startsWith('sb-') && e.key.endsWith('-auth-token'))) return;
+    const now = signedIn();
+    if (now && !hadLogin){
+      for (const k in FRAMES) if (k !== activeTab && FRAMES[k].getAttribute('src')) FRAMES[k].contentWindow.location.reload();
+      setTimeout(readTabs, 4000);                           // склад міг привʼязатись щойно після входу
+    }
+    hadLogin = now; labelBtn(); tabsReady = readTabs();
+  });
+  tabsBox.addEventListener('click', e => { const b = e.target.closest('.cab-tab'); if (b){ picked = b.dataset.tab; pickedOn = activeTournament.key; } });
+  // З якої вкладки відкрити: обрана рукою на цій борді → вкладка самої борди (ЛЧ завжди, Squad — коли сайт починається з ЛЧ) → обрана раніше → перша.
+  async function chooseTab(){
+    await Promise.race([tabsReady, new Promise(r => setTimeout(r, 2000))]);      // база мовчить — відкриваємо з тим, що знали
+    const b = activeTournament.key, own = b === 'ucl' || (b === 'squad' && mainTab === 'ucl') ? b : null;
+    activeTab = [pickedOn === b ? picked : null, own, picked, mainTab].find(tabOn);
+  }
+  // Кнопка «Борда» в кабінеті ЛЧ: борда того самого Турніру в цій самій сторінці
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data || e.data.bobet !== 'ucl-board') return;
+    close();
+    const t = TOURNAMENTS.find(x => x.key === 'ucl');
+    if (UCL.want !== e.data.root){ UCL.want = e.data.root; t.tabs = []; }
+    setTournament('ucl');
+  });
   /*/UCL-TAB*/
   let activeTab  = 'squad';
   if (TABS_ON){ tabsBox.hidden = false; titleOld.hidden = true; }
@@ -6843,6 +6942,8 @@ async function refreshAll(){
     overlay.classList.add('open');
     document.body.classList.add('cabinet-lock');
     minBtn.textContent = '▁ Згорнути';
+    /*UCL-TAB*/ if (TABS_ON) await chooseTab();
+    /*/UCL-TAB*/
     if (TABS_ON){ await showTab(activeTab); return; }
     overlay.classList.toggle('wide', squadCabinetOn());   // Squad — ширше вікно (синхронно, щоб не «стрибало»)
     // src може залежати від активного турніру (коли SQUAD_IS_MAIN = false) —
@@ -6906,35 +7007,6 @@ async function refreshAll(){
   // #cabinet у посиланні одразу відкриває кабінет
   if (location.hash === '#cabinet') open();
 })();
-/*UCL-TAB*/
-
-/* ======== Вкладка «Ліга чемпіонів» (STAGE, 04.12.2026) ========
-   Видима лише платформенному адміну: до «Відкрити» Турніру (D2 конструктора) учасникам там нічого показувати.
-   Перевіряємо на сервері (is_platform_admin) токеном сесії з localStorage; нема сесії / відмова / збій → вкладка лишається схованою.
-   Вирізається promote.py: на PROD цього коду й вікна ЛЧ немає. */
-async function uclTabInit(){
-  const tab = document.querySelector('.cab-tab[data-tab="ucl"]');
-  if (!tab) return false;
-  let token = null;
-  try {
-    for (let i = 0; i < localStorage.length; i++){
-      const k = localStorage.key(i);
-      if (k && k.startsWith('sb-') && k.endsWith('-auth-token')){ token = (JSON.parse(localStorage.getItem(k)) || {}).access_token || null; break; }
-    }
-  } catch(e) {}
-  if (!token) return false;
-  try {
-    const r = await fetch(SB_URL + '/rest/v1/rpc/is_platform_admin', {
-      method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}'
-    });
-    if (!r.ok) return false;
-    const on = (await r.json()) === true;
-    tab.hidden = !on;
-    return on;
-  } catch(e) { return false; }
-}
-uclTabInit();
-/*/UCL-TAB*/
 
 /* ======== ВІКНО (Профіль / Спільноти / Крамниця) ========
    Відкривається з кнопок кабінету (ті постять сюди `boorbit:openwin`),
@@ -7138,9 +7210,15 @@ if(EMBED_BOARD){
       '<div class="status-line err">Невідомий етап: ' + escapeHtml(EMBED_BOARD) + '</div>';
   }
 }else{
-  renderTournaments();
-  setTournament(activeTournament.key);
-  checkEuroseasonLive().then(v => { EUROSEASON_LIVE = v; renderTournaments(); });
+  const startSite = () => {
+    renderTournaments();
+    setTournament(activeTournament.key);
+    checkEuroseasonLive().then(v => { EUROSEASON_LIVE = v; renderTournaments(); });
+  };
+  let begin = startSite;
+  /*UCL-BOARD*/ begin = () => uclStart(startSite);   // з ЛЧ, якщо її відкрито; інакше як було
+  /*/UCL-BOARD*/
+  begin();
 }
 setInterval(() => {
   if (!document.getElementById('cabinet-overlay').classList.contains('open')) refreshAll();
