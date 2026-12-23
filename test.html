@@ -3025,13 +3025,12 @@ async function uclToken(){
   if(!s || !s.access_token) return null;
   if((s.expires_at || 0) * 1000 > Date.now() + 30000) return s.access_token;
   try{
-    if(!UCL.sb){
-      const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-      UCL.sb = createClient(SB_URL, SB_KEY, { auth: { autoRefreshToken: false, persistSession: true, detectSessionInUrl: false } });
-    }
-    const r = await UCL.sb.auth.getSession();
+    // один клієнт на сторінку: борда й вкладки кабінету питають водночас
+    UCL.sb = UCL.sb || import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm').then(({ createClient }) =>
+      createClient(SB_URL, SB_KEY, { auth: { autoRefreshToken: false, persistSession: true, detectSessionInUrl: false } }));
+    const r = await (await UCL.sb).auth.getSession();
     return (r.data && r.data.session && r.data.session.access_token) || null;
-  }catch(e){ return null; }
+  }catch(e){ UCL.sb = null; return null; }
 }
 // PostgREST віддає ≤ 1000 рядків за запит (пастка Squad 09.11): повна сторінка → перечитуємо ВСЕ сторінками з детермінованим порядком
 // (15 учасників × матчі етапу = сотні рядків; весь Турнір — понад тисячу). window.__UCL_PAGE — лише для перевірки на стенді (менша сторінка).
@@ -6806,7 +6805,9 @@ async function refreshAll(){
   // ── Які вкладки бачить людина і яка з них перша (рішення Богдана 23.12.2026) ──
   // Без входу: Squad · ЄвроСезон, а коли справжню ЛЧ відкрито — ще й вона. Після входу — лише турніри, де людина в складі (адмін сайту — всі).
   // Перша — ЛЧ, якщо справжню відкрито і людина в ній (адмін, гість — теж); інакше Squad, як і було.
-  // Не дізнались (збій, протермінований вхід) — беремо те, що знали про цю людину минулого разу, а не знали — показуємо як гостю:
+  // Вхід протермінований (людина повернулась за годину й пізніше) — спершу оновлюємо його (uclToken): подія storage сама сторінці не приходить,
+  // тож без цього вкладки лишались «як у гостя» (спіймано наживо 23.12).
+  // Не дізнались (збій) — беремо те, що знали про цю людину минулого разу, а не знали — показуємо як гостю:
   // зайва вкладка краща за зниклу. Дані захищає база, тут лише зручність.
   const TABS_MEM = 'boorbit-cab-tabs';                      // {uid, ucl, squad, euro} — остання відповідь бази
   const tabOf = t => tabsBox.querySelector('.cab-tab[data-tab="' + t + '"]');
@@ -6828,10 +6829,10 @@ async function refreshAll(){
   async function readTabs(){
     const seq = ++tabsSeq;
     uclPub = await uclOpenSoon();
-    const s = uclStoredSession(), uid = s && s.user && s.user.id;
+    const tok = await uclToken(), s = uclStoredSession(), uid = s && s.user && s.user.id;
     let on = null;
-    if (uid && (s.expires_at || 0) * 1000 > Date.now() + 5000) try {      // вхід протермінований — його оновить сам кабінет, тоді спитаємо (подія storage)
-      const H = { apikey: SB_KEY, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' };
+    if (uid && tok) try {
+      const H = { apikey: SB_KEY, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' };
       const [a, b] = await Promise.all([
         fetch(SB_URL + '/rest/v1/tournaments?select=root_key,mode,status,is_public', { headers: H }),                   // з входом база віддає лише мої турніри
         fetch(SB_URL + '/rest/v1/rpc/is_platform_admin', { method: 'POST', headers: H, body: '{}' }),
