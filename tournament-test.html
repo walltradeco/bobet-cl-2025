@@ -110,6 +110,24 @@ main{padding:18px 0 80px}
 .chk.yes{border-color:color-mix(in srgb,var(--t-success) 50%,transparent);color:var(--t-text);background:var(--t-success-bg)}
 .chk.yes b{color:var(--t-success)}
 
+/* ── довгі списки людей (огляд на 15 учасників): головне одразу, решта — за кнопкою ── */
+.who-fold > summary{display:flex;align-items:center;gap:14px;min-height:44px;cursor:pointer;list-style:none}
+.who-fold > summary::-webkit-details-marker{display:none}
+.who-fold > summary > span{flex:1;min-width:0}
+.who-fold > summary::after,.more-btn::after{content:'';flex:none;width:8px;height:8px;margin-top:-4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.who-fold > summary::after{color:var(--t-text-3)}
+.who-fold[open] > summary::after,.more-btn[aria-expanded="true"]::after{transform:rotate(-135deg);margin-top:4px}
+.who-fold > summary .w{display:block;margin-top:3px;font-size:14.5px;color:var(--t-text-2);overflow-wrap:anywhere}
+.who-fold > summary .w.ok{color:var(--t-success)}
+.who-fold > .checks{padding:8px 0 4px}
+.chk.away{border-style:dashed}
+.cut:not(.ph):not(.all) .more{display:none}
+.more-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;margin:6px 0 -6px;padding:0 12px;border:0;border-top:1px solid var(--t-border-subtle);
+  background:none;color:var(--t-accent-soft);font-weight:600;font-size:14.5px;transition:color var(--t-ease)}
+.more-btn:hover{color:var(--t-text)}
+:is(.tbl-wrap,.mvp-list,.mvp-nom,.mvp-hist) + .more-btn{border-top:0;margin-top:0}   /* там лінія під останнім рядком уже є */
+.cut.ph > .more-btn,.fold-bar.ph-only{display:none}
+
 /* ── картка матчу ── */
 .match{background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:14px clamp(14px,2.2vw,22px) 16px;margin-bottom:12px}
 .match-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--t-text-2)}
@@ -155,13 +173,18 @@ main{padding:18px 0 80px}
 .bq.fold .fold-in{padding:2px clamp(14px,2.2vw,22px) 16px}
 .fold-bar{display:flex;justify-content:flex-end;margin:0 0 10px}
 .bq .meta{font-size:13.5px;color:var(--t-text-3);margin-bottom:12px}
-.who-ans{margin-top:14px;padding-top:10px;border-top:1px solid var(--t-border-subtle)}
-.who-ans .cap{margin-bottom:4px}
-.who-ans .wa{display:grid;grid-template-columns:minmax(84px,max-content) minmax(0,1fr) auto;gap:4px 14px;align-items:baseline;padding:6px 0;font-size:14.5px;color:var(--t-text-2)}
+.who-ans{display:grid;grid-template-columns:fit-content(42%) minmax(0,1fr) auto;column-gap:14px;margin-top:14px;padding-top:10px;border-top:1px solid var(--t-border-subtle)}
+.who-ans .cap{grid-column:1 / -1;margin-bottom:4px}
+.who-ans .wa{display:grid;grid-column:1 / -1;grid-template-columns:minmax(84px,max-content) minmax(0,1fr) auto;grid-template-columns:subgrid;gap:4px 14px;align-items:baseline;padding:6px 0;font-size:14.5px;color:var(--t-text-2)}
 .who-ans .wa b{color:var(--t-text);font-weight:600;overflow-wrap:anywhere}
 .who-ans .wa .c{font-family:var(--t-font-mono);font-size:13px;color:var(--t-text-3)}
 .who-ans .wa.ok b{color:var(--t-success)}
+.who-ans .wa.near b{color:var(--t-warning)}
 .who-ans .wa.no b{color:var(--t-text-3)}
+.who-ans .wa i{font-style:normal;font-weight:500;font-size:13px;white-space:nowrap}
+.my-ans{font-size:15px;color:var(--t-text-2)}
+.my-ans b{color:var(--t-text);font-size:16px;margin-left:4px;overflow-wrap:anywhere}
+.bq .res{margin-top:6px}
 .opts{display:flex;flex-wrap:wrap;gap:8px}
 .opt{min-height:44px;padding:0 18px;border-radius:var(--t-radius-md);border:1px solid var(--t-border);background:var(--t-surface);color:var(--t-text);font-weight:600;
   transition:background var(--t-ease),border-color var(--t-ease)}
@@ -230,6 +253,7 @@ table.lb td.total{font-size:17px;font-weight:700}
 .mvp-n{flex:1;min-width:0;overflow-wrap:anywhere}
 .mvp-ex{font-family:var(--t-font-mono);font-size:12px;color:var(--t-text-3)}
 .mvp-v{font-family:var(--t-font-mono);font-weight:700;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
+.mvp-row.me .mvp-n{color:var(--t-accent-soft);font-weight:600}
 .mvp-row.on .mvp-n,.mvp-row.on .mvp-v{color:var(--t-award);font-weight:700}
 /* бейдж MVP біля імені на Борді етапу: «MVP» / «MVP2» … (як золотий бейдж у ЄвроСезоні) */
 .mvp-badge{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:6px;border:1px solid color-mix(in srgb,var(--t-award) 60%,transparent);
@@ -254,8 +278,8 @@ table.lb td.total{font-size:17px;font-weight:700}
 .pairs{margin-top:12px}
 .pair{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--t-border-subtle);font-size:14.5px}
 .pair .sub{font-size:12.5px;color:var(--t-text-3);margin-top:2px}
-.pair .res-w{color:var(--t-success);font-weight:600;white-space:nowrap}
-.pair .res-n{color:var(--t-text-2);white-space:nowrap}
+.res-w{color:var(--t-success);font-weight:600;white-space:nowrap}
+.res-n{color:var(--t-text-2);white-space:nowrap}
 details.bex{margin-top:12px;border-top:1px solid var(--t-border-subtle);padding-top:10px}
 details.bex summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--t-accent-soft);min-height:32px;display:flex;align-items:center}
 details.bex > div{margin-top:8px;font-size:13.5px;color:var(--t-text-2);white-space:pre-line;max-width:82ch}
@@ -280,12 +304,23 @@ details.bex > div{margin-top:8px;font-size:13.5px;color:var(--t-text-2);white-sp
 .budget .fill{height:100%;background:var(--t-accent);border-radius:8px}
 .budget .fill.over{background:var(--t-danger)}
 .stock-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.gm-who{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:center;margin-top:10px;font-size:14.5px}
-.gm-who .nm{font-weight:600;overflow-wrap:anywhere}
-.gm-who .nm.me{color:var(--t-accent-soft)}
-.gm-who .pr{font-family:var(--t-font-mono);font-weight:700;white-space:nowrap;text-align:right}
-.gm-who .pt{font-family:var(--t-font-mono);color:var(--t-text-2);white-space:nowrap;text-align:right;min-width:3.2em}
-.gm-who .bx{grid-column:1 / -1;margin:-2px 0 4px}
+/* All Games: рядок на людину; від 860 px — у два стовпці, щоб імʼя й рахунок стояли поруч (ширину самих карток не чіпаємо, рішення 14.08) */
+.gm-who{margin-top:10px;font-size:14.5px}
+.gw{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(3.2em,auto);gap:2px 14px;align-items:center;padding:6px 0;border-top:1px solid var(--t-border-subtle);break-inside:avoid}
+.gm-who.np .gw{grid-template-columns:minmax(0,1fr) auto}   /* матч ще не зіграно: стовпця очок немає */
+.gw .nm{font-weight:600;overflow-wrap:anywhere}
+.gw.me .nm{color:var(--t-accent-soft)}
+.gw .bchip{min-height:26px;padding:0 9px;font-size:12px;margin-left:6px}
+.gw .pr{font-family:var(--t-font-mono);font-weight:700;white-space:nowrap;text-align:right}
+.gw .pt{font-family:var(--t-font-mono);color:var(--t-text-3);white-space:nowrap;text-align:right}
+.gw .pt.hit{color:var(--t-success);font-weight:700}
+.gw .bx{grid-column:1 / -1;font-size:12.5px;color:var(--t-text-3)}
+.pairs.two{margin-top:4px}
+.pairs.two .pair{break-inside:avoid}
+.bs-row{padding:10px 0;border-top:1px solid var(--t-border-subtle);break-inside:avoid;overflow-wrap:anywhere}
+.bs-row .stock-row{margin-top:6px}
+.bs-row .bchip{min-height:28px;padding:0 10px;font-size:13px}
+@media (min-width:860px){.two{columns:2;column-gap:44px;column-rule:1px solid var(--t-border-subtle)}}
 
 /* ── Адмінка (690) ── */
 .fixed-tag{font-size:12.5px;padding:2px 9px;border-radius:6px;border:1px solid color-mix(in srgb,var(--t-accent) 55%,transparent);color:var(--t-accent-soft)}
@@ -385,6 +420,9 @@ html:has(#mbg){overflow:hidden;scrollbar-gutter:stable}   /* під відкри
 
 /* ── вузькі екрани ── */
 @media (max-width:720px){
+  .cut.ph:not(.all) .more{display:none}
+  .cut.ph > .more-btn{display:flex}
+  .fold-bar.ph-only{display:flex}
   body{font-size:15px}
   .chip{min-height:44px}
   .tab{min-height:48px}
@@ -394,6 +432,7 @@ html:has(#mbg){overflow:hidden;scrollbar-gutter:stable}   /* під відкри
   .nav-row::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
   .match-body{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"home sch" "away sca";gap:10px 14px}
   .match-body.gm{gap:6px}
+  .match-body.gm .sep{display:block}
   .dp-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"lbl sch" "lbl sca";gap:10px 14px}
   .dp-row .dp-lbl{text-align:left}
   .adm-full > span:first-child{flex:0 0 100%}   /* підпис окремим рядком, щоб обидва числа стояли поруч */
@@ -524,6 +563,7 @@ const S = {
   bonus: [],       // бонусні питання поточного етапу
   bonusTodo: false,
   bqOpen: new Set(),   // які згорнуті питання Bonus людина розгорнула (переживає перемальовування)
+  unfold: new Set(),   // які довгі списки людей розгорнуто (data-keep / data-more) — теж переживає перемальовування
   // ── зріз 2 ──
   boostTypes: [], prices: [], payouts: [],   // довідник бустів і ціни ЦЬОГО етапу (boost_prices)
   stageDots: {},   // крапки рівня етапу (boosts_todo / boosts_draft_new)
@@ -622,7 +662,7 @@ function fmtWhen(iso){
   catch (e) { return ''; }
 }
 const plur = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return `${n} ${a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many}`; };
-const money = (v) => (v === null || v === undefined) ? '<span class="faint">—</span>' : Math.round(v).toLocaleString('uk-UA') + ' ₴';
+const money = (v) => (v === null || v === undefined) ? '<span class="faint">—</span>' : Math.round(v).toLocaleString('uk-UA') + '\u00a0₴';      // нерозривний пробіл: сума і ₴ не розходяться на два рядки
 
 // Тексти з бази спільні з ЄвроСезоном і кажуть «вікенд» / «місяць»; у ЛЧ — «ігровий день» / «етап» (база не міняється, лише показ).
 const dayWords = (t) => String(t ?? '')
@@ -679,7 +719,7 @@ const attrSel = (el) => el.id ? '#' + CSS.escape(el.id) : [...el.attributes].fil
 function focusMark(near){
   const a = document.activeElement;
   if (!a || a === document.body || a.closest('#modal-host')) return () => {};
-  const box = a.parentElement.closest('[data-match],[data-adm],[data-fold],[data-b],#ap-bar'), at = box ? attrSel(box) + ' ' : '';
+  const box = a.parentElement.closest('[data-match],[data-adm],[data-fold],[data-keep],[data-b],#ap-bar'), at = box ? attrSel(box) + ' ' : '';
   const own = at + (a.tagName === 'SUMMARY' ? 'summary' : attrSel(a));
   return () => {
     const now = document.activeElement;
@@ -1149,6 +1189,67 @@ function chipsHtml(dots = true){
 }
 
 // =====================================================================
+//  Довгі списки людей (огляд на 15 учасників, 23.12.2026). До FEW людей усе видно одразу, як і було; більше — головне зверху, решта за кнопкою.
+// =====================================================================
+const FEW = 8;
+const byUk = (a, b) => a.localeCompare(b, 'uk');
+const namesShort = (xs) => xs.length <= 4 ? xs.join(', ') : xs.slice(0, 3).join(', ') + ` і ще ${xs.length - 3}`;
+// Хто підтвердив: list — [{name, done, part?, away?, tiny?, sr?}]; у кожній групі за абеткою. wait — як назвати тих, хто ще ні.
+function checksHtml(key, list, o = {}){
+  const word = o.word || 'Підтвердили', rank = (c) => c.done ? 0 : c.part ? 1 : c.away ? 3 : 2;
+  const all = [...list].sort((a, b) => rank(a) - rank(b) || byUk(a.name, b.name)), real = all.filter(c => !c.away);
+  const done = o.done ?? real.filter(c => c.done).length, total = o.total ?? real.length, left = all.filter(c => !c.done);
+  const chips = `<div class="checks">${all.map(c => `<span class="chk ${c.done ? 'yes' : c.part ? 'part' : c.away ? 'no away' : 'no'}"><b aria-hidden="true">${c.done ? '✓' : '○'}</b>${esc(c.name)}${
+    c.tiny ? ` <span class="tiny">${esc(c.tiny)}</span>` : `<span class="sr"> — ${c.done ? 'готово' : 'ще ні'}</span>`}</span>`).join('')}</div>`;
+  const cap = `<span class="cap">${word} · ${done} з ${total}</span>`, note = o.note ? `<p class="note-p">${o.note}</p>` : '';
+  if (all.length <= FEW) return `<div class="card tight"><div style="margin-bottom:8px">${cap}</div>${chips}${note}</div>`;
+  return `<div class="card tight"><details class="who-fold" data-keep="${key}"${S.unfold.has(key) ? ' open' : ''}><summary><span>${cap}<span class="w${left.length ? '' : ' ok'}">${
+    left.length ? `${o.wait || 'Чекаємо'}: ${namesShort(left.map(c => esc(c.name)))}` : 'Усі готові'}</span></span></summary>${chips}</details>${note}</div>`;
+}
+// Які рядки лишити на виду: перші n і той, що мій. Повертає множину індексів, які сховати; ховати одного-двох немає сенсу.
+function cutRows(rows, n, mine){
+  if (rows.length <= FEW) return new Set();
+  let left = rows.some(mine) ? n : n + 1;
+  const hide = rows.map((r, i) => i).filter(i => !mine(rows[i]) && --left < 0);
+  return new Set(hide.length > 2 ? hide : []);
+}
+const dayChecks = (gw, checks) => checksHtml('chk-' + gw.gameweek_id, checks.map(c => ({ name: c.display_name, done: c.confirmed })),
+  { done: gw.confirmed_count, total: gw.participant_count, wait: gw.is_open ? 'Не підтвердили' : 'Чекаємо' });
+// Обгортка зі списком і кнопкою «Показати ще N». ph — ховаємо лише на телефоні: на компʼютері список і так стоїть у два стовпці.
+function cutBox(key, inner, hidden, o = {}){
+  if (!hidden) return inner;
+  const on = S.unfold.has(key), more = o.more || `Показати ще ${hidden}`;
+  return `<div class="cut${o.ph ? ' ph' : ''}${on ? ' all' : ''}">${inner}<button type="button" class="more-btn" data-more="${key}" data-lbl="${esc(more)}" aria-expanded="${on}">${on ? 'Згорнути' : esc(more)}</button></div>`;
+}
+function setCut(btn, on){
+  const y = btn.getBoundingClientRect().top;
+  S.unfold[on ? 'add' : 'delete'](btn.dataset.more);
+  btn.parentElement.classList.toggle('all', on);
+  btn.setAttribute('aria-expanded', String(on));
+  btn.textContent = on ? 'Згорнути' : btn.dataset.lbl;
+  return y;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-more],[data-more-all],[data-go]');
+  if (!b) return;
+  if (b.dataset.go) return void go(b.dataset.go);
+  if (b.dataset.more) {
+    const on = b.getAttribute('aria-expanded') !== 'true', y = setCut(b, on);
+    if (!on) window.scrollBy(0, b.getBoundingClientRect().top - y);      // згорнули знизу — кнопка лишається під пальцем, сторінка не стрибає
+  } else {
+    const all = [...document.querySelectorAll(`[data-more^="${b.dataset.moreAll}"]`)], on = all.some(x => x.getAttribute('aria-expanded') !== 'true');
+    all.forEach(x => setCut(x, on));
+  }
+  moreAllLabel();
+});
+document.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.keep) S.unfold[d.open ? 'add' : 'delete'](d.dataset.keep); }, true);
+function moreAllLabel(){
+  document.querySelectorAll('[data-more-all]').forEach(b => {
+    b.textContent = [...document.querySelectorAll(`[data-more^="${b.dataset.moreAll}"]`)].some(x => x.getAttribute('aria-expanded') !== 'true') ? 'Показати всі прогнози' : 'Згорнути всі прогнози';
+  });
+}
+
+// =====================================================================
 //  ПРОГНОЗИ: дані
 // =====================================================================
 // Прапори дня (660): Rivals діє, коли він увімкнений на Турнірі (tournament_modules.rivals) і в самому дні;
@@ -1545,6 +1646,7 @@ async function viewMatches(){
       <div class="cap">${esc(S.gw.title || ('Ігровий день ' + S.gw.number))}</div>
       <div class="t">${extra ? 'ще час: ' + until(extra.until_at) : dayDone(S.gw) ? dayDoneT(S.gw) : open ? 'прогнози відкрито' : (until(S.gw.deadline_at) || 'дедлайн минув')}</div>
       <div class="when">${extra ? `для тебе до ${esc(fmtDeadline(extra.until_at))}; чужі прогнози вже видно` : dayDone(S.gw) ? dayDoneW(S.gw) : open ? openWhy(S.gw) + ' — чужі прогнози видно' : (left ? `прийом прогнозів до ${esc(fmtDeadline(S.gw.deadline_at))}` : 'прийом прогнозів закрито')}</div>
+      ${open && !dayOff(S.gw) ? '<button type="button" class="btn sm" data-go="games" style="margin-top:10px">Прогнози всіх у All Games</button>' : ''}
     </div>
     <div class="right">
       <div class="cap">прогнози</div>
@@ -1562,11 +1664,7 @@ async function viewMatches(){
   else if (!S.iConfirmed && deadlinePassed && !open && !dayOff(S.gw)) html += `<div class="msg err">Дедлайн минув — прийом прогнозів закрито.</div>`;
   html += recordsHtml(S.gw.gameweek_id);
 
-  if (!dayOff(S.gw)) html += `<div class="card tight">
-    <div class="cap" style="margin-bottom:8px">Підтвердили · ${S.gw.confirmed_count} з ${S.gw.participant_count}</div>
-    <div class="checks">${[...S.checks].sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(c =>
-      `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'підтвердив' : 'ще ні'}</span></span>`).join('')}</div>
-  </div>`;
+  if (!dayOff(S.gw)) html += dayChecks(S.gw, S.checks);
 
   if (!locked && !extra && !held && boostsHere) html += `<div id="boost-plan"></div>`;
   if (!locked && !held && boostsHere && S.ap.unit && (!extra || S.ap.picks.length || S.matches.filter(m => canEdit(m) && boostSlotOk(m.match_id)).length > 1)) html += `<div id="ap-bar"></div>`;
@@ -1699,15 +1797,16 @@ function mvpCardHtml(){
   const head = closed
     ? (winners.length ? `<span class="mvp-win">${winners.length > 3 ? peopleN(winners.length) : winners.map(r => esc(r.display_name)).join(', ')} <span class="faint">+${pts}</span></span>` : `<span class="faint">день без MVP</span>`)
     : (lead.length ? `<span class="faint">${lead.length > 3 ? 'поки порівну: ' + peopleN(lead.length) : (lead.length > 1 ? 'поки ведуть: ' : 'поки веде: ') + lead.map(r => esc(r.name)).join(', ')}</span>` : `<span class="faint">ще ніхто не набрав очок</span>`);
-  const rows = list.map(r => {
+  const mineId = S.me ? S.me.participant_id : null, hide = cutRows(list, 5, r => r.id === mineId);
+  const rows = list.map((r, i) => {
     const on = closed ? winIds.has(r.id) : leadIds.has(r.id);
-    return `<div class="mvp-row${on ? ' on' : ''}"><span class="mvp-n">${esc(r.name)}</span><span class="mvp-ex" title="вгадані точні рахунки — тайбрейк">${r.ex ? 'точних ' + r.ex : ''}</span><span class="mvp-v">${r.pts}</span></div>`;
+    return `<div class="mvp-row${on ? ' on' : ''}${r.id === mineId ? ' me' : ''}${hide.has(i) ? ' more' : ''}"><span class="mvp-n">${esc(r.name)}</span><span class="mvp-ex" title="вгадані точні рахунки — тайбрейк">${r.ex ? 'точних ' + r.ex : ''}</span><span class="mvp-v">${r.pts}</span></div>`;
   }).join('');
   return `<div class="card tight mvp-card" id="mvp-card">
     <div class="mech-h"><b><span class="award">🏅 MVP</span> ігрового дня</b>${head}</div>
     <p class="mech-note">MVP дня — той, у кого найбільше очок за цей день разом: матчі й бусти${sOn ? ' + Manager Style' : ''}. Порівну — рахуються точні рахунки (їх кількість — біля очок); порівну і тут — MVP стають усі, хто ділить перше місце, і кожен отримує повні +${pts}.${
       !closed && sOn ? ' Manager Style додасться, коли день закриється.' : ''}</p>
-    <div class="mvp-list">${rows}</div>
+    ${cutBox('mvp-' + S.gw.gameweek_id, `<div class="mvp-list">${rows}</div>`, hide.size)}
     <details class="bex"><summary>Як це рахується — приклади</summary><div>${esc(
 `MVP ігрового дня рахується від суми ВСЬОГО за день — матчі й бусти${sOn ? ' та Manager Style' : ''} разом. При рівності суми — вгадані точні рахунки.
 
@@ -2014,6 +2113,7 @@ function styleFace(o, px){
     : `<span class="ic" aria-hidden="true">${esc(o.icon || o.style_icon || '👔')}</span>`;
 }
 
+const stylePts = (r) => `<span class="${r.points > 0 ? 'res-w' : 'res-n'}">${r.scored ? '+' + r.points : 'очікує'}${r.capped ? ` <span class="faint">(зі ${r.raw_points})</span>` : ''}</span>`;
 function renderStyleBox(locked, open){
   const box = $('style-box');
   if (!box) return;
@@ -2036,7 +2136,7 @@ function renderStyleBox(locked, open){
 
   if (locked) {
     inner += cur
-      ? `<div>Твій стиль на цей день: <b>${styleFace(cur, 22)}${esc(cur.title)}</b>${mine && mine.auto_assigned ? ' <span class="faint">· кинуто системою</span>' : ''}</div>
+      ? `<div>Твій стиль на цей день: <b>${styleFace(cur, 22)}${esc(cur.title)}</b>${mine && mine.scored ? ` · ${stylePts(mine)}` : ''}${mine && mine.auto_assigned ? ' <span class="faint">· кинуто системою</span>' : ''}</div>
          <div class="mech-line">${esc(cur.description)}</div>`
       : `<p class="dim" style="margin:0">Стиль на цей день не обрано — система кине випадковий, коли підтвердиш.</p>`;
   } else {
@@ -2048,6 +2148,9 @@ function renderStyleBox(locked, open){
     <div class="mech-line">Вільних стилів на решту етапу: ${free}.</div>
     <div id="style-msg" role="alert"></div>`;
   }
+
+  // Стилі решти — в All Games (огляд на 15, №8): тут той самий список стояв удруге.
+  if (open && (S.styleRows || []).length > 1) inner += '<button type="button" class="btn sm" data-go="games" style="margin-top:12px">Стилі всіх у All Games</button>';
 
   inner += `<details class="bex"><summary>Як це рахується — приклади</summary><div>${esc(
 `Стиль — це ставка на те, ЯК складеться день, а не на конкретні рахунки. Нараховується за фінальними результатами матчів; твої прогнози на нього не впливають ніяк.
@@ -2067,11 +2170,6 @@ ${noCap ? `Стилі рахуються за кожен із ${days} днів �
       return (o.icon || '👔') + ' ' + o.title + '\n' + ex;
     }).join('\n\n'))}</div></details>`;
 
-  if (open && (S.styleRows || []).length) {
-    inner += `<div class="pairs"><div class="cap">Стилі дня</div>${S.styleRows.slice().sort((a, b) => a.display_name.localeCompare(b.display_name, 'uk')).map(r =>
-      `<div class="pair"><div><b>${esc(r.display_name)}</b> <span class="faint">·</span> ${styleFace(r, 18)}${esc(r.style_title)}</div>
-        <div class="${r.points > 0 ? 'res-w' : 'res-n'}">${r.scored ? '+' + r.points : 'очікує'}${r.capped ? ` <span class="faint">(зі ${r.raw_points})</span>` : ''}</div></div>`).join('')}</div>`;
-  }
 
   box.innerHTML = `<div class="card tight">${inner}</div>`;
 
@@ -2212,6 +2310,7 @@ function bonusExtraBind(list){
   };
 }
 
+const ansText = (type, a) => type === 'yesno' ? String(a).toUpperCase() : String(a);
 async function viewBonus(){
   if (!S.me && isAdminHere()) { S.adm.sub = 'bonus'; return go('admin'); }   // супер-адмін поза складом: своїх відповідей нема, питання — в Адмінці (691)
   if (!S.me) return notMember();
@@ -2274,22 +2373,21 @@ async function viewBonus(){
         c.done = !!at && !c.left;
       }
       const done = bChecks.filter(c => c.done).length, total = bChecks.length, part = bChecks.some(c => c.confirmed && !c.done);
-      html += `<div class="card tight"><div class="cap" style="margin-bottom:8px">Відповіли · ${done} з ${total}</div>
-        <div class="checks">${bChecks.sort((a, b) => Number(b.done) - Number(a.done) || Number(b.confirmed) - Number(a.confirmed)).map(c =>
-          `<span class="chk ${c.done ? 'yes' : c.confirmed ? 'part' : 'no'}"><b aria-hidden="true">${c.done ? '✓' : '○'}</b>${esc(c.display_name)}${c.confirmed && !c.done
-            ? ` <span class="tiny">лишилось ${c.left}</span>` : `<span class="sr"> — ${c.done ? 'є всі відповіді' : 'ще ні'}</span>`}</span>`).join('')}</div>
-        <p class="note-p">${part ? 'Зʼявилось нове питання: хто зафіксував раніше, має відповісти на нього й зафіксувати ще раз. ' : ''}${(() => {
+      html += checksHtml('chk-bonus-' + S.stage.id, bChecks.map(c => ({ name: c.display_name, done: c.done, part: c.confirmed && !c.done, tiny: c.confirmed && !c.done ? `лишилось ${c.left}` : '' })),
+        { word: 'Відповіли', done, total, wait: openQ.length || S.bonus.some(q => countdown(q['дедлайн'])) ? 'Чекаємо' : 'Не відповіли', note: `${part ? 'Зʼявилось нове питання: хто зафіксував раніше, має відповісти на нього й зафіксувати ще раз. ' : ''}${(() => {
           const n = others ? Object.keys(others).length : 0;
           if (n && n === S.bonus.length) return (done >= total ? 'Здали всі' : 'Дедлайн минув') + ' — відповіді всіх учасників видно під кожним питанням.';
           return (n ? 'Під частиною питань відповіді всіх уже видно. Решта відкриється' : 'Видно лише, хто вже здав. Чужі відповіді відкриються всім') + ', коли відповідять усі або мине дедлайн.';
-        })()}</p></div>`;
+        })()}` });
     }
   } catch (e) { console.warn('bonus:', e); html += '<div class="msg">Хто вже відповів, зараз не вдалося завантажити. Твої питання нижче — як у базі.</div>'; }
 
   const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
   const isRight = (a, correct) => !!String(a || '').trim() && (same(a, correct) || String(correct || '').split(' / ').some(c => same(a, c)));   // «А / Б» = кілька правильних (113)
-  const ansText = (type, a) => type === 'yesno' ? String(a).toUpperCase() : String(a);
-  // Відповіді всіх, згруповані за варіантом: найпопулярніша зверху, хто не відповів — останнім рядком.
+  // «Майже» — число з помилкою в межах допуску, за нього теж дають очки (99): та сама умова, що й у нарахуванні.
+  const isNear = (q, a) => q['тип'] === 'number' && q['очок_за_близько'] != null && /^\d+$/.test(a) && /^\d+$/.test(String(q['правильна'] || '').trim())
+    && Math.abs(Number(a) - Number(q['правильна'])) <= (q['ширина_допуску'] ?? 1);
+  // Відповіді всіх, згруповані за варіантом: числа — за зростанням, решта — найпопулярніша зверху; хто не відповів — останнім рядком.
   const othersHtml = (q) => {
     const list = others && others[q['питання_id']];
     if (!list || !list.length) return '';
@@ -2301,9 +2399,13 @@ async function viewBonus(){
     }
     const correct = q['правильна'], known = correct != null && correct !== '';
     return `<div class="who-ans"><div class="cap">Відповіді всіх</div>${[...groups.values()]
-      .sort((x, y) => (x.a === '') - (y.a === '') || y.names.length - x.names.length || x.a.localeCompare(y.a, 'uk'))
-      .map(g => `<div class="wa${g.a && known ? (isRight(g.a, correct) ? ' ok' : ' no') : ''}"><b>${g.a ? esc(ansText(q['тип'], g.a)) : '<span class="faint">без відповіді</span>'}</b><span>${
-        g.names.sort((x, y) => x.localeCompare(y, 'uk')).map(esc).join(', ')}</span><span class="c">${g.names.length}</span></div>`).join('')}</div>`;
+      .sort((x, y) => (x.a === '') - (y.a === '') || (q['тип'] === 'number' ? Number(x.a) - Number(y.a) : 0) || y.names.length - x.names.length || byUk(x.a, y.a))
+      .map(g => {
+        const st = !g.a || !known ? '' : isRight(g.a, correct) ? 'ok' : isNear(q, g.a) ? 'near' : 'no';
+        return `<div class="wa ${st}"><b>${g.a ? esc(ansText(q['тип'], g.a)) : '<span class="faint">без відповіді</span>'}${
+          st === 'ok' ? ' <i>✓<span class="sr"> правильно</span></i>' : st === 'near' ? ' <i>майже</i>' : st === 'no' ? '<span class="sr"> — мимо</span>' : ''}</b><span>${
+          g.names.sort(byUk).map(esc).join(', ')}</span><span class="c">${g.names.length}</span></div>`;
+      }).join('')}</div>`;
   };
 
   // 22.12 (правка Богдана): Bonus у Play-off — 17 пар, на телефоні ≈6 000 px. Коли закритих питань багато, кожне — один рядок із твоєю відповіддю; дотик розгортає.
@@ -2313,7 +2415,10 @@ async function viewBonus(){
   html += S.bonus.map(q => {
     const ro = shutQ(q), id = q['питання_id'], type = q['тип'], mine = mineNow(q), correct = q['правильна'], pts = q['мої_бали'], max = q['максимум'];
     let control;
-    if (type === 'yesno') {
+    if (ro) {
+      // Після фіксації вибирати вже нічого: лише моя відповідь, без двох десятків неактивних кнопок (огляд на 15, №9). У згорнутому питанні вона вже стоїть у заголовку.
+      control = fold ? '' : `<div class="my-ans">Твоя відповідь: ${mine ? `<b>${esc(ansText(type, mine))}</b>` : '<span class="faint">немає</span>'}</div>`;
+    } else if (type === 'yesno') {
       const on = (v) => String(mine || '').toLowerCase() === v ? ' on' : '';
       control = `<div class="opts" role="group" aria-label="Відповідь">
         <button class="opt${on('yes')}" data-ans="yes" data-bet="${id}" ${ro ? 'disabled' : ''} aria-pressed="${on('yes') !== ''}">YES</button>
@@ -2437,7 +2542,7 @@ async function viewBonus(){
     // Страховка: кнопка й так неактивна, поки є питання без відповіді, але збережено має бути саме в базі.
     const missing = openQ.filter(q => !String(q['моя_відповідь'] || '').trim());
     if (missing.length) { refreshBonusConfirm(); return flash('err', `Без відповіді: ${missing.length}. Дай відповідь на кожне питання — тоді можна зафіксувати.`); }
-    const body = openQ.map(q => `<div class="rev-line"><span>${esc(q['питання'])}</span><span class="s">${esc(q['моя_відповідь'] || '—')}</span></div>`).join('');
+    const body = openQ.map(q => `<div class="rev-line"><span>${esc(q['питання'])}</span><span class="s">${esc(q['моя_відповідь'] ? ansText(q['тип'], q['моя_відповідь']) : '—')}</span></div>`).join('');
     showModal('Фіксуємо відповіді', body, 'Так, фіксую', async () => {
       const { error } = await sb.rpc('confirm_special', { p_month: S.stage.key });
       if (error) throw error;
@@ -2501,10 +2606,12 @@ async function viewBoosts(){
   const ds = dsr.data;
   const locked = !!(ds && ds.confirmed_at);
   // Обидва блоки готуємо ДО показу й вставляємо разом: інакше сторінка стрибає, поки вантажиться другий.
-  const stockHtml = await stockPaneHtml();
+  const st = await stockPaneHtml();
+  // Спершу своє, потім чуже (огляд на 15, №6). Після фіксації: що в мене є → інші → як воно рахується; до фіксації вибір бустів і є «своє».
   $('view').innerHTML = locked
-    ? `<div id="pane-stock">${stockHtml}</div><div id="pane-draft"></div>`
-    : `<div id="pane-draft"></div><div id="pane-stock">${stockHtml}</div>`;
+    ? `<div class="msg ok">Boosts зафіксовано ${esc(fmtWhen(ds.confirmed_at))} · витрачено <b class="mono">${ds.total_spent}</b> з <b class="mono">${S.stage.budget}</b>.
+        Змінити вже не можна — якщо це помилка, потрібен адмін.</div>${st.mine}<div id="pane-stock">${st.others}</div><div id="pane-draft"></div>`
+    : `<div id="pane-draft"></div><div id="pane-stock">${st.others}</div>`;
   drawDraft($('pane-draft'), ds, stk.data || []);
 
   // Крапка «є оновлення» (147): у Boosts нема чіпів по днях — перегляд гасить крапки етапу й «результати відомі».
@@ -2530,9 +2637,7 @@ function drawDraft(host, ds, stock){
   function draw(){
     if (lockedAt) {
       // Після фіксації калькулятор зникає, але довідник правил лишається — розкладати куплене по матчах ще попереду.
-      host.innerHTML = `<div class="msg ok">Boosts зафіксовано ${esc(fmtWhen(lockedAt))} · витрачено <b class="mono">${ds.total_spent}</b> з <b class="mono">${budget}</b>.
-        Змінити вже не можна — якщо це помилка, потрібен адмін.</div>
-        <div class="dim" style="margin:14px 0 10px">Що саме куплено і як воно рахується:</div>
+      host.innerHTML = `<div class="dim" style="margin:14px 0 10px">Що саме куплено і як воно рахується:</div>
         ${activeBoosts().map(b => boostCard(b, cur[b.code] || 0)).join('')}`;
       return;
     }
@@ -2587,7 +2692,8 @@ function drawDraft(host, ds, stock){
   draw();
 }
 
-// Склади всіх: boost_board (використаний береться з призначення на матч; RLS вирішує, чиє видно).
+// Склади: мій окремо, решта — по одному рядку на людину. boost_board: використаний береться з призначення на матч; RLS вирішує, чиє видно.
+// Поки чужі закриті — хто вже підтвердив (stage_boost_checks, SQL 800): самих Boosts і витраченої суми функція не віддає.
 async function stockPaneHtml(){
   const [board, parts, allRes] = await needAll([
     sb.from('boost_board').select('*').eq('tournament_id', S.stage.id),
@@ -2598,30 +2704,48 @@ async function stockPaneHtml(){
   const lateOk = !allOk && !!S.stage.draft_deadline && !countdown(S.stage.draft_deadline);
   const byP = {};
   for (const u of (board.data || [])) (byP[u.participant_id] ||= []).push(u);
-  let html = allOk
-    ? `<div class="msg ok" style="margin-top:14px">Підтвердили всі — чужі Boosts відкриті. Використані бусти зʼявляються, щойно відкривається ігровий день.</div>`
-    : lateOk
-    ? `<div class="msg ok" style="margin-top:14px">Дедлайн минув — чужі Boosts відкриті. Використані бусти зʼявляються, щойно відкривається ігровий день.</div>`
-    : `<div class="msg" style="margin-top:14px">Чужі Boosts закриті, доки їх не підтвердять усі або не мине дедлайн.</div>`;
-  for (const p of (parts.data || []).sort((a, b) => a.display_name.localeCompare(b.display_name, 'uk'))) {
-    const units = byP[p.id] || [];
-    const isMe = S.me && p.id === S.me.participant_id;
-    if (!units.length) {
-      html += `<div class="card tight"><b>${esc(p.display_name)}</b> <span class="dim">— ${allOk || lateOk ? 'без Boosts' : (isMe ? 'Boosts ще не обрано' : 'Boosts ще закриті')}</span></div>`;
-      continue;
-    }
-    const counts = {};
+  const chipsOf = (id, short) => {
+    const units = byP[id] || [], counts = {};
     for (const u of units) { const k = u.boost_code + '|' + (u.used ? '1' : '0'); counts[k] = (counts[k] || 0) + 1; }
-    let chips = '';
-    for (const code of boostOrder([...new Set(units.map(u => u.boost_code))])) {
-      for (const used of ['0', '1']) {
-        const k = counts[code + '|' + used];
-        if (k) chips += `<span class="bchip static${used === '1' ? ' out' : ''}" style="--bc:${boostColor(code)}">${esc(typeOf(code).title)} ×${k}${used === '1' ? ' — використано' : ''}</span>`;
-      }
-    }
-    html += `<div class="card tight"><b style="${isMe ? 'color:var(--t-accent-soft)' : ''}">${esc(p.display_name)}</b><div class="stock-row">${chips}</div></div>`;
+    return boostOrder([...new Set(units.map(u => u.boost_code))]).flatMap(code => ['0', '1'].map(used => {
+      const k = counts[code + '|' + used];
+      return k ? `<span class="bchip static${used === '1' ? ' out' : ''}" style="--bc:${boostColor(code)}">${esc(typeOf(code).title)} ×${k}${used !== '1' ? '' : short ? '<span class="sr"> — використано</span>' : ' — використано'}</span>` : '';
+    })).join('');
+  };
+  const myId = S.me ? S.me.participant_id : null, my = chipsOf(myId);
+  const mine = `<div class="card tight"><div class="cap">Мої Boosts</div>${my ? `<div class="stock-row">${my}</div>` : '<div class="dim" style="margin-top:6px">без Boosts</div>'}</div>`;
+
+  if (!allOk && !lateOk) {
+    const { data, error } = await sb.rpc('stage_boost_checks', { p_stage: S.stage.id });
+    if (error) console.warn('boosts:', error);
+    return { mine, others: error
+      ? '<div class="msg">Чужі Boosts закриті, доки їх не підтвердять усі або не мине дедлайн.</div>'
+      : checksHtml('chk-boosts-' + S.stage.id, (data || []).map(c => ({ name: c.display_name, done: c.confirmed, away: !c.joined && !c.confirmed, tiny: !c.joined && !c.confirmed ? 'ще не заходив' : '' })),
+        { note: 'Чужі Boosts відкриються всім, коли підтвердять усі або мине дедлайн.' }) };
   }
-  return html;
+  const rest = (parts.data || []).filter(p => p.id !== myId).sort((a, b) => byUk(a.display_name, b.display_name)), hide = cutRows(rest, 3, () => false);
+  return { mine, others: `<div class="card tight"><div class="cap">Boosts решти · ${rest.length}</div>
+    <p class="note-p" style="margin:4px 0 8px">${allOk ? 'Підтвердили всі' : 'Дедлайн минув'} — чужі Boosts відкриті. Пунктиром — уже використані: це видно, щойно відкривається ігровий день.</p>
+    ${cutBox('bs-' + S.stage.id, `<div class="two">${rest.map((p, i) => `<div class="bs-row${hide.has(i) ? ' more' : ''}"><b>${esc(p.display_name)}</b>${
+      byP[p.id] ? `<div class="stock-row">${chipsOf(p.id, true)}</div>` : ' <span class="dim">— без Boosts</span>'}</div>`).join('')}</div>`, hide.size, { ph: true })}</div>` };
+}
+
+// Підсумок дня: матчі + Rivals + Style + MVP по кожному учаснику. Стоїть НАД матчами (огляд на 15, №2) — щоб не гортати до нього весь день; лише коли день відкрито й є що рахувати.
+function gamesSummary({ open, list, rows, rp, sbd, mv, rOn, sOn, mOn, me }){
+  if (!open || !list.some(x => x.m.status === 'played')) return '';
+  const names = {};
+  const add = (id, name, k, v) => { const o = names[id] || (names[id] = { name, m: 0, r: 0, s: 0, v: 0 }); o.name = name; o[k] += (v || 0); };
+  for (const r of rows) if (r.participant_id && r.total_points != null) add(r.participant_id, r.display_name, 'm', r.total_points);
+  for (const r of (rp.data || [])) if (r.points != null) add(r.chooser_id, r.chooser_name, 'r', r.points);
+  for (const r of (sbd.data || [])) if (r.points != null) add(r.participant_id, r.display_name, 's', r.points);
+  for (const r of (mv.data || [])) if (names[r.participant_id]) add(r.participant_id, names[r.participant_id].name, 'v', r.points);   // як у Leaderboard: MVP входить у «Разом»
+  const tab = Object.entries(names).map(([id, o]) => ({ id, ...o, t: o.m + o.r + o.s + o.v })).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'uk'));
+  const rank = competitionRank(tab, x => x.t);
+  const hide = cutRows(tab, 5, x => x.id === me);
+  return `<div class="card"><h2>Підсумок ігрового дня</h2>${cutBox('sum-' + S.gw.gameweek_id, `<div class="tbl-wrap"><table class="lb" style="min-width:380px"><caption class="sr">Підсумок дня</caption>
+    <thead><tr><th class="l">№</th><th class="l">Учасник</th><th>Матчі</th>${rOn ? '<th>⚔️</th>' : ''}${sOn ? '<th>👔</th>' : ''}${mOn ? '<th>MVP</th>' : ''}<th>Разом</th></tr></thead>
+    <tbody>${tab.map((x, i) => `<tr class="${x.id === me ? 'me' : ''}${hide.has(i) ? ' more' : ''}"><td class="n l">${rank[i]}</td><td class="name">${esc(x.name)}</td><td class="n">${x.m}</td>${rOn ? `<td class="n">${x.r}</td>` : ''}${sOn ? `<td class="n">${x.s}</td>` : ''}${mOn ? `<td class="n">${x.v}</td>` : ''}<td class="n total">${x.t}</td></tr>`).join('')}</tbody></table></div>`, hide.size)}
+    <p class="note-p">Матчі — разом із бустами. ${rOn ? '⚔️ — очки Rivals. ' : ''}${sOn ? '👔 — очки Manager Style. ' : ''}${mOn ? 'MVP — очки за найкращий день.' : ''}</p></div>`;
 }
 
 // =====================================================================
@@ -2658,9 +2782,7 @@ async function viewGames(){
       ${absent.length ? `<div class="when" id="absent"><b>Не здали:</b> ${absent.map(esc).join(', ')}</div>` : ''}</div></div>` + recordsHtml(gwId);
 
   if (!open && !dayOff(gw)) {
-    html += `<div class="card tight"><div class="cap" style="margin-bottom:8px">Підтвердили · ${gw.confirmed_count} з ${gw.participant_count}</div>
-      <div class="checks">${[...checks].sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(c =>
-        `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'підтвердив' : 'ще ні'}</span></span>`).join('')}</div></div>`;
+    html += dayChecks(gw, checks);
   }
 
   // Матчі → рядки учасників.
@@ -2671,9 +2793,12 @@ async function viewGames(){
   }
   const list = [...byMatch.values()].sort((a, b) => a.m.position - b.m.position);
   const manyComps = compsDiffer(list.map(x => x.m));
+  html += gamesSummary({ open, list, rows, rp, sbd, mv, rOn, sOn, mOn, me });
+  if (list.length > 1 && list.some(x => x.who.length > FEW)) html += `<div class="fold-bar ph-only"><button type="button" class="btn sm" data-more-all="gm-">Показати всі прогнози</button></div>`;
   for (const { m, who } of list) {
     const played = m.status === 'played';
-    const sorted = who.slice().sort((a, b) => ((b.total_points ?? -1) - (a.total_points ?? -1)) || a.display_name.localeCompare(b.display_name, 'uk'));
+    const sorted = who.slice().sort((a, b) => ((b.total_points ?? -1) - (a.total_points ?? -1)) || byUk(a.display_name, b.display_name));
+    const hide = cutRows(sorted, 3, r => r.participant_id === me);      // телефон: мій рядок і трійка найкращих
     html += `<article class="match" aria-label="${esc(m.home_team)} — ${esc(m.away_team)}">
       <div class="match-meta"><span>${esc(matchWhen(m.kickoff_at))}</span>${manyComps && m.competition ? `<span class="tag">${esc(m.competition)}</span>` : ''}${isOff(m) ? offTag : ''}${fixedTag(m.match_id)}</div>
       <div class="match-body gm">
@@ -2684,45 +2809,29 @@ async function viewGames(){
         <div class="team away">${esc(m.away_team)}</div>
       </div>
       ${resExtra(m) ? `<div class="res-extra">${resExtra(m)}</div>` : ''}
-      ${sorted.length ? `<div class="gm-who">${sorted.map(r => {
-        const mine = r.participant_id === me;
+      ${sorted.length ? cutBox('gm-' + m.match_id, `<div class="gm-who${sorted.length > 3 ? ' two' : ''}${played ? '' : ' np'}">${sorted.map((r, i) => {
         const has = r.pred_home != null && r.pred_away != null;
         const sc = has ? `${r.pred_home}:${r.pred_away}${r.boost_code === 'double_predict' && r.pred_home_2 != null ? ` / ${r.pred_home_2}:${r.pred_away_2}` : ''}` : '—';
-        return `<div class="nm${mine ? ' me' : ''}">${esc(r.display_name)}${r.boost_code ? ` <span class="bchip static" style="--bc:${boostColor(r.boost_code)};min-height:28px;padding:0 9px;font-size:12px;margin-left:6px">${esc(typeOf(r.boost_code).title)}</span>` : ''}</div>
-          <div class="pr">${sc}</div><div class="pt">${played && r.total_points != null ? '+' + r.total_points : ''}</div>
-          ${played && r.breakdown && r.breakdown.note ? `<div class="bx faint" style="font-size:12.5px">${esc(r.breakdown.note)}</div>` : ''}`;
-      }).join('')}</div>` : isOff(m) ? '' : `<div class="faint" style="margin-top:10px;font-size:13.5px">Прогнози цього матчу поки закриті.</div>`}
+        return `<div class="gw${r.participant_id === me ? ' me' : ''}${hide.has(i) ? ' more' : ''}"><div class="nm">${esc(r.display_name)}${r.boost_code ? ` <span class="bchip static" style="--bc:${boostColor(r.boost_code)}">${esc(typeOf(r.boost_code).title)}</span>` : ''}</div>
+          <div class="pr">${sc}</div>${played ? `<div class="pt${r.total_points > 0 ? ' hit' : ''}">${r.total_points != null ? '+' + r.total_points : ''}</div>` : ''}
+          ${played && r.breakdown && r.breakdown.note ? `<div class="bx">${esc(r.breakdown.note)}</div>` : ''}</div>`;
+      }).join('')}</div>`, hide.size, { ph: true }) : isOff(m) ? '' : `<div class="faint" style="margin-top:10px;font-size:13.5px">Прогнози цього матчу поки закриті.</div>`}
     </article>`;
-  }
-
-  // Підсумок дня: матчі + Rivals + Style по кожному учаснику (лише коли день відкрито й є що рахувати).
-  const anyPlayed = list.some(x => x.m.status === 'played');
-  if (open && anyPlayed) {
-    const names = {};
-    const add = (id, name, k, v) => { const o = names[id] || (names[id] = { name, m: 0, r: 0, s: 0, v: 0 }); o.name = name; o[k] += (v || 0); };
-    for (const r of rows) if (r.participant_id && r.total_points != null) add(r.participant_id, r.display_name, 'm', r.total_points);
-    for (const r of (rp.data || [])) if (r.points != null) add(r.chooser_id, r.chooser_name, 'r', r.points);
-    for (const r of (sbd.data || [])) if (r.points != null) add(r.participant_id, r.display_name, 's', r.points);
-    for (const r of (mv.data || [])) if (names[r.participant_id]) add(r.participant_id, names[r.participant_id].name, 'v', r.points);   // як у Leaderboard: MVP входить у «Разом»
-    const tab = Object.entries(names).map(([id, o]) => ({ id, ...o, t: o.m + o.r + o.s + o.v })).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'uk'));
-    const rank = competitionRank(tab, x => x.t);
-    html += `<div class="card"><h2>Підсумок ігрового дня</h2><div class="tbl-wrap"><table class="lb" style="min-width:380px"><caption class="sr">Підсумок дня</caption>
-      <thead><tr><th class="l">№</th><th class="l">Учасник</th><th>Матчі</th>${rOn ? '<th>⚔️</th>' : ''}${sOn ? '<th>👔</th>' : ''}${mOn ? '<th>MVP</th>' : ''}<th>Разом</th></tr></thead>
-      <tbody>${tab.map((x, i) => `<tr class="${x.id === me ? 'me' : ''}"><td class="n l">${rank[i]}</td><td class="name">${esc(x.name)}</td><td class="n">${x.m}</td>${rOn ? `<td class="n">${x.r}</td>` : ''}${sOn ? `<td class="n">${x.s}</td>` : ''}${mOn ? `<td class="n">${x.v}</td>` : ''}<td class="n total">${x.t}</td></tr>`).join('')}</tbody></table></div>
-      <p class="note-p">Матчі — разом із бустами. ${rOn ? '⚔️ — очки Rivals. ' : ''}${sOn ? '👔 — очки Manager Style. ' : ''}${mOn ? 'MVP — очки за найкращий день.' : ''}</p></div>`;
   }
 
   // Rivals і Style дня окремими списками.
   if (open && rOn && (rp.data || []).length) {
-    html += `<div class="card tight"><div class="cap">⚔️ Дуелі дня</div><div class="pairs">${rp.data.slice().sort((a, b) => a.chooser_name.localeCompare(b.chooser_name, 'uk')).map(r =>
+    html += `<div class="card tight"><div class="cap">⚔️ Дуелі дня</div><div class="pairs two">${rp.data.slice().sort((a, b) => a.chooser_name.localeCompare(b.chooser_name, 'uk')).map(r =>
       `<div class="pair"><div><b>${esc(r.chooser_name)}</b> <span class="faint">проти</span> ${esc(r.rival_name)}</div><div>${rivalMark(r.status, r.points)}</div></div>`).join('')}</div></div>`;
   }
   if (open && sOn && (sbd.data || []).length) {
-    html += `<div class="card tight"><div class="cap">👔 Стилі дня</div><div class="pairs">${sbd.data.slice().sort((a, b) => a.display_name.localeCompare(b.display_name, 'uk')).map(r =>
-      `<div class="pair"><div><b>${esc(r.display_name)}</b> <span class="faint">·</span> ${styleFace(r, 18)}${esc(r.style_title)}</div><div class="${r.points > 0 ? 'res-w' : 'res-n'}">${r.scored ? '+' + r.points : 'очікує'}</div></div>`).join('')}</div></div>`;
+    const st = sbd.data.slice().sort((a, b) => ((b.points ?? -1) - (a.points ?? -1)) || byUk(a.display_name, b.display_name)), hide = cutRows(st, 3, r => r.participant_id === me);
+    html += `<div class="card tight"><div class="cap">👔 Стилі дня</div>${cutBox('st-' + gwId, `<div class="pairs two">${st.map((r, i) =>
+      `<div class="pair${hide.has(i) ? ' more' : ''}"><div><b${r.participant_id === me ? ' style="color:var(--t-accent-soft)"' : ''}>${esc(r.display_name)}</b> <span class="faint">·</span> ${styleFace(r, 18)}${esc(r.style_title)}</div><div>${stylePts(r)}</div></div>`).join('')}</div>`, hide.size, { ph: true })}</div>`;
   }
 
   $('view').innerHTML = html;
+  moreAllLabel();
   $('view').querySelectorAll('[data-gw]').forEach(b => { b.onclick = () => { S.gw = S.gameweeks.find(g => g.gameweek_id === b.dataset.gw); go('games'); }; });
   $('view').querySelectorAll('nav.nav-row').forEach(centerActive);
 }
@@ -2872,7 +2981,10 @@ async function viewMvp(){
   const key = {};   // participant_id -> person_key (як у root_prize_board: profile_id або імʼя)
   (pp.data || []).forEach(p => { key[p.id] = p.profile_id ? String(p.profile_id) : p.display_name; });
   const stageOf = {}; stages.forEach((s, i) => { stageOf[s.id] = { s, i }; });
-  const dayTitle = {}; (gw.data || []).forEach(g => { dayTitle[g.id] = g.title || ('день ' + g.number); });
+  // «KPO · матч 1» → «KPO · 1». Назва етапу поруч — лише коли без неї два дні звались би однаково.
+  const dayTitle = {}; (gw.data || []).forEach(g => { dayTitle[g.id] = (g.title || ('день ' + g.number)).replace(/·\s*матч\s+(?=\d)/i, '· ').replace(/\s*·\s*/g, '\u00a0·\u00a0'); });
+  const twins = new Set(Object.values(dayTitle)).size < Object.keys(dayTitle).length;
+  const dayName = (a) => (twins ? stageLabel((stageOf[a.tournament_id] || {}).s || S.stage) + ' · ' : '') + (dayTitle[a.gameweek_id] || ('день ' + a.gameweek_number));
   const awards = (mb.data || []).slice().sort((a, b) =>
     ((stageOf[a.tournament_id] || {}).i ?? 99) - ((stageOf[b.tournament_id] || {}).i ?? 99) || a.gameweek_number - b.gameweek_number);
   const byDay = {}; awards.forEach(a => { (byDay[a.gameweek_id] = byDay[a.gameweek_id] || []).push(a); });
@@ -2880,7 +2992,7 @@ async function viewMvp(){
   awards.forEach(a => {
     const k = key[a.participant_id] || a.display_name;
     const mates = (byDay[a.gameweek_id] || []).filter(x => x.participant_id !== a.participant_id).map(x => x.display_name);
-    (hist[k] = hist[k] || []).push({ stage: stageLabel((stageOf[a.tournament_id] || {}).s || S.stage), day: dayTitle[a.gameweek_id] || ('день ' + a.gameweek_number), pts: a.points, ex: a.exact_count, mates });
+    (hist[k] = hist[k] || []).push({ day: dayName(a), pts: a.points, ex: a.exact_count, mates });
   });
 
   const people = (pb.data || []).map(r => ({ k: r.person_key, name: r.display_name, n: Number(r.mvp_count) || 0 }))
@@ -2901,13 +3013,15 @@ async function viewMvp(){
     <p class="mech-note" style="margin-top:0">Нагорода MVP — за кожен ігровий день усіх етапів, фінал теж. Рахується від очок за день: матчі й бусти + Manager Style (де він є); при рівності — точні рахунки; рівно й там — MVP усі, хто ділить перше місце. За кожну нагороду — +${S.mvpPts} в залік. Грошових призів за цю номінацію поки нема.</p>`;
   if (!people.length) html += `<p class="dim" style="margin:0">Складу ще нема.</p>`;
   else if (!total) html += `<p class="dim" style="margin:0">Жодного MVP ще нема — перша нагорода зʼявиться, щойно закриється перший ігровий день.</p>`;
-  html += people.map((p, ix) => {
+  // Без нагород — під кнопкою: дванадцять однакових нулів нічого не кажуть (огляд на 15, №17). Свій рядок видно завжди.
+  const zero = people.length > FEW ? people.filter(p => !p.n && p.name !== myName) : [], hide0 = new Set(zero.length > 2 ? zero : []);
+  html += cutBox('mvp-zero', people.map((p, ix) => {
     const first = total > 0 && label[ix].pos === 1;
     const h = hist[p.k] || [];
     const hx = h.length ? `<button type="button" class="mvp-hx" data-hx="${ix}" aria-expanded="false" aria-controls="hx-${ix}" aria-label="Звідки цифра: історія нагород ${esc(p.name)}">ⓘ</button>` : '';
-    return `<div class="mvp-nom${first ? ' first' : ''}${p.name === myName ? ' me' : ''}"><span class="r">${total > 0 ? esc(label[ix].text) + (first ? ' 🥇' : '') : ''}</span><span class="n">${esc(p.name)}</span><span class="c">${p.n}${hx}</span></div>
-      ${h.length ? `<div class="mvp-hist" id="hx-${ix}" hidden>${h.map(x => `<div><span class="d">${esc(x.stage)} · ${esc(x.day)}</span> — +${x.pts}, точних ${x.ex}${x.mates.length ? ` · спільний MVP з ${esc(x.mates.join(', '))}` : ''}</div>`).join('')}</div>` : ''}`;
-  }).join('');
+    return `<div class="mvp-nom${first ? ' first' : ''}${p.name === myName ? ' me' : ''}${hide0.has(p) ? ' more' : ''}"><span class="r">${total > 0 ? esc(label[ix].text) + (first ? ' 🥇' : '') : ''}</span><span class="n">${esc(p.name)}</span><span class="c">${p.n}${hx}</span></div>
+      ${h.length ? `<div class="mvp-hist" id="hx-${ix}" hidden>${h.map(x => `<div><span class="d">${esc(x.day)}</span> — +${x.pts}, точних ${x.ex}${x.mates.length ? ` · спільний MVP з ${esc(x.mates.join(', '))}` : ''}</div>`).join('')}</div>` : ''}`;
+  }).join(''), hide0.size, { more: total ? `Показати ще ${hide0.size} без MVP` : 'Показати весь склад' });
   html += `</div>`;
 
   // Журнал днів: хто став MVP у кожному дні
@@ -2915,7 +3029,7 @@ async function viewMvp(){
   if (days.length) {
     html += `<div class="card"><h2>Журнал днів</h2><div class="tbl-wrap"><table class="lb" style="min-width:420px"><caption class="sr">MVP по ігрових днях</caption>
       <thead><tr><th class="l">День</th><th class="l">MVP</th><th>Очок за день</th><th>Точних</th><th>Нагорода</th></tr></thead>
-      <tbody>${days.map(d => { const a = d[0]; return `<tr><td class="l">${esc(stageLabel((stageOf[a.tournament_id] || {}).s || S.stage))} · ${esc(dayTitle[a.gameweek_id] || '')}</td>
+      <tbody>${days.map(d => { const a = d[0]; return `<tr><td class="l">${esc(dayName(a))}</td>
         <td class="name">${esc(d.map(x => x.display_name).join(', '))}</td><td class="n">${a.match_points}</td><td class="n">${a.exact_count}</td><td class="n award">+${a.points}</td></tr>`; }).join('')}</tbody></table></div>
       <p class="note-p">«Очок за день» — сума дня, від якої рахувався MVP. Дні без жодного очка в усіх MVP не мають.</p></div>`;
   }
