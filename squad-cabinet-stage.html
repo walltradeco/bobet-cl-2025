@@ -71,6 +71,11 @@ header{border-bottom:1px solid var(--line);background:rgba(12,19,16,.86);backdro
 .hstats{display:flex;gap:12px 16px;flex-wrap:wrap;flex:1 1 auto}   /* 11.10: бренд «Squad Mode» прибрано — шапка = лише картки Мій Банк і Squad Price; профіль/кнопки — у рядку вкладок */
 /* 04.12 (Богдан обрав «згорнути в рядок», аудит Impeccable P2): на телефоні шапка = Мій Банк і Squad Price в один рядок, тап по ▾ показує розклад Банку й ріст складу */
 .hfold{display:none}
+.hout{display:none}   /* 782: адмін сайту поза складом — замість грошей один рядок пояснення */
+.hstats.out>.hbox,.hstats.out>.hfold{display:none!important}
+.hstats.out>.hout{display:flex;flex-direction:column;gap:3px;flex:1 1 auto;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);font-size:14px;line-height:1.45}
+.hstats.out>.hout b{font-size:16px;color:var(--text)}
+.hstats.out>.hout span{color:var(--text-dim)}
 @media(max-width:600px){
   .hstats{flex-wrap:nowrap;align-items:stretch;gap:8px}
   .hstats .hbox{flex:1 1 0;min-width:0;padding:8px 10px;gap:6px 14px}
@@ -1203,6 +1208,7 @@ details.dpp{background:var(--panel2);padding:8px 12px;margin:0 0 8px;border-radi
       <div class="hstats">
       <div class="hbox bank" id="h-bank-box"><div class="hcol main"><span class="k">Мій Банк<button type="button" class="tipi" id="h-bank-tip" aria-label="Пояснення" hidden>i</button></span><span class="v tnum" id="h-bank">—</span></div><div class="hparts" id="h-bank-parts"></div></div>
       <div class="hbox" id="h-price-box"><div class="hcol main"><span class="k">Squad Price<button type="button" class="tipi" id="h-price-tip" aria-label="Пояснення">i</button></span><span class="v tnum" id="h-price">—</span></div><div class="hparts" id="h-price-parts"></div></div>
+      <div class="hout" id="h-out"><b>⚙ Ти ведеш цей турнір, але не граєш у ньому</b><span>Тебе нема в таблицях, Rivals і призових. Ролі, зарплати й склади до дедлайну приховані, як і від решти учасників.</span></div>
       <button type="button" class="hfold" id="h-fold" aria-expanded="false" aria-label="Показати розклад Банку і ріст складу">▾</button>
       </div>
     </div>
@@ -1341,6 +1347,10 @@ function scheduleMarketOpen(){   // у момент market_opens_at розбло
 }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S && S.tour && S._wasPre && !preMarket()){ S._wasPre=false; try{ modalClose(); go(S.tab,true,true); }catch(e){} } });
 
+// ── 23.12 (782): «ВЕДУ ТУРНІР, АЛЕ НЕ ГРАЮ» — адмін сайту, якого нема серед учасників: Адмінка + 4 вкладки перегляду, без «Мій склад», «Ринок» і «Колекція»,
+// без грошей у шапці, питань преси й кнопок угод. S.me.id = нульовий id: усі запити «мого» чесно дають порожньо; у таблицях, Rivals і призових його нема, бо нема рядка учасника.
+const OUT_ID='00000000-0000-0000-0000-000000000000', OUT_TABS=['admin','stats','table','news','prizes'];
+const OUT=()=>!!(S.me && S.me.outside);
 // ── СТАРТ ──
 const SQUAD_KEY='squad_stage';   // 24.11: STAGE читає ТЕСТОВИЙ турнір; на PROD promote.py підміняє на 'squad2026'
 async function boot(){
@@ -1367,14 +1377,24 @@ async function boot(){
     $('tabs').innerHTML=''; $('view').innerHTML=`<div class="card"><h2>Squad-турнір ще не відкрито</h2><p class="dim">Турніру «${esc(SQUAD_KEY)}» немає або він ще не відкритий.</p></div>`;
     return;
   }
-  // я в цьому турнірі?
-  const { data:me } = await sb.rpc('me', { p_tournament:S.tour.id });
-  if(!me || !me.length){
+  // я в цьому турнірі? 23.12 (782): паралельно — чи веду я його. Адмін сайту може вести турнір, не граючи в ньому (рядка учасника нема).
+  // Нема функції (782 не залито) або помилка → acc=null, усе як раніше.
+  const [{ data:me }, acc] = await Promise.all([ sb.rpc('me', { p_tournament:S.tour.id }),
+    Promise.resolve(sb.rpc('squad_admin_access', { p_tournament:S.tour.id })).then(r=>(r && !r.error && r.data && r.data.admin===true)?r.data:null).catch(()=>null) ]);
+  if((!me || !me.length) && !(acc && acc.plays===false)){
     $('screen-login').classList.remove('hide');
     return msg($('login-msg'),'Тебе немає серед учасників цього турніру');
   }
-  S.me = me[0];
-  S.me.id = S.me.participant_id;   // ⚠️ me() віддає колонку participant_id; увесь код кабінету чекає .id
+  if(me && me.length){
+    S.me = me[0];
+    S.me.id = S.me.participant_id;   // ⚠️ me() віддає колонку participant_id; увесь код кабінету чекає .id
+    if(acc) S.me.is_admin = true;    // адмін сайту грає, але прапорця «адмін турніру» в його рядку нема
+  } else {
+    S.me = { id:OUT_ID, participant_id:OUT_ID, display_name:acc.name||'Адмін', is_admin:true, outside:true };
+    if(!OUT_TABS.includes(S.tab)) S.tab='admin';
+  }
+  S.siteAdmin = !!(acc && acc.site);   // може зняти себе зі складу: право вести турнір лишається (сервер — 782)
+  S.myEmail = String((session.user && session.user.email)||'').toLowerCase();
   S.myProfile = session.user.id;   // = profiles.id (auth.uid) — для карток/рамок (акаунт-рівень, крос-ліга)
   if(!S.me.is_admin && preCabinet()){ showOpenSplash(); return; }   // 747: турнір ще не відкрито (сб 09:00) — друзям екран-заслонка, адмін проходить
   if(S.ro){ try{ S.final=(await sbSel(`market_final_pub?tournament_id=eq.${S.tour.id}&select=finished_at,winner_names,snapshot`))[0]||null; }catch(e){ S.final=null; } }   // 719: знімок підсумків (нема вьюхи → банер без переможця)
@@ -1533,7 +1553,7 @@ async function loadRefs(){
     // 604 «Відслідковую»: МОЇ відстежувані гравці цього турніру (приватна таблиця, RLS «лише свої»). Нема таблиці (604 не залито) → зірочки й вкладка ховаються
     (async()=>{ S.watch=new Set(); S.watchReady=false;
       try{ const w = await sbSel(`market_watchlist?tournament_id=eq.${T}&participant_id=eq.${ME}&select=player_id`);
-           w.forEach(x=>S.watch.add(x.player_id)); S.watchReady=true; }catch(e){ S.watch=new Set(); S.watchReady=false; } })(),
+           w.forEach(x=>S.watch.add(x.player_id)); S.watchReady=!OUT(); }catch(e){ S.watch=new Set(); S.watchReady=false; } })(),
   ]);
   // після всіх запитів: мої контракти → у гравців (роль/зарплата/позначка)
   S.players.forEach(p=>{ const c=S.myContracts[p.id]; if(c){ p.wage_per_round=c.wage_per_round; p.role=c.role||'main'; p.marked=!!c.marked; } });
@@ -1550,6 +1570,7 @@ async function loadRefs(){
 // виклик дії ринку: RPC → показати результат → перезавантажити
 async function act(fn, args, okMsg, opts){
   if(S.ro){ alert('🏁 Турнір завершено — кабінет у режимі перегляду, змінити нічого не можна.'); return; }   // 719 (адмін-дії йдуть через admCall, не тут)
+  if(OUT()){ alert('Ти ведеш цей турнір, але не граєш у ньому: дії на ринку й зі складом — лише для учасників.'); return; }   // 782: страховка — кнопок нема, сервер відмовив би так само
   if(preMarket() && /^market_(buynow|sell|buy_listing|list_player|start_auction|place_bid|propose_transfer|propose_exchange|extend_contract)$/.test(fn)){ alert(preTxtPlain()); return; }   // 747: страховка — кнопки блокуються раніше, сервер відмовив би так само
   const { data, error } = await sb.rpc(fn, args);
   if(error){ alert('⛔ ' + (error.message||'').replace(/^.*?(Squad: )/, '$1')); return; }
@@ -1652,6 +1673,7 @@ function renderFinalBar(){
 function renderTabs(){
   const tabs=[['my','🏟','Мій склад'],['market','💱','Ринок'],['stats','📊','Статистика'],['table','🏆','Таблиця & Матчі'],['collection','📇','Колекція'],['news','📰','News & Press'],['prizes','💰','Призові']];   // 13.11 (SQL 714): калькулятор призових
   if(S.me && S.me.is_admin) tabs.push(['admin','⚙','Адмінка']);
+  if(OUT()) tabs.splice(0, tabs.length, ...OUT_TABS.map(k=>tabs.find(t=>t[0]===k)));   // 782: веду, але не граю — Адмінка перша, далі лише перегляд
   $('tabs').innerHTML = tabs.map(([k,ic,t])=>`<button class="tab" data-tab="${k}" aria-selected="${k===S.tab}"><span class="ic">${ic}</span>${t}</button>`).join('');
   [...$('tabs').querySelectorAll('button')].forEach(b=>b.onclick=()=>go(b.dataset.tab));
   paintAdmDot(); admBadgeRefresh(false);   // 23.10: крапка 🔴/🟡 «що горить» на вкладці «Адмінка» (раз на хвилину)
@@ -1719,6 +1741,8 @@ document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closes
 // шапка: Банк (сума + розклад; публічна лише сума) + Squad Price (зміна за вікенд, Σ% і 💼 — лише те, що заробили гравці, поки були в моєму складі) + аватар/ім'я
 function renderHeader(){
   if(!S.me) return;
+  const hs=document.querySelector('.hstats'); if(hs) hs.classList.toggle('out',OUT());
+  if(OUT()){ const n=S.me.display_name||'—'; $('my-name').textContent=n; $('h-av').textContent=(n.trim()[0]||'—').toUpperCase(); return; }   // 782: грошей і складу нема — у шапці лише напис
   const mine=S.players.filter(p=>p.owner_participant_id===S.me.id);
   const price=mine.reduce((s,p)=>s+(p.market_value_current||0),0);
   const sgn=n=>n>0?'+':n<0?'−':'', eAbs=v=>'€'+(Math.abs(v)/1e6).toFixed(1)+'M';
@@ -1756,11 +1780,14 @@ function renderHeader(){
           // 06.11 (Богдан): у підказці — приріст у € по кожному закритому вікенду («Вікенд 1: …, Вікенд 2: …»), як у Σ %
           const byTour = mineMg.length? '\nПо вікендах:\n'+mineMg.map(x=>{ const dd=+x.delta_eur||0; return `Вікенд ${rNum(x.round_id)}: ${sgn(dd)}${eAbs(dd)}`; }).join('\n')+'\n' : ' ';
           const d=+ms.delta_eur||0, hyb=(ms.final_metric==='hybrid'), roi=(mgOn && hyb && ms.roi_sum!=null)? +ms.roi_sum : null;   // 06.11 (Богдан): ROI — лише коли менеджмент увімкнено (разом із 💼); без нього лишається тільки приріст у €
+          // 22.12 (Богдан): шкала 💼 — з налаштувань турніру (типова з SQL 780 — 10/8/6/4/2), а не зашита в тексті; вимкнена (нулі) чи невідома → без дужок
+          const mgFin=((S.cfg||{}).mgmt_final_points||[]).filter(v=>+v>0), mgN=+(S.cfg||{}).mgmt_total_rounds||0;
+          const mgPtsTxt=mgFin.length? ` (${mgFin.join('/')} очок за місце наприкінці ${mgN?mgN+' вікендів':'турніру'})` : '';
           const tip = !mgOn
             ? 'Ріст складу за турнір: скільки € додав (або втратив) твій склад по ЗАКРИТИХ вікендах — сума приросту вартості складу за кожен вікенд, коли гравці були в твоєму лайнапі.'+byTour+'Покупки й продажі вже закритих вікендів її не змінюють. Поточний вікенд додається після закриття.'
             : hyb
-            ? 'Ріст складу за турнір: скільки € додав (або втратив) твій склад по ЗАКРИТИХ вікендах — сума приросту вартості складу за кожен вікенд, коли гравці були в твоєму лайнапі.'+byTour+'Друге число (%) — сума по вікендах від «ріст ÷ вартість складу на старті вікенду» (скільки % складу ти виростив). 💼 «Менеджер турніру» (20/14/8/4/2 очок за місце наприкінці 6 вікендів) рахується з обох показників порівну: і € росту, і % складу порівнюються з іншими учасниками (розрахунок з числами — на борді, вкладка General · Management). Покупки й продажі вже закритих вікендів його не змінюють. Поточний вікенд сюди додається після закриття.'
-            : 'Ріст складу за турнір: скільки € додав (або втратив) твій склад по ЗАКРИТИХ вікендах — сума приросту вартості складу за кожен вікенд, коли гравці були в твоєму лайнапі.'+byTour+'Це те число, за яким рахується 💼 «Менеджер турніру» (20/14/8/4/2 очок за місце наприкінці 6 вікендів). Покупки й продажі вже закритих вікендів його не змінюють. Поточний вікенд сюди додається після закриття.';
+            ? 'Ріст складу за турнір: скільки € додав (або втратив) твій склад по ЗАКРИТИХ вікендах — сума приросту вартості складу за кожен вікенд, коли гравці були в твоєму лайнапі.'+byTour+'Друге число (%) — сума по вікендах від «ріст ÷ вартість складу на старті вікенду» (скільки % складу ти виростив). 💼 «Менеджер турніру»'+mgPtsTxt+' рахується з обох показників порівну: і € росту, і % складу порівнюються з іншими учасниками (розрахунок з числами — на борді, вкладка General · Management). Покупки й продажі вже закритих вікендів його не змінюють. Поточний вікенд сюди додається після закриття.'
+            : 'Ріст складу за турнір: скільки € додав (або втратив) твій склад по ЗАКРИТИХ вікендах — сума приросту вартості складу за кожен вікенд, коли гравці були в твоєму лайнапі.'+byTour+'Це те число, за яким рахується 💼 «Менеджер турніру»'+mgPtsTxt+'. Покупки й продажі вже закритих вікендів його не змінюють. Поточний вікенд сюди додається після закриття.';
           return col((mgOn?'💼 ':'')+'Ріст складу · турнір', ms.rounds_done? `${d>=0?'▲':'▼'} ${sgn(d)}${eAbs(d)}${roi!=null? ` · ${roi>=0?'+':'−'}${Math.abs(roi*100).toFixed(1)}%` : ''}` : 'після 1-го вікенду', ms.rounds_done? (d>=0?'up':'down') : '', tip); })() + sigCol;   // порядок: Ріст складу · турнір → Сума % гравців · турнір
   const nm=S.me.display_name||'—';
   const mn=$('my-name'); if(mn) mn.textContent=nm;
@@ -1820,6 +1847,7 @@ document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closes
 setInterval(()=>{ if(!document.hidden && S && S.tour && naWanted()) naSync(true); },60000);
 async function go(tab, quiet, noSnap){
   if(S.me && !S.me.is_admin && preCabinet()) return;   // 25.11 (S0.5): до cabinet_opens_at не-адмін лишається на заслонці — інакше softRefresh/scheduleMarketOpen після повернення на вкладку (Крамниця/Профіль → назад) перемальовували кабінет поверх неї
+  if(OUT() && !OUT_TABS.includes(tab)) tab='admin';   // 782: вкладок гравця нема
   if(!noSnap) snapDraft();   // 16.11: йдемо з редактора складу (або перемальовуємо його) — чернетка запамʼятовується до повернення
   if(S.tab!==tab){ S.ctour=null; S.rrp=null; }   // 15.10: нова вкладка — чіп вікенду знову за замовчуванням (відкритий вікенд)
   S.tab=tab; if(!quiet) renderTabs(); renderHeader(); renderFinalBar();   // тихе перемальовування (Rivals): вкладки не чіпаємо
@@ -4589,8 +4617,9 @@ function injuryBadge(p){
 }
 // overlay-варіант для великої картки (squadCardHTML)
 // 20.10 (Богдан): на самій картці травму/дискваліфікацію НЕ показуємо — вони лише в «Детальній картці» (infо-смуга «Травмований»)
-function ownerNoteHTML(p){ return `<p class="mnote" style="margin:0">Власник: <b>${esc(S.names[p.owner_participant_id]||'—')}</b> · угоди <b>публічні</b> — інші теж можуть запропонувати; він обере.</p>`; }
+function ownerNoteHTML(p){ return OUT()?'':`<p class="mnote" style="margin:0">Власник: <b>${esc(S.names[p.owner_participant_id]||'—')}</b> · угоди <b>публічні</b> — інші теж можуть запропонувати; він обере.</p>`; }
 function actionsHTML(p,ctx){
+  if(OUT()) return `<p class="mnote" style="margin:0">Ти ведеш турнір, але не граєш: купівля, ставки й обміни — лише для учасників.</p>`;   // 782
   const {owned,free,au,mv}=ctx, cfg=S.cfg||{};
   if(owned){
     const proceeds=Math.round(mv*(1-(cfg.sell_pct??0.05)));
@@ -5563,7 +5592,7 @@ function viewStats(){
     <div class="mf"><select id="sf-league"><option value="">Ліга: усі (${leagues.length})</option>${leagues.map(l=>opt(l,leagueEn(l),F.league)).join('')}</select></div>
     <div class="mf"><select id="sf-club"><option value="">Клуб: усі (${clubs.length})</option>${clubs.map(c=>opt(c.id,c.name,F.club)).join('')}</select></div>
     <div class="mf"><select id="sf-pos"><option value="">Позиція: усі</option>${['G','D','M','F'].map(x=>opt(x,posCat(x),F.pos)).join('')}</select></div>
-    <div class="mf"><select id="sf-own">${[['','Власник: усі'],['free','Вільні'],['owned','У складах'],['mine','Мої']].map(([v,tx])=>opt(v,tx,F.own)).join('')}</select></div>
+    <div class="mf"><select id="sf-own">${[['','Власник: усі'],['free','Вільні'],['owned','У складах'],['mine','Мої']].filter(x=>x[0]!=='mine'||!OUT()).map(([v,tx])=>opt(v,tx,F.own)).join('')}</select></div>
     ${(filtered||F.round)?'<button class="mini ghost" id="sf-reset">Скинути</button>':''}
     <span class="dim" style="margin-left:auto;font-size:12px">у вибірці: ${pool.length} з ${all.length}</span>
   </div>`;
@@ -5682,7 +5711,7 @@ function renderNews(){
   col.innerHTML=`
     <div class="head2"><h2>News</h2><span class="sub">подієвий лог ринку · ${rows.length} подій · суми угод публічні, бюджети приватні · показано ${list.length}</span></div>
     <div class="news-filters">
-      <div class="subtabs"><button data-ns="all" class="${f.sub==='all'?'on':''}">Усі</button><button data-ns="mine" class="${f.sub==='mine'?'on':''}">Мої</button></div>
+      <div class="subtabs"><button data-ns="all" class="${f.sub==='all'?'on':''}">Усі</button>${OUT()?'':`<button data-ns="mine" class="${f.sub==='mine'?'on':''}">Мої</button>`}</div>
       <select id="newsPl"><option value="">Гравець: усі</option>${plOpts.map(([id,nm])=>`<option value="${id}"${f.player===id?' selected':''}>${esc(nm)}</option>`).join('')}</select>
     </div>
     <div class="news-feed">${list.length?newsGrouped(list,true):'<div class="soon">Подій ще немає — вони зʼявляться, щойно на ринку почнуться дії (купівля/аукціон/трансфер/обмін).</div>'}</div>`;
@@ -5708,7 +5737,7 @@ const PR=()=>S.press||(S.press={mine:[],feed:[],thoughts:[],thReady:false,ready:
 const prClosed=id=>{ const r=(S.rounds||[]).find(x=>x.id===id); return !r || !!r.results_entered_at; };   // Вікенд не знайдено → вважаємо закритим (безпечніше)
 const prOpenList=()=> PR().ready ? PR().mine.filter(q=>q.is_open) : [];
 function pressSync(minGap){
-  const P=PR(); if(!S.tour||!S.me) return Promise.resolve();
+  const P=PR(); if(!S.tour||!S.me||OUT()) return Promise.resolve();   // 782: хто не грає — питань не має
   if(P.syncP) return P.syncP;
   if(P.syncAt && Date.now()-P.syncAt<(minGap||300000)) return Promise.resolve();
   P.syncAt=Date.now();
@@ -5806,9 +5835,9 @@ function renderPressCol(){
     const dt=prRoundDates(g.rid);
     return `<div class="gw-group${coll?' collapsed':''}"><h3 class="gw-head" data-pr-gw="${g.rid}" title="Згорнути / розгорнути"><span class="caret"></span><span>Вікенд ${esc(g.n)}${dt?' · '+esc(dt):''}</span><span class="gw-cnt">${g.items.length}</span></h3><div class="gw-body">${g.items.sort((a,b)=>b.at-a.at).map(x=>x.html).join('')}</div></div>`;
   }).join('') : '<div class="pnote">Відповідей ще немає.</div>';
-  const none=open.length?'':`<div class="pnote">${P.mine.length?'Усі твої питання розібрано. ':'Питань для тебе поки немає. '}Нові зʼявляються після угод на ринку (купівля, аукціон, продаж, обмін), після закритого Вікенду (хто з твого складу був найкращим, чи влучив капітан, чи резерв переграв стартера) і дуелей Rivals; коли склади Вікенду відкриті (усі підтвердили або минув дедлайн) — ще про твій склад і склади суперників: капітана, буст, зірку чи найдорожчого гравця.</div>`;
+  const none=(open.length||OUT())?'':`<div class="pnote">${P.mine.length?'Усі твої питання розібрано. ':'Питань для тебе поки немає. '}Нові зʼявляються після угод на ринку (купівля, аукціон, продаж, обмін), після закритого Вікенду (хто з твого складу був найкращим, чи влучив капітан, чи резерв переграв стартера) і дуелей Rivals; коли склади Вікенду відкриті (усі підтвердили або минув дедлайн) — ще про твій склад і склади суперників: капітана, буст, зірку чи найдорожчого гравця.</div>`;
   const qs=open.length?`<div class="prc"><h2>Твої питання · ${open.length}</h2><div class="pnote">Пиши що хочеш — вільним текстом. Натиснеш «Відповісти» — відповідь одразу зʼявиться у стрічці нижче, її бачитимуть усі. Відповідь остаточна: змінити її потім не можна. «Не хочу відповідати» — теж остаточно.</div>${open.map(q=>pressCard(q)).join('')}</div>`:'';
-  host.innerHTML=`<div class="prc"><h2>🎤 Преса</h2><div class="pnote">Питання репортерів про твої угоди, результати Вікенду, склад і суперників (та дуелі Rivals) · відповіді бачать усі учасники · очок за пресу нема · відповісти можна до закриття Вікенду.</div>${none}</div>${qs}${thoughtsBlock()}<div class="prc"><h2>Стрічка</h2>${feedHtml}</div>`;
+  host.innerHTML=`<div class="prc"><h2>🎤 Преса</h2><div class="pnote">${OUT()?'Ти не граєш у цьому турнірі, тому репортери тебе не питають. Нижче — відповіді учасників.':'Питання репортерів про твої угоди, результати Вікенду, склад і суперників (та дуелі Rivals) · відповіді бачать усі учасники · очок за пресу нема · відповісти можна до закриття Вікенду.'}</div>${none}</div>${qs}${thoughtsBlock()}<div class="prc"><h2>Стрічка</h2>${feedHtml}</div>`;
   if(S.prScroll){ S.prScroll=false; host.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
 // вікно при вході: усі відкриті питання одразу (їх не більше 2–3 на Вікенд); 25.11 (Богдан): при КОЖНОМУ заході/перезавантаженні, поки є питання без відповіді (раз за відкриття сторінки); ✕ закриває до наступного відкриття
@@ -6147,12 +6176,13 @@ async function admPeople(body){
   const A=S.adm, T=S.tour.id; body.innerHTML='<div class="spin">завантаження…</div>';
   const {data:list,error}=await sb.rpc('admin_squad_people_list',{p_tournament:T});
   if(error||!list){ body.innerHTML=admRpcMissing(error)?'<div class="soon">Учасники запрацюють після заливки SQL <b>569</b>.</div>':`<div class="soon">Не вдалося завантажити: ${esc(String((error&&error.message)||'')).replace(/^.*?(Squad: )/,'$1')}</div>`; return; }
-  const cfg=S.cfg||{}, me=S.me&&S.me.id;
-  const rows=list.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.id===me?' <span class="dim">(ти)</span>':''}</td><td>${esc(p.email||'—')}</td><td>${p.is_admin?'✓ адмін':'—'}</td><td>${p.bound?'<span class="up">привʼязано</span>':'<span class="down">ще не заходив</span>'}</td><td>${p.players}</td>
+  const cfg=S.cfg||{}, mine=S.me&&S.me.id;
+  const me=S.siteAdmin?null:mine;   // 782: «себе не можна» — лише для адміна-гравця; адмін сайту може вийти зі складу й далі вести турнір
+  const rows=list.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.id===mine?' <span class="dim">(ти)</span>':''}</td><td>${esc(p.email||'—')}</td><td>${p.is_admin?'✓ адмін':'—'}</td><td>${p.bound?'<span class="up">привʼязано</span>':'<span class="down">ще не заходив</span>'}</td><td>${p.players}</td>
       <td>${p.bank_eur!=null?eur(+p.bank_eur):'—'}<div class="dim">${p.wage_bank_eur!=null?'зарпл. '+eur(+p.wage_bank_eur):''}</div></td>
       <td>${(p.traces||[]).length?`<span class="dim" title="Є дані в таблицях: ${esc(p.traces.join(', '))}">${esc(p.traces.join(', '))}</span>`:'<span class="up">нема</span>'}</td>
       <td class="admbtns"><button class="mini" data-pe="${p.id}">✏ Змінити</button><button class="mini" data-pd="${p.id}" ${p.can_remove&&p.id!==me?'':'disabled'} title="${p.id===me?'Себе видалити не можна':p.can_remove?'Видалити (помилково доданого)':'Є сліди — видалити не можна: '+esc((p.traces||[]).join(', '))}">🗑<span class="blbl"> Видалити</span></button></td></tr>`).join('');
-  body.innerHTML=`<div class="admc"><h3>👥 Учасники турніру (${list.length})</h3>
+  body.innerHTML=`<div class="admc"><h3>👥 Учасники турніру (${list.length})</h3>${OUT()?'<p class="mnote" style="margin:0 0 8px">Тебе в цьому списку нема: ти ведеш турнір, але не граєш. Захочеш грати — додай себе нижче зі своєю поштою.</p>':''}
       <div class="dsptw"><table class="admt"><thead><tr><th>Імʼя</th><th>Пошта допуску</th><th>Права</th><th>Акаунт</th><th>Гравців</th><th>Баланси</th><th>Сліди</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="mnote" style="margin-top:8px">«Сліди» — таблиці, де учасник уже фігурує (гравці, склади, угоди, очки…). Видалити можна лише того, у кого слідів нема (помилково доданого). Вихід учасника посеред турніру — окрема дія в «Спірне» (наступна фаза).</p></div>
     <div class="admc"><h3>＋ Додати учасника</h3>
@@ -6163,7 +6193,7 @@ async function admPeople(body){
       <label style="display:block;margin:8px 0;font-size:13px"><input type="checkbox" id="apA"> Адмін турніру (бачить цю вкладку й може все, що ти)</label>
       <div class="macts"><button id="apGo">Додати учасника</button></div>
       <p class="mnote" style="margin-top:8px">Додати можна <b>лише між вікендами</b> (поки жоден вікенд не «у грі»). Стартові бюджети: трансферний <b>${eur(+cfg.budget_eur||0)}</b> + зарплатний <b>${eur(+cfg.wage_budget_eur||0)}</b>. Лист учаснику не надсилається — скажи йому зайти на сайт із цією поштою: акаунт привʼяжеться сам (якщо він уже реєструвався — привʼяжеться одразу). Склади вікендів відкриваються, коли підтвердили ВСІ — новий учасник теж має підтвердити.</p></div>`;
-  $('apGo').onclick=async()=>{ const {error:e}=await admCall('admin_squad_participant_add',{p_tournament:T,p_name:$('apN').value,p_email:$('apE').value,p_is_admin:$('apA').checked,p_reason:$('apR').value},'Учасника додано'); if(!e) viewAdmin(); };
+  $('apGo').onclick=async()=>{ const em=$('apE').value.trim().toLowerCase(); const {error:e}=await admCall('admin_squad_participant_add',{p_tournament:T,p_name:$('apN').value,p_email:$('apE').value,p_is_admin:$('apA').checked,p_reason:$('apR').value},'Учасника додано'); if(!e){ if(OUT() && em===S.myEmail) return location.reload(); viewAdmin(); } };   // 782: додав себе — кабінет відкриється вже як учаснику
   body.querySelectorAll('[data-pe]').forEach(b=>b.onclick=()=>{ const p=list.find(x=>x.id===b.dataset.pe); if(!p) return;
     modalOpen(`<h3>Змінити учасника «${esc(p.name)}»</h3>
       <label class="admlbl">Імʼя</label><input id="ueN" class="admin-inp" maxlength="24" value="${esc(p.name)}">
@@ -6177,8 +6207,8 @@ async function admPeople(body){
       const args={p_participant:p.id,p_name:(n&&n!==p.name)?n:null,p_is_admin:(p.id!==me&&ad!==!!p.is_admin)?ad:null,p_email:(p.id!==me&&em&&em.toLowerCase()!==String(p.email||'').toLowerCase())?em:null,p_reason:why};
       const {error:e}=await admCall('admin_squad_participant_update',args,'Збережено'); if(!e) viewAdmin(); }; });
   body.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{ const p=list.find(x=>x.id===b.dataset.pd); if(!p) return;
-    admDanger({title:`Видалити учасника «${esc(p.name)}»?`,body:`Видаляється допуск (<b>${esc(p.email||'—')}</b>), стартові бюджети й сам учасник. Це можливо лише тому, що слідів нема (помилково доданий). Цю дію не можна скасувати.`,word:'ВИДАЛИТИ',label:'Видалити учасника',
-      onOk:async(c,why)=>{ const {error:e}=await admCall('admin_squad_participant_remove',{p_participant:p.id,p_confirm:c,p_reason:why},'Учасника видалено'); if(!e) viewAdmin(); }}); });
+    admDanger({title:`Видалити учасника «${esc(p.name)}»?`,body:`Видаляється допуск (<b>${esc(p.email||'—')}</b>), стартові бюджети й сам учасник. Це можливо лише тому, що слідів нема (помилково доданий). Цю дію не можна скасувати.${p.id===mine?'<br><br><b>Це ти.</b> Ти перестанеш грати в цьому турнірі, але Адмінка лишиться: ти адмін сайту.':''}`,word:'ВИДАЛИТИ',label:'Видалити учасника',
+      onOk:async(c,why)=>{ const {error:e}=await admCall('admin_squad_participant_remove',{p_participant:p.id,p_confirm:c,p_reason:why},'Учасника видалено'); if(!e){ if(p.id===mine) return location.reload(); viewAdmin(); } }}); });
 }
 
 // ───────── вкладка «Вікенди» ─────────

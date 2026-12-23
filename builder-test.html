@@ -338,7 +338,7 @@ async function viewList() {
 function newW() {
   return { step: 1, mode: 'tpl', tpl: null, tplSpec: null, cloneFrom: null, root: '', title: '', shift: 0, isTest: false, freeze: true,
            modules: { rivals: false, mvp: false, press: false, emails: true }, fund: '', pools: {}, weights: {}, places: {},
-           rosterMode: 'copy', rosterFrom: 'euroseason2026', rosterText: '', preview: null, info: null, result: null };
+           rosterMode: 'copy', rosterFrom: 'euroseason2026', rosterText: '', plays: true, preview: null, info: null, result: null };
 }
 async function openWizard() {
   S.W = newW();
@@ -440,12 +440,15 @@ function wizStep2() {
         '<option value="' + esc(r.root_key) + '"' + (W.rosterFrom === r.root_key ? ' selected' : '') + '>' + esc(r.title) + '</option>').join('') + '</select></label>' +
       '<label class="chk"><input type="radio" name="rm" data-w="rosterMode" value="list"' + (W.rosterMode === 'list' ? ' checked' : '') + '>Свій список</label>' +
       (W.rosterMode === 'list' ? '<textarea data-w="rosterText" placeholder="Імʼя; email; адмін&#10;Бо; bo@example.com; адмін&#10;Саня; sanya@example.com">' + esc(W.rosterText) + '</textarea>' +
-        '<p class="hint">По одному в рядку: «Імʼя; пошта; адмін». Тебе як творця буде додано адміном автоматично.</p>' : '') + '</div>';
-  }
+        '<p class="hint">По одному в рядку: «Імʼя; пошта; адмін».</p>' : '') + playsBox(W) + '</div>';
+  } else h += '<div class="card"><h2>Склад</h2><p class="hint">Береться з Турніру, який копіюєш.</p>' + playsBox(W) + '</div>';
   h += '<div class="row"><button class="btn ghost" data-act="wizBack">← Шаблон</button><button class="btn primary" data-act="wizPreview">' +
     (W.mode === 'clone' ? 'Далі →' : 'Передпоказ →') + '</button></div>' + msgBox('wmsg');
   return h;
 }
+// 695: адмін сайту керує Турніром і тоді, коли сам не грає. Увімкнено — ти у складі (як завжди); вимкнено — тебе у складі немає.
+const playsBox = (W) => '<label class="chk" style="margin-top:12px"><input type="checkbox" data-w="plays"' + (W.plays ? ' checked' : '') + '><span>Я граю в цьому Турнірі <span class="hint">Увімкнено: тебе буде у складі. ' +
+  'Вимкнено: тебе у складі не буде, прогнозів і місця в таблиці теж. Керувати Турніром ти зможеш усе одно.</span></span></label>';
 function readRoster(W) {
   if (W.rosterMode === 'list') {
     const r = parseRoster(W.rosterText);
@@ -463,6 +466,7 @@ function buildParams(W) {
   par.modules = Object.assign({}, W.modules);
   if (W.isTest) par.is_test = true;
   par.freeze_after_deadline = !!W.freeze;
+  if (!W.plays) par.creator_plays = false;      // увімкнено — параметра немає, база діє як до 695
   if (W.mode === 'tpl' && base.prizes) {
     const cur = { fund_uah: W.fund === '' ? null : +W.fund, pools: {}, stage_weights: {}, places: {} };
     Object.keys(W.pools).forEach((k) => { cur.pools[k] = +W.pools[k]; });
@@ -493,7 +497,7 @@ function wizStep3() {
   if (W.mode === 'clone') {
     const i = W.info || {};
     return '<div class="card"><h2>Клон: «' + esc(W.cloneFrom) + '» → «' + esc(W.root) + '»</h2>' +
-      '<p>Буде скопійовано ' + (i.stages || []).length + ' етапи, модулі та призові. Матчі, прогнози й бали не копіюються. Склад — як у джерела.</p>' +
+      '<p>Буде скопійовано ' + (i.stages || []).length + ' етапи, модулі та призові. Матчі, прогнози й бали не копіюються. Склад — як у джерела' + (W.plays ? '' : ', але без тебе: «Я граю в цьому Турнірі» вимкнено') + '.</p>' +
       '<div class="tbl-wrap"><table><tr><th>Етап</th><th>Днів</th><th>Бюджет</th><th>Перший дедлайн</th></tr>' + (i.stages || []).map((s) =>
         '<tr><td>' + esc(s.title) + '</td><td>' + s.days + '</td><td>' + s.budget + '</td><td>' + esc(fmtKyiv(s.first_deadline)) + '</td></tr>').join('') + '</table></div>' +
       '<p class="hint">Дати беруться з джерела' + (+W.shift ? ' + зсув ' + (+W.shift) + ' дн.' : '') + '; змінити окремий день можна після створення (вкладка «Дні»).</p></div>' +
@@ -532,7 +536,8 @@ function wizStep3() {
   }
   h += '<div class="card"><h2>Склад (' + (p.people || []).length + ')</h2><div class="tbl-wrap"><table><tr><th>Імʼя</th><th>Пошта</th><th>Адмін</th></tr>' + (p.people || []).map((x) =>
     '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.email || '—') + '</td><td>' + (x.is_admin ? '✓' : '') + '</td></tr>').join('') + '</table></div>' +
-    '<p class="hint">Не той склад? «← Параметри» → «Свій список».</p></div>';
+    (W.plays ? '' : '<p>Тебе у складі немає: «Я граю в цьому Турнірі» вимкнено. Керувати Турніром ти зможеш.</p>') +
+    '<p class="hint">Не той склад? «← Параметри» → «Свій список» або «Я граю в цьому Турнірі».</p></div>';
   h += '<div class="row"><button class="btn ghost" data-act="wizToParams">← Параметри</button>' +
     '<button class="btn primary" data-act="wizCreate"' + (errs.length ? ' disabled' : '') + '>Створити чернетку</button></div>' + msgBox('wmsg');
   return h;

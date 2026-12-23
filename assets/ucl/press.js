@@ -6,11 +6,12 @@
 // =====================================================================
 const POPUP_EVERY = 6 * 3600 * 1000;      // вікно — не частіше ніж раз на 6 годин
 const MAX = 500;                          // та сама межа в базі (_tpress_answer_block)
+const PAGE = 10;                          // скільки відповідей стрічка показує одразу; решта — кнопкою «Ще»
 const SLOT = { intro: 'Знайомство', pre_personal: 'Перед матчами', post: 'Після матчів' };
 
-export function createPress({ sb, S, $, esc, fmtDeadline, countdown, go, renderTabs, closeModal, flash }) {
+export function createPress({ sb, S, $, esc, fmtDeadline, until, go, renderTabs, closeModal, flash, errText, focusMark }) {
   const P = { on: false, todo: false, load, view, popup };
-  let root = null, st = null, mine = [], feed = [], day = null, missing = false;
+  let root = null, st = null, mine = [], feed = [], day = null, missing = false, shown = PAGE;
   const drafts = {}, editing = new Set();
 
   const css = document.createElement('link');
@@ -22,15 +23,15 @@ export function createPress({ sb, S, $, esc, fmtDeadline, countdown, go, renderT
 
   // Стан преси й мої питання. Викликається при кожному вході в етап; помилка не зупиняє кабінет.
   async function load(rootKey) {
-    if (rootKey !== root) { root = rootKey; st = null; mine = []; feed = []; day = null; P.on = P.todo = false; }
+    if (rootKey !== root) { root = rootKey; st = null; mine = []; feed = []; day = null; shown = PAGE; P.on = P.todo = false; }
     if (missing) return;
     try {
       const { data, error } = await sb.rpc('tpress_status', { p_root: rootKey });
-      if (error) { missing = error.code === 'PGRST202'; P.on = false; return; }     // функції ще немає в базі: більше не питаємо
+      if (error) { missing = error.code === 'PGRST202'; if (missing) P.on = false; return; }     // функції ще немає в базі: більше не питаємо; збій — вкладка лишається, як була
       if (rootKey !== root) return;
       st = data; P.on = !!(data && data.on);
       if (P.on) await loadMine();
-    } catch (e) { console.warn('press:', e); P.on = false; }
+    } catch (e) { console.warn('press:', e); }            // вкладка є, а питання вона прочитає сама — або скаже про збій
   }
   async function loadMine() {
     const key = root;
@@ -65,7 +66,14 @@ export function createPress({ sb, S, $, esc, fmtDeadline, countdown, go, renderT
       </section>
       <section class="pr-sec" aria-labelledby="pr-h2"><h2 id="pr-h2">Стрічка</h2>${feedHtml()}</section>`;
     bind($('view'), draw);
-    $('view').querySelectorAll('[data-pr-day]').forEach(b => { b.onclick = () => { day = +b.dataset.prDay; draw(); const c = $('view').querySelector('[data-pr-day][aria-current="true"]'); if (c) c.focus({ preventScroll: true }); }; });
+    $('view').querySelectorAll('[data-pr-day]').forEach(b => { b.onclick = () => { day = +b.dataset.prDay; shown = PAGE; draw(); const c = $('view').querySelector('[data-pr-day][aria-current="true"]'); if (c) c.focus({ preventScroll: true }); }; });
+    const more = $('view').querySelector('[data-pr-more]');
+    if (more) more.onclick = () => {                       // фокус — на першу з доданих відповідей: кнопка могла зникнути
+      const seen = new Set([...$('view').querySelectorAll('[data-pr-a]')].map(x => x.dataset.prA));
+      shown += PAGE; draw();
+      const f = [...$('view').querySelectorAll('[data-pr-a]')].find(x => !seen.has(x.dataset.prA));
+      if (f) f.focus({ preventScroll: true });
+    };
     const row = $('view').querySelector('.pr-days'), cur = row && row.querySelector('[aria-current="true"]');
     if (cur) row.scrollLeft = Math.max(0, cur.offsetLeft - (row.clientWidth - cur.offsetWidth) / 2);
   }
@@ -85,7 +93,7 @@ export function createPress({ sb, S, $, esc, fmtDeadline, countdown, go, renderT
   const about = (q, text) => { const t = String(text || '').toLowerCase(), h = q.match_home, a = q.match_away; return h && a && !(t.includes(h.toLowerCase()) && t.includes(a.toLowerCase())) ? `${esc(h)} – ${esc(a)}` : ''; };
   const matchLine = (q) => { const m = about(q, q.body); return m ? `<p class="pr-match">Матч: ${m}</p>` : ''; };
   function card(q) {
-    const v = drafts[q.id] ?? q.answer ?? '', left = countdown(q.resolve_at), id = 'pr-ta-' + q.id;
+    const v = drafts[q.id] ?? q.answer ?? '', left = until(q.resolve_at), id = 'pr-ta-' + q.id;
     return `<article class="pr-q" data-pr-card="${q.id}">${head(q)}
       <label class="pr-text" for="${id}">${esc(q.body)}</label>${matchLine(q)}
       <textarea id="${id}" class="pr-ta" data-pr-ta="${q.id}" rows="3" maxlength="${MAX}" placeholder="Твоя відповідь">${esc(v)}</textarea>
@@ -104,26 +112,31 @@ export function createPress({ sb, S, $, esc, fmtDeadline, countdown, go, renderT
     if (!days.some(d => d[0] === day)) day = days[0][0];
     const rows = feed.filter(f => f.day_no === day), silent = (f) => f.tag === 'tp_silent',
       news = rows.filter(f => f.kind === 'news').sort((a, b) => silent(a) - silent(b)), ans = rows.filter(f => f.kind === 'answer');
-    const who = new Map();
-    for (const a of ans) { if (!who.has(a.author)) who.set(a.author, []); who.get(a.author).push(a); }
+    const who = new Map(), rest = ans.length - shown;      // відповіді йдуть від найновішої (loadFeed)
+    for (const a of ans.slice(0, shown)) { if (!who.has(a.author)) who.set(a.author, []); who.get(a.author).push(a); }
     const chips = days.length < 2 ? '' : `<nav class="nav-row pr-days" aria-label="Ігрові дні">${days.map(([n, t]) => `<button class="chip" data-pr-day="${n}" aria-current="${n === day}">${esc(t)}</button>`).join('')}</nav>`;
     return `${chips}<div class="pr-feed">
       <div class="pr-col"><h3 class="cap">Новини</h3>${news.length ? `<ul class="pr-news">${news.map(n => `<li>${esc(n.body)}</li>`).join('')}</ul>` : '<p class="pr-empty">Новини цього дня вийдуть, коли порахують результати.</p>'}</div>
       <div class="pr-col"><h3 class="cap">Відповіді</h3>${who.size ? [...who].map(([name, list]) => `<article class="pr-who"><h4>${esc(name)}</h4>${list.reverse().map(a =>
-        `<div class="pr-qa"><p class="pr-qq"><b>${esc(a.reporter_emoji || '🎤')} ${esc(a.reporter || 'Репортер')}:</b> ${esc(a.question)}${about(a, a.question) ? ` <span class="pr-m">(${about(a, a.question)})</span>` : ''}</p><p class="pr-ans">${esc(a.body)}</p></div>`).join('')}</article>`).join('')
-        : '<p class="pr-empty">Відповідей за цей день ще немає.</p>'}</div></div>`;
+        `<div class="pr-qa" data-pr-a="${a.id}" tabindex="-1"><p class="pr-qq"><b>${esc(a.reporter_emoji || '🎤')} ${esc(a.reporter || 'Репортер')}:</b> ${esc(a.question)}${about(a, a.question) ? ` <span class="pr-m">(${about(a, a.question)})</span>` : ''}</p><p class="pr-ans">${esc(a.body)}</p></div>`).join('')}</article>`).join('')
+        : '<p class="pr-empty">Відповідей за цей день ще немає.</p>'}${rest > 0 ? `<button class="btn pr-more" data-pr-more>Ще ${Math.min(PAGE, rest)}${rest > PAGE ? ` · лишилось ${rest}` : ''}</button>` : ''}</div></div>`;
   }
 
   // ── відповідь ──
   function keepDrafts() { document.querySelectorAll('textarea[data-pr-ta]').forEach(t => { drafts[t.dataset.prTa] = t.value; }); }
   function bind(host, after) {
-    host.querySelectorAll('textarea[data-pr-ta]').forEach(t => { t.oninput = () => { drafts[t.dataset.prTa] = t.value; }; });
+    host.querySelectorAll('textarea[data-pr-ta]').forEach(t => { t.oninput = () => {
+      drafts[t.dataset.prTa] = t.value;
+      const box = t.closest('[data-pr-card]');            // людина вже пише — підказка «Напиши відповідь…» і попередження про пропуск більше не потрібні
+      if (t.value.trim()) { box.querySelector('.pr-err').textContent = ''; delete box.dataset.sure; }
+    }; });
     host.querySelectorAll('[data-pr-send]').forEach(b => { b.onclick = () => send(host, b.dataset.prSend, false, after); });
     host.querySelectorAll('[data-pr-skip]').forEach(b => { b.onclick = () => send(host, b.dataset.prSkip, true, after); });
     host.querySelectorAll('[data-pr-edit]').forEach(b => { b.onclick = () => { editing.add(b.dataset.prEdit); after(); const t = document.getElementById('pr-ta-' + b.dataset.prEdit); if (t) t.focus(); }; });
   }
   async function send(host, id, skip, after) {
     const box = host.querySelector(`[data-pr-card="${id}"]`), text = box.querySelector('textarea').value.trim(), err = box.querySelector('.pr-err');
+    const put = focusMark('#view [data-pr-send]');         // питання зникне — фокус на наступне
     err.textContent = '';
     if (!skip && !text) { err.textContent = 'Напиши відповідь або натисни «Не хочу відповідати».'; box.querySelector('textarea').focus(); return; }
     if (skip && text && !box.dataset.sure) { box.dataset.sure = '1'; err.textContent = 'Набраний текст не збережеться. Натисни ще раз, якщо справді не хочеш відповідати.'; return; }
@@ -134,8 +147,8 @@ export function createPress({ sb, S, $, esc, fmtDeadline, countdown, go, renderT
     } catch (x) { e = x; }
     if (e) {                                              // текст лишається в полі
       box.querySelectorAll('button,textarea').forEach(x => { x.disabled = false; });
-      err.textContent = 'Не збереглось: ' + (e.message || 'база не відповіла') + '.';
-      return;
+      err.textContent = 'Не збереглось. ' + errText(e);
+      return put();
     }
     box.querySelector('textarea').remove();               // щоб чернетка не повернулась при перемальовуванні
     delete drafts[id]; editing.delete(id);
@@ -143,6 +156,7 @@ export function createPress({ sb, S, $, esc, fmtDeadline, countdown, go, renderT
     renderTabs();
     flash('ok', skip ? 'Питання пропущено' : 'Відповідь збережено');
     after();
+    put();
   }
 
   // ── вікно при вході: одне питання, раз на 6 годин; хрестик лише закриває ──

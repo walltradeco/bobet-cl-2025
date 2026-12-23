@@ -23,6 +23,8 @@
     --purple-soft: rgba(169,143,219,0.12);
     --green: #2E8B57;
     --green-soft: rgba(46,139,87,0.14);
+    --green-text: #50B16F;   /* зелений ТЕКСТ (контраст ≥ 4,5); --green лишається для заливок і рамок */
+    --red-text: #E58573;     /* те саме для червоного тексту */
     --red: #C75C4A;
     --red-soft: rgba(199,92,74,0.14);
     --gold-soft: rgba(244,196,48,0.10);
@@ -60,7 +62,7 @@
     font-size:13px;
     letter-spacing:0.14em;
     text-transform:uppercase;
-    color:var(--green);
+    color:var(--green-text);
     margin:0 0 10px;
   }
   h1{
@@ -82,12 +84,12 @@
      «Етап» у підписах медалей, щоб слова читались як одна система. */
   .nav-lbl{
     font-family:'IBM Plex Mono',monospace;
-    font-size:11.5px; letter-spacing:0.09em; text-transform:uppercase;
-    color:var(--green); opacity:0.85; margin-bottom:7px;
+    font-size:12px; letter-spacing:0.09em; text-transform:uppercase;
+    color:var(--green-text); margin-bottom:7px;
   }
   .nav-lbl-sub{ margin-top:2px; }
   @media (max-width:700px){
-    .nav-lbl{ font-size:10.5px; margin-bottom:5px; }
+    .nav-lbl{ margin-bottom:5px; }
   }
   nav.tournaments{
     display:flex;
@@ -113,7 +115,7 @@
   nav.tournaments button.active{
     background:var(--green);
     border-color:var(--green);
-    color:#0E1410;
+    color:#0A0F0B;
   }
   nav.tournaments button:focus-visible{outline:2px solid var(--green); outline-offset:2px;}
   /* HONORS не турнір, а наскрізна вітрина — тому золота, не зелена.
@@ -175,7 +177,7 @@
     transition:color .15s, border-color .15s;
   }
   nav.tabs button:hover{color:var(--text);}
-  nav.tabs button.active{color:var(--green); border-bottom-color:var(--green);}
+  nav.tabs button.active{color:var(--green-text); border-bottom-color:var(--green-text);}
   nav.tabs button:focus-visible{outline:2px solid var(--green); outline-offset:-2px;}
   /* Кольорові вкладки-етапи EuroSeason: неактивна показує свій колір
      приглушено, активна — на повну + підкреслення того ж кольору.
@@ -209,7 +211,7 @@
   .boards-subhead{
     margin:28px 0 12px;
     font-family:'IBM Plex Mono',monospace;
-    font-size:11px;
+    font-size:12px;
     letter-spacing:0.1em;
     text-transform:uppercase;
     color:var(--text-dim);
@@ -287,9 +289,9 @@
     text-align:center;
     flex-shrink:0;
   }
-  .lb-delta .lb-up{color:var(--green);}
-  .lb-delta .lb-down{color:var(--red);}
-  .lb-delta .lb-same{color:var(--text-dim); opacity:0.6;}
+  .lb-delta .lb-up{color:var(--green-text);}
+  .lb-delta .lb-down{color:var(--red-text);}
+  .lb-delta .lb-same{color:#98A599;}
   .lb-pts{
     font-family:'IBM Plex Mono',monospace;
     font-weight:700;
@@ -425,17 +427,12 @@
   .comp-tag{
     display:block;
     text-align:right;
-    font-size:11px;
+    font-size:12px;                  /* 23.12: було 11/10 px із прозорістю .75 — «після дод. часу», «YES +3 · NO +1» не прочитати */
     font-weight:600;
     letter-spacing:0.03em;
-    color:var(--green);
-    opacity:0.75;
+    color:var(--green-text);
     margin-bottom:2px;
-    white-space:nowrap;
     pointer-events:none;
-  }
-  @media (max-width:700px){
-    .comp-tag{ font-size:10px; }
   }
   .flag{
     display:inline-block;
@@ -501,6 +498,10 @@
   }
   table.matches.pairs .result-pill{padding-left:10px; padding-right:10px;}
   table.matches.pairs .result-pill .team span{font-size:max(10px, min(1em, calc(2vw - 16px)));}   /* плашка переможця: «Боруссія Дортмунд» не рветься посеред слова */
+  @media(min-width:1101px){   /* на компʼютері місця досить і для 12 px (23.12) */
+    table.matches.pairs td.pred .team span{font-size:max(12px, min(1em, calc(1.4vw - 9px)));}
+    table.matches.pairs .result-pill .team span{font-size:max(12px, min(1em, calc(2vw - 16px)));}
+  }
   td.pred.exact{
     background:rgba(76,174,107,0.45);
     color:#EFFAF0;
@@ -672,7 +673,7 @@
   .gp-pred{color:var(--text-dim);}
   .gp-pred.hit{
     background:var(--green-soft);
-    color:var(--green);
+    color:var(--green-text);
     font-weight:700;
   }
   /* Points summary on top */
@@ -695,36 +696,31 @@
     padding:14px 16px;
     position:relative;
   }
-  /* Rivals / MVP badges on the Points summary cells */
-  .rv-badges{
-    position:absolute; top:8px; right:10px;
-    display:flex; gap:6px; align-items:center;
+  /* Значки ⚔️ 👔 MVP 🐐 у картках очок. Пояснення — у вікні #rv-pop (вигляд .hx-pop): наведення, дотик або Enter;
+     вікно не виходить за екран. .rv-tip — лише прихований текст, звідки вікно його бере. */
+  .rv-badges{   /* рядок під очками (Богдан 23.12): імена й очки стоять рівно, навіть коли значки є не в усіх */
+    display:flex; gap:10px; align-items:center; justify-content:center;
   }
+  .rv-badges:empty{ display:none; }
   .rv-badge{
-    position:relative;
-    font-size:14px; line-height:1; cursor:default;
-    display:inline-flex; align-items:center; gap:1px;
+    position:relative; margin:0; padding:0; border:0; background:none; color:inherit; font-family:inherit;
+    font-size:14px; line-height:1; cursor:pointer; -webkit-tap-highlight-color:transparent;
+    display:inline-flex; align-items:center; gap:2px;
   }
+  .rv-badge::after{ content:''; position:absolute; inset:-12px -4px; }   /* більша зона дотику */
+  .rv-badge:focus-visible{ outline:2px solid var(--gold); outline-offset:3px; border-radius:3px; }
+  .rv-mvp{ color:var(--gold); font-weight:700; font-size:12px; letter-spacing:0.03em; }
   .rv-count{
-    font-family:'IBM Plex Mono',monospace; font-size:10px;
+    font-family:'IBM Plex Mono',monospace; font-size:12px;
     font-weight:700; color:var(--gold);
   }
-  .rv-tip{
-    display:none;
-    position:absolute; top:22px; right:0;
-    background:var(--panel-2); border:1px solid var(--line);
-    border-radius:8px; padding:8px 10px; min-width:200px;
-    font-family:'IBM Plex Mono',monospace; font-size:11px;
-    color:var(--text); z-index:40; text-align:left; white-space:nowrap;
-    box-shadow:0 6px 18px rgba(0,0,0,0.5);
-  }
-  .rv-badge:hover .rv-tip{ display:block; }
+  .rv-tip{ display:none; }
   .rv-tip-row + .rv-tip-row{ margin-top:5px; padding-top:5px; border-top:1px solid var(--line); }
-  .rv-tip .win{ color:var(--green); font-weight:700; }
-  .rv-tip .draw{ color:var(--gold); }
-  .rv-tip .loss{ color:var(--red); }
-  .rv-tip .pending{ color:var(--text); opacity:0.6; }
-  .rv-tip .cap{ color:var(--text); opacity:0.55; }
+  .rv-pop .win{ color:var(--green-text); font-weight:700; }
+  .rv-pop .draw{ color:var(--gold); }
+  .rv-pop .loss{ color:var(--red-text); }
+  .rv-pop .pending, .rv-pop .cap{ color:var(--text-dim); }
+
   /* HX-CSS:BEGIN */
   /* ІСТОРІЯ Rivals / MVP (01.11.2026): пунктир під цифрою + плаваюча підказка на body.
      ⚠️ Блок ІДЕНТИЧНИЙ у test.html і app-test.html (між HX-CSS:BEGIN/END). */
@@ -1121,7 +1117,7 @@
     color:var(--gold);
     font-weight:700;
   }
-  table.special tr.sb-points td.sb-val.scored{color:var(--green);}
+  table.special tr.sb-points td.sb-val.scored{color:var(--green-text);}
 
   /* ===== BOOSTS ===== */
   .boosts-card{margin-top:22px;}
@@ -1353,7 +1349,7 @@
     padding:5px 16px;
     border-radius:20px;
   }
-  .yn.yes{color:var(--green); background:var(--green-soft); border:1px solid rgba(76,174,107,0.4);}
+  .yn.yes{color:var(--green-text); background:var(--green-soft); border:1px solid rgba(76,174,107,0.4);}
   .yn.no{color:var(--red); background:var(--red-soft); border:1px solid rgba(199,92,74,0.4);}
   .rules-note{
     margin-top:16px;
@@ -1453,7 +1449,7 @@
     .lb-name{font-size:14px;}
     .lb-pts{font-size:15px;}
     .lb-rank{min-width:34px;}
-    .lb-delta{font-size:11px; min-width:24px;}
+    .lb-delta{font-size:12px; min-width:24px;}
     table.matches{font-size:13px;}
     table.matches td{padding:8px 5px; font-size:13px;}
     table.matches thead th{padding:9px 5px 8px;}
@@ -1556,6 +1552,8 @@
     table.matches td.c-date{font-size:12px; line-height:1.35;}
     td.c-date .d-y{display:block;}
     table.special{min-width:760px;}
+    table.special th.sb-th{font-size:13px; letter-spacing:.04em; padding-left:8px; padding-right:8px;}   /* «Final Result» та імена обрізались */
+    table.special th.sb-th-player{font-size:16px;}
     table.gp-table{min-width:720px;}
     table.boosts{min-width:760px;}
     table.rules{min-width:720px;}
@@ -1703,12 +1701,13 @@
     }
     header{padding-top:max(18px, env(safe-area-inset-top));}
     h1{font-size:30px; letter-spacing:-0.02em;}
-    .brand-tag{font-size:11px; margin-bottom:6px;}
+    .brand-tag{font-size:12px; margin-bottom:6px;}
     .meta-block{font-size:12px;}
 
     nav.tournaments{gap:8px; padding-bottom:16px;}
     nav.tournaments button{font-size:13px; padding:10px 14px;}
     nav.tabs button{font-size:14px; padding:11px 12px;}
+    nav.tournaments button, nav.tabs button, .meta-block #cabinet-btn, .meta-block .hdr-btn2{min-height:44px;}   /* зручний дотик */
 
     /* борди */
     .board-head{font-size:14px; padding:12px 16px;}
@@ -1860,7 +1859,7 @@
   #cabinet-bar .t{
     font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:14px;
     letter-spacing:0.1em; text-transform:uppercase;
-    color:var(--green);
+    color:var(--green-text);
   }
   #cabinet-bar .acts{display:flex; gap:8px; flex:0 0 auto;}
   #cabinet-min, #cabinet-close{
@@ -1972,7 +1971,7 @@
   }
   #winmodal-bar .t{
     font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:14px;
-    letter-spacing:0.08em; color:var(--green);
+    letter-spacing:0.08em; color:var(--green-text);
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   #winmodal-bar .acts{display:flex; gap:8px; flex:0 0 auto;}
@@ -2053,7 +2052,7 @@
   .dna-card.on{ border-color:var(--green); background:rgba(34,197,94,0.07); }
   .dna-card .nm{ font-family:'Montserrat',sans-serif; font-weight:700; font-size:16px; }
   .dna-card .arch{
-    font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--green);
+    font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--green-text);
     letter-spacing:.04em; margin-bottom:6px;
   }
   .dna-card .big{ font-family:'Montserrat',sans-serif; font-size:26px; line-height:1; }
@@ -2069,7 +2068,7 @@
     flex-wrap:wrap; margin-bottom:18px;
   }
   .dna-head h3{ font-family:'Montserrat',sans-serif; font-size:26px; margin:0; }
-  .dna-head .arch{ color:var(--green); font-size:14px; margin-top:2px; }
+  .dna-head .arch{ color:var(--green-text); font-size:14px; margin-top:2px; }
   .dna-head .arch-note{ color:var(--text-dim); font-size:12.5px; margin-top:4px; max-width:420px; }
   .dna-vs label{
     display:block; font-size:11px; color:var(--text-dim); letter-spacing:.06em;
@@ -2094,7 +2093,7 @@
   }
   .dna-block h4{
     font-family:'IBM Plex Mono',monospace; font-size:11.5px; letter-spacing:.1em;
-    text-transform:uppercase; color:var(--green); margin:0 0 10px;
+    text-transform:uppercase; color:var(--green-text); margin:0 0 10px;
   }
   /* Уточнення під назвою блоку: звичайним шрифтом, без великих
      літер — щоб назва читалась як назва, а не зливалась із рештою. */
@@ -2130,7 +2129,7 @@
     width:34%; text-align:center; padding:7px 4px; font-size:15px;
     font-family:'Montserrat',sans-serif; color:var(--text-dim);
   }
-  .dna-cmp td.w{ color:var(--green); }
+  .dna-cmp td.w{ color:var(--green-text); }
   .dna-cmp th{
     font-family:'IBM Plex Mono',monospace; font-weight:400; font-size:11px;
     color:var(--text-dim); text-align:center; padding:7px 4px; letter-spacing:.03em;
@@ -2152,8 +2151,6 @@
 .ucl-pgrid .gp-summary-cell{min-width:0; padding:9px 4px 8px; gap:2px;}
 .ucl-pgrid .gp-summary-name{font-size:14px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .ucl-pgrid .gp-summary-pts{font-size:20px;}
-.ucl-pgrid .rv-badges{position:static; order:-1; justify-content:center;}
-.ucl-pgrid .rv-badges:empty{display:none;}
 @media(max-width:700px){
   .ucl-pgrid{grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px;}
   .ucl-pgrid.few{grid-template-columns:repeat(3,minmax(0,1fr));}
@@ -2179,17 +2176,30 @@ table.matches.ucl-many tr.sep-row td{text-align:left; padding-left:14px;}
 table.matches.ucl-many td{padding:10px 2px; font-size:15px;}
 table.matches.ucl-many td.c-game{text-align:left; padding:8px 8px 8px 12px; font-size:13px;}
 table.matches.ucl-many td.c-game .game-teams{justify-content:flex-start;}
-table.matches.ucl-many .dp-alt{font-size:10px;}
+table.matches.ucl-many .dp-alt{font-size:12px;}
 /* Шапка: відступ --gp-sum-h рахується під липкі картки очок, а при > 8 учасниках картка таблиці сама прокручується — шапка ставала на 208–262 px нижче, поверх рядків */
 table.matches.ucl-many thead th, table.sheet-table.ucl-many thead th{top:0;}
 table.matches.ucl-many td.c-game{white-space:normal;}   /* пара з двох клубів без емблеми — переноситься, а не налазить на сусідню колонку */
-table.matches.pairs.ucl-many td.pred{padding-left:2px; padding-right:2px;}
+table.matches.pairs.ucl-many td.pred{padding-left:1px; padding-right:1px;}
 table.matches.pairs.ucl-many td.pred .team{flex-direction:column; gap:2px;}
-table.matches.pairs.ucl-many td.pred .team span{font-size:10px; max-width:100%; overflow-wrap:anywhere;}
+table.matches.pairs.ucl-many td.pred .team span{font-size:12px; font-weight:500; max-width:100%; overflow-wrap:anywhere;}
+/* Bonus (23.12): та сама розкладка, що й «Хто пройде» — «Final Result» живе в клітинці питання, відповіді 12 px, емблема над назвою */
+table.special.ucl-many thead th{background:var(--panel-2); padding:8px 2px 7px; vertical-align:top;}
+table.special.ucl-many thead th:first-child{z-index:3; text-align:left; padding:10px 10px 8px 12px; font-size:13px;}
+table.special.ucl-many td{padding:8px 1px;}
+table.special.ucl-many td.sb-label{padding:8px 8px 8px 12px; font-size:13px; font-weight:600; line-height:1.3; background-color:var(--panel); box-shadow:2px 0 0 var(--line);}
+table.special.ucl-many tr.sb-points td.sb-label{background-image:linear-gradient(var(--gold-soft), var(--gold-soft));}
+table.special.ucl-many td.sb-val{font-family:'Onest',sans-serif; font-size:12px; line-height:1.2; overflow:visible; overflow-wrap:anywhere;}
+table.special.ucl-many td.sb-val.sb-hit{font-weight:600;}
+table.special.ucl-many tr.sb-points td.sb-val{font-family:'IBM Plex Mono',monospace; font-size:14px;}
+table.special.ucl-many td.sb-val .team{flex-direction:column; gap:3px;}
+table.special.ucl-many .ucl-cap{flex-wrap:wrap; justify-content:flex-start; gap:4px 8px;}
+table.special.ucl-many .result-pill .team span{white-space:normal; overflow:visible;}
+table.ucl-many .ucl-cr .result-pill .team span{font-size:12px;}
 /* Телефон, мало учасників (3–5): colGroup віддає «Pair» до 55 % — липка колонка ширша за екран і закриває вибір усіх. 24 % = як у 6+ учасників */
 @media(max-width:640px){ table.matches.pairs:not(.ucl-many) col:first-child{width:24% !important;} }
 .ucl-cap{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:6px;}
-.ucl-cd{font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-dim);}
+.ucl-cd{font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-dim);}
 .ucl-cr .result-pill{min-width:0; padding:2px 8px; font-size:14px;}
 .ucl-h{display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0;}
 .ucl-hn{max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:'Montserrat',sans-serif; font-weight:700; font-size:12px; color:var(--text);}
@@ -2990,6 +3000,9 @@ const UCL_UK = { 'arsenal':'Арсенал', 'atalanta':'Аталанта', 'atl
   'manchester city':'Манчестер Сіті', 'monaco':'Монако', 'newcastle united':'Ньюкасл', 'olympiacos':'Олімпіакос', 'paris saint-germain':'ПСЖ',
   'qarabağ':'Карабах', 'real madrid':'Реал Мадрид', 'sporting cp':'Спортинг', 'tottenham hotspur':'Тоттенгем' };
 const uclUk = (n) => UCL_UK[String(n == null ? '' : n).toLowerCase().replace(/\s+/g, ' ').trim()] || n;
+// Те саме всередині тексту питання («До якої стадії дійде Arsenal?»); довші назви першими
+const UCL_UK_RE = new RegExp('(^|[^\\p{L}\\d])(' + Object.keys(UCL_UK).sort((a, b) => b.length - a.length).join('|') + ')(?=$|[^\\p{L}\\d])', 'giu');   // без lookbehind — його не знає iOS до 16.4
+const uclUkText = (s) => String(s == null ? '' : s).replace(UCL_UK_RE, (m, pre, club) => pre + uclUk(club));
 function uclCrestSetup(){
   const extra = { 'галатасарай':645, 'олімпіакос':553, 'бодо-глімт':327, 'карабах':556 };
   for(const k in extra) if(!CLUB_ID[k]) CLUB_ID[k] = extra[k];
@@ -3099,7 +3112,7 @@ function uclRootsRow(){
   const box = document.createElement('div');
   box.id = 'ucl-roots';
   box.innerHTML = '<div class="nav-lbl nav-lbl-sub">Турнір ЛЧ</div><nav class="tabs">' + UCL.roots.map(r =>
-    `<button data-root="${escapeHtml(r.key)}" class="${r.key === cur ? 'active' : ''}">${escapeHtml(r.title + (r.pub || /тест/i.test(r.title) ? '' : ' · тест'))}</button>`).join('') + '</nav>';
+    `<button data-root="${escapeHtml(r.key)}" class="${r.key === cur ? 'active' : ''}" aria-current="${r.key === cur}">${escapeHtml(r.title + (r.pub || /тест/i.test(r.title) ? '' : ' · тест'))}</button>`).join('') + '</nav>';
   box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     if(b.dataset.root === (UCL.root || {}).key) return;
     UCL.want = b.dataset.root; UCL.root = null;
@@ -3318,8 +3331,9 @@ async function uclBetRows(st){
     bonus.push(head);
     rest.forEach(b => {
       const rowA = Array(cols).fill(''), rowB = Array(cols).fill('');
-      rowA[COL_Q] = b.question + '\n' + badge(b); rowA[COL_ACTUAL] = b.correct_answer || ''; rowA[COL_MARK] = 'Prediction'; rowB[COL_MARK] = 'Points';
-      people.forEach((p, i) => { rowA[COL_FIRST + i] = ans(b, p) || ''; const v = pts(b, p); rowB[COL_FIRST + i] = v == null ? '' : v; });
+      const ready = b.correct_answer != null && b.correct_answer !== '';      // ще немає відповіді → «—», а не «0»: база ставить усім 0 після першого підрахунку
+      rowA[COL_Q] = uclUkText(b.question) + '\n' + badge(b); rowA[COL_ACTUAL] = uclUk(b.correct_answer || ''); rowA[COL_MARK] = 'Prediction'; rowB[COL_MARK] = 'Points';
+      people.forEach((p, i) => { rowA[COL_FIRST + i] = uclUk(ans(b, p) || ''); const v = ready ? pts(b, p) : null; rowB[COL_FIRST + i] = v == null ? '' : v; });
       bonus.push(rowA, rowB);
     });
   }
@@ -3362,7 +3376,7 @@ async function uclRulesRows(){
 }
 // ---- «Багато учасників» (> 8): порядок колонок, читання сторінками, перебудова таблиць (CSS — блок UCL-BOARD у <style>) ----
 const UCL_MANY = 8;                                   // > 8 учасників → режим «багато»; ≤ 8 — вигляд архівів без змін
-const UCL_PW = 66, UCL_PW_BOOST = 92, UCL_W1 = 172, UCL_W1_BOOST = 150;   // ширини колонок, px (на вузькому екрані — щільніше, див. uclMany)
+const UCL_PW = 66, UCL_PW_TEAM = 67, UCL_PW_BOOST = 92, UCL_W1 = 172, UCL_W1_BOOST = 150;   // ширини колонок, px (на вузькому екрані — щільніше, див. uclMany)
 const uclNarrow = () => window.matchMedia('(max-width:700px)').matches;
 async function uclMeName(stageId){                    // ім'я «я» в етапі (rpc me); гість/не-учасник → null
   try{
@@ -3396,6 +3410,22 @@ function uclTeamWrap(html){
   return html.replace(/(<td class="pred [^"]*">|<span class="result-pill">)([^<]+)(<\/td>|<\/span>)/g,
     (m, open, name, close) => name.trim() === '—' ? m : open + '<span class="team"><span>' + name + '</span></span>' + close);
 }
+// Найдовші слова не влазять у вузьку колонку при 12 px — мʼякий перенос, щоб рвались по складу («Галата-сарай»), а не будь-де
+const UCL_SHY = { 'Галатасарай':'Галата\u00ADсарай', 'переможець':'пере\u00ADможець' };
+function uclShy(cells){
+  cells.forEach(el => {
+    if(el.children.length) return;
+    const t = el.textContent.trim(); if(UCL_SHY[t]) el.textContent = UCL_SHY[t];
+  });
+}
+// Шапка колонки учасника: «ім'я · очки · значки» (значки ті самі, що в картках угорі, тому для Tab — лише там)
+function uclHead(th, cell){
+  const name = th.textContent.trim();
+  const pts = cell ? ((cell.querySelector('.gp-summary-pts') || {}).textContent || '') : '';
+  const bd = cell && cell.querySelector('.rv-badges') ? cell.querySelector('.rv-badges').innerHTML.trim().replace(/<button /g, '<button tabindex="-1" ') : '';
+  th.innerHTML = '<div class="ucl-h" title="' + uclEsc(name + (pts !== '' ? ' · ' + pts : '')) + '"><span class="ucl-hn">' + uclEsc(name) + '</span>'
+    + (pts !== '' ? '<span class="ucl-hp">' + uclEsc(pts) + '</span>' : '') + (bd ? '<span class="ucl-hb">' + bd + '</span>' : '') + '</div>';
+}
 function uclMany(content){
   if(!content) return;
   const sum = content.querySelector('.gp-summary');
@@ -3408,13 +3438,7 @@ function uclMany(content){
     if(tbl.classList.contains('ucl-many') || (n <= UCL_MANY && !(uclNarrow() && !tbl.classList.contains('pairs')))) return;
     many = true;
     const card = tbl.closest('.matches-card, .table-card');
-    heads.forEach((th, i) => {
-      const c = cells.length === n ? cells[i] : null, name = th.textContent.trim();
-      const pts = c ? ((c.querySelector('.gp-summary-pts') || {}).textContent || '') : '';
-      const bd = c && c.querySelector('.rv-badges') ? c.querySelector('.rv-badges').innerHTML.trim() : '';
-      th.innerHTML = '<div class="ucl-h" title="' + uclEsc(name + (pts !== '' ? ' · ' + pts : '')) + '"><span class="ucl-hn">' + uclEsc(name) + '</span>'
-        + (pts !== '' ? '<span class="ucl-hp">' + uclEsc(pts) + '</span>' : '') + (bd ? '<span class="ucl-hb">' + bd + '</span>' : '') + '</div>';
-    });
+    heads.forEach((th, i) => uclHead(th, cells.length === n ? cells[i] : null));
     Array.from(tbl.tHead.rows[0].cells).forEach(th => { if(th.classList.contains('th-result') || th.textContent.trim() === 'Date') th.remove(); });
     Array.from(tbl.tBodies[0].rows).forEach(row => {
       if(row.classList.contains('sep-row')){ const td = row.cells[0]; if(td){ td.colSpan = n + 1; td.innerHTML = '<span class="ucl-sep">' + td.innerHTML + '</span>'; } return; }
@@ -3425,8 +3449,32 @@ function uclMany(content){
       if(r){ const s = document.createElement('span'); s.className = 'ucl-cr'; s.innerHTML = r.innerHTML; cap.appendChild(s); r.remove(); }
       g.appendChild(cap);
     });
-    uclCols(tbl, uclNarrow() ? 140 : UCL_W1, uclNarrow() ? 60 : UCL_PW, n);   // телефон: ~3,5 колонки учасників поряд із липкою «грою»
+    const pairs = tbl.classList.contains('pairs');
+    if(pairs) uclShy(tbl.querySelectorAll('td.pred .team span'));
+    uclCols(tbl, uclNarrow() ? 140 : UCL_W1, pairs ? UCL_PW_TEAM : uclNarrow() ? 60 : UCL_PW, n);   // телефон: ~3,5 колонки учасників поряд із липкою «грою»
     tbl.classList.add('ucl-many'); if(card) card.classList.add('ucl-many');
+  });
+  // Bonus: та сама розкладка. Відповідь («Final Result») переїжджає в клітинку питання: дві перші колонки забирали 37 % ширини, людині лишалось 28 px
+  content.querySelectorAll('table.special').forEach(tbl => {
+    const heads = Array.from(tbl.querySelectorAll('thead th.sb-th-player')), n = heads.length;
+    if(n <= UCL_MANY || tbl.classList.contains('ucl-many')) return;
+    const card = tbl.closest('.table-card'), prev = card && card.previousElementSibling;
+    const own = prev && prev.classList.contains('gp-summary') ? prev : null, cs = own ? own.querySelectorAll('.gp-summary-cell') : [];
+    heads.forEach((th, i) => uclHead(th, cs.length === n ? cs[i] : null));
+    tbl.querySelector('thead th.sb-th-actual').remove();
+    Array.from(tbl.tBodies[0].rows).forEach(row => {
+      const res = row.cells[1];
+      if(!row.classList.contains('sb-points')){
+        const cap = document.createElement('div'); cap.className = 'ucl-cap';
+        cap.innerHTML = '<span class="ucl-cd">Final Result</span><span class="ucl-cr">' + res.innerHTML + '</span>';
+        row.cells[0].appendChild(cap);
+      }
+      res.remove();
+    });
+    uclShy(tbl.querySelectorAll('td.sb-val, td.sb-val .team span'));
+    uclCols(tbl, uclNarrow() ? 140 : UCL_W1, UCL_PW_TEAM, n);
+    tbl.classList.add('ucl-many'); card.classList.add('ucl-many');
+    if(own){ own.classList.remove('gp-summary'); own.classList.add('ucl-pgrid'); }
   });
   content.querySelectorAll('table.boosts').forEach(tbl => {
     const heads = Array.from(tbl.querySelectorAll('thead th.boost-player')), n = heads.length;
@@ -3452,7 +3500,7 @@ let uclStickBox = null, uclStickCur = null;
 function uclStickUpdate(){
   uclStickRaf = 0;
   const content = document.getElementById('content');
-  const tbl = content && Array.from(content.querySelectorAll('table.matches.ucl-many')).find(t => {
+  const tbl = content && Array.from(content.querySelectorAll('table.matches.ucl-many, table.special.ucl-many')).find(t => {
     if(!t.tHead) return false;
     const hr = t.tHead.getBoundingClientRect(), tr = t.getBoundingClientRect();
     return hr.top < 0 && tr.bottom > hr.height + 24;
@@ -4408,9 +4456,9 @@ function renderPointsSummary(players, totals){
         const v = val(p, i);
         return `
         <div class="gp-summary-cell">
-          <span class="rv-badges">${mvpBadge(p.name)}${rivalBadge(p.name)}${styleBadge(p.name)}${legendBadge(p.name)}</span>
           <span class="gp-summary-name">${escapeHtml(canonPerson(p.name))}</span>
           <span class="gp-summary-pts">${escapeHtml(v === undefined || v === null || v === '' ? '0' : String(v))}</span>
+          <span class="rv-badges">${mvpBadge(p.name)}${rivalBadge(p.name)}${styleBadge(p.name)}${legendBadge(p.name)}</span>
         </div>`;
       }).join('')}
     </div>`;
@@ -4681,6 +4729,54 @@ function hxInit(){
   window.addEventListener('resize', hxClose);
 }
 /* HX:END */
+
+/* ======== ЗНАЧКИ ⚔️ 👔 MVP 🐐: одне вікно пояснень на сторінку (23.12.2026) ========
+   Раніше пояснення висіло поруч зі значком і відкривалось лише наведенням: на телефоні вилазило за лівий край, а з
+   клавіатури не відкривалось зовсім. Тепер значок — кнопка: наведення, дотик або Enter; Esc, дотик поруч і прокрутка закривають. */
+const rvBadge = (what, face, rows, cls) =>
+  `<button type="button" class="rv-badge${cls ? ' ' + cls : ''}" aria-label="${what}: показати деталі" aria-expanded="false">${face}<span class="rv-tip">${rows}</span></button>`;
+(function(){
+  let pop = null, cur = null, timer = 0;
+  const hover = window.matchMedia('(hover: hover) and (pointer: fine)');
+  function close(){
+    clearTimeout(timer);
+    if(cur) cur.setAttribute('aria-expanded', 'false');
+    if(pop) pop.style.display = 'none';
+    cur = null;
+  }
+  function open(a){
+    close();
+    if(!pop){
+      pop = document.createElement('div');
+      pop.id = 'rv-pop'; pop.className = 'hx-pop rv-pop'; pop.setAttribute('role', 'status');
+      document.body.appendChild(pop);
+    }
+    cur = a; a.setAttribute('aria-expanded', 'true');
+    pop.style.cssText = 'display:block; left:0; top:0; max-height:' + (window.innerHeight - 16) + 'px';
+    pop.innerHTML = a.querySelector('.rv-tip').innerHTML;
+    const r = a.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    const below = r.bottom + 6, above = r.top - h - 6;
+    pop.style.left = Math.max(8, Math.min(r.right - w, vw - w - 8)) + 'px';
+    pop.style.top = (below + h <= vh - 8 ? below : above >= 8 ? above : Math.max(8, vh - h - 8)) + 'px';
+  }
+  const at = (e, sel) => e.target && e.target.closest ? e.target.closest(sel) : null;
+  document.addEventListener('mouseover', e => {
+    if(!hover.matches) return;
+    const a = at(e, '.rv-badge');
+    if(a){ clearTimeout(timer); if(a !== cur) open(a); }
+    else if(at(e, '#rv-pop')) clearTimeout(timer);
+    else if(cur){ clearTimeout(timer); timer = setTimeout(close, 220); }
+  });
+  document.addEventListener('click', e => {
+    const a = at(e, '.rv-badge');
+    if(!a){ if(cur && !at(e, '#rv-pop')) close(); return; }
+    if(a !== cur) open(a);
+    else if(!hover.matches || e.detail === 0) close();   // e.detail === 0 — Enter або пробіл; мишею вікно вже відкрите наведенням
+  });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') close(); });
+  document.addEventListener('scroll', e => { if(cur && !(e.target.nodeType === 1 && pop.contains(e.target))) close(); }, true);
+  window.addEventListener('resize', close);
+})();
 /* Бейдж ⚔️ з дуелями учасника біля його імені в рядку Points.
    Показуємо лише в місячній таблиці EuroSeason (LIVE_RIVALS != null).
    Деталі кожної дуелі — у підказці по наведенню. */
@@ -4699,7 +4795,7 @@ function rivalBadge(name){
       · <span class="${d.status}">${txt}${pts}</span></div>`;
     })
     .join('');
-  return `<span class="rv-badge">⚔️<span class="rv-tip">${rows}</span></span>`;
+  return rvBadge('Rivals', '⚔️', rows);
 }
 
 /* Бейдж 👔 з тренерськими стилями учасника — поруч із ⚔️ Rivals.
@@ -4724,7 +4820,7 @@ function styleBadge(name){
       return `<div class="rv-tip-row">Вікенд ${s.gw}: ${escapeHtml(s.title)} · ${pts}</div>`;
     })
     .join('');
-  return `<span class="rv-badge">👔<span class="rv-tip">${rows}</span></span>`;
+  return rvBadge('Manager Style', '👔', rows);
 }
 
 /* Бейдж 🏆 з турами, де учасник став MVP. Показуємо лише в місячній
@@ -4734,7 +4830,7 @@ function mvpBadge(name){
   if(!LIVE_MVP) return '';
   const wins = LIVE_MVP[name];
   if(!wins || !wins.length) return '';
-  /*UCL-BOARD*/ if(wins[0].day) return `<span class="rv-badge" style="color:var(--gold);font-weight:700;font-size:11px;letter-spacing:0.03em">MVP${wins.length > 1 ? `<span class="rv-count">${wins.length}</span>` : ''}<span class="rv-tip">${wins.slice().sort((a, b) => a.gw - b.gw).map(w => `<div class="rv-tip-row">${escapeHtml(w.day || ('Вікенд ' + w.gw))}: MVP · <span class="win">+${w.points}</span></div>`).join('')}</span></span>`; /*/UCL-BOARD*/
+  /*UCL-BOARD*/ if(wins[0].day) return rvBadge('MVP', 'MVP' + (wins.length > 1 ? `<span class="rv-count">${wins.length}</span>` : ''), wins.slice().sort((a, b) => a.gw - b.gw).map(w => `<div class="rv-tip-row">${escapeHtml(w.day || ('Вікенд ' + w.gw))}: MVP · <span class="win">+${w.points}</span></div>`).join(''), 'rv-mvp'); /*/UCL-BOARD*/
   const rows = wins
     .slice()
     .sort((a, b) => a.gw - b.gw)
@@ -4742,7 +4838,7 @@ function mvpBadge(name){
       · <span class="win">+${w.points}</span></div>`)
     .join('');
   const count = wins.length > 1 ? `<span class="rv-count">${wins.length}</span>` : '';
-  return `<span class="rv-badge" style="color:var(--gold);font-weight:700;font-size:11px;letter-spacing:0.03em">MVP${count}<span class="rv-tip">${rows}</span></span>`;
+  return rvBadge('MVP', 'MVP' + count, rows, 'rv-mvp');
 }
 
 /* Бейдж 🐐 з Club Legend (334/385) поруч із ⚔️/👔/MVP. Показуємо лише
@@ -4778,7 +4874,7 @@ function legendBadge(name){
         + (breakdown ? `<div class="rv-tip-row" style="opacity:0.75">${breakdown}</div>` : '');
     })
     .join('');
-  return `<span class="rv-badge">🐐<span class="rv-tip">${rows}</span></span>`;
+  return rvBadge('Club Legend', '🐐', rows);
 }
 
 /* ======== MATCHES ======== */
@@ -6577,12 +6673,12 @@ function renderTabs(){
   nav.innerHTML = activeTournament.tabs.map((t, idx) => {
     const accent = colorTabs ? stageClass(t.sheet) : '';
     const cls = [idx === activeTabIndex ? 'active' : '', accent].filter(Boolean).join(' ');
-    return `<button data-idx="${idx}" class="${cls}">${escapeHtml(t.sheet)}</button>`;
+    return `<button data-idx="${idx}" class="${cls}" aria-current="${idx === activeTabIndex}">${escapeHtml(t.sheet)}</button>`;
   }).join('');
   nav.querySelectorAll('button').forEach(btn => {
     btn.addEventListener('click', () => {
       activeTabIndex = Number(btn.dataset.idx);
-      nav.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+      nav.querySelectorAll('button').forEach(b => { b.classList.toggle('active', b === btn); b.setAttribute('aria-current', b === btn); });
       loadActiveTab();
     });
   });
@@ -6616,7 +6712,7 @@ function renderTournaments(){
     const live = t.key === 'euroseason2026' && EUROSEASON_LIVE
       ? '<span class="live-badge"><span class="dot"></span>LIVE</span>' : '';
     const cls = [t.key === activeTournament.key ? 'active' : '', live ? 'has-live' : ''].filter(Boolean).join(' ');
-    return `<button data-key="${t.key}" class="${cls}">${escapeHtml(t.title)}${live}</button>`;
+    return `<button data-key="${t.key}" class="${cls}" aria-current="${t.key === activeTournament.key}">${escapeHtml(t.title)}${live}</button>`;
   }).join('');
   nav.querySelectorAll('button').forEach(btn => {
     btn.addEventListener('click', () => setTournament(btn.dataset.key));
@@ -6629,8 +6725,8 @@ function setTournament(key){
   activeTournament = t;
   activeTabIndex = 0;
   document.getElementById('tournament-title').textContent = t.title;
-  document.querySelectorAll('nav.tournaments button').forEach(b =>
-    b.classList.toggle('active', b.dataset.key === key));
+  document.querySelectorAll('nav.tournaments button').forEach(b => {
+    b.classList.toggle('active', b.dataset.key === key); b.setAttribute('aria-current', b.dataset.key === key); });
   renderTabs();
   loadActiveTab();
   updateTimestamp();
