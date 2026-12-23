@@ -295,6 +295,9 @@ details.bex > div{margin-top:8px;font-size:13.5px;color:var(--t-text-2);white-sp
 .adm-full .sc{width:58px;height:48px;font-size:21px}
 .adm-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding-top:11px;border-top:1px solid var(--t-border-subtle);font-size:14px;color:var(--t-text-2)}
 .adm-foot .btn{flex:0 0 auto}
+.adm-foot.two{flex-wrap:wrap;justify-content:flex-end;gap:10px}
+.adm-foot.two .adm-st{flex:1 1 180px}
+@media (max-width:560px){.adm-foot.two .adm-st{flex-basis:100%}}
 .adm-foot.warn{color:var(--t-text)}
 .match.adm-edit{border-color:var(--t-accent)}
 .adm-why{width:100%;max-width:none;margin-top:6px}
@@ -328,6 +331,17 @@ details.bex > div{margin-top:8px;font-size:13.5px;color:var(--t-text-2);white-sp
 .adm-form .ck{display:flex;align-items:center;gap:10px;min-height:44px}
 .adm-form .ck input{width:20px;height:20px;accent-color:var(--t-accent)}
 .bq.fold .mini .todo{color:var(--t-award)}
+
+/* ── Адмінка: люди (692) ── */
+.adm-prow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;min-height:48px;padding:7px 0;border-top:1px solid var(--t-border-subtle);font-size:14.5px}
+.cap + .adm-prow{border-top:0}
+.adm-prow .l{flex:1 1 190px;min-width:0;overflow-wrap:anywhere}
+.adm-prow .l b{display:inline-block;width:20px}
+.adm-prow .ok{color:var(--t-success)}
+.adm-prow .no{color:var(--t-text-3)}
+.adm-prow .b{display:flex;flex-wrap:wrap;gap:8px}
+.msg.peeks div + div{margin-top:6px}
+.match-meta .tag.off{border-color:color-mix(in srgb,var(--t-danger) 50%,transparent);color:var(--t-text)}
 
 /* ── вхід ── */
 .login{max-width:380px;margin:12vh auto 0;padding:26px;background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg)}
@@ -458,8 +472,8 @@ const ARCHIVE_ROOTS = ['euroseason2026'];   // ЄвроСезон — архів
 // Підписи етапів за суфіксом ключа (у базі «ЛЧ 2027 · KPO» не міняємо). Невідомий ключ → title з бази.
 const STAGE_LABELS = [['_general', 'General'], ['_kpo', 'Knockout phase'], ['_playoff', 'Play-off']]   /* ті самі, що на борді (UCL_LABELS у test.html) */;
 
-// Адмінка (690, 691): sub — розділ; inp — набрані рахунки; ans — вибрані, але ще не внесені відповіді Bonus; open — які питання розгорнуто
-function newAdm(){ return { sub: 'matches', stage: null, panel: null, inp: {}, notice: null, logAll: false, bonus: null, days: null, ans: {}, open: new Set() }; }
+// Адмінка (690–692): sub — розділ; inp — набрані рахунки; ans — вибрані, але ще не внесені відповіді Bonus; open — які питання й люди розгорнуті
+function newAdm(){ return { sub: 'matches', stage: null, panel: null, inp: {}, notice: null, logAll: false, bonus: null, days: null, people: null, ans: {}, open: new Set() }; }
 
 // =====================================================================
 //  Стан
@@ -529,8 +543,12 @@ const isAdminHere = () => !!S.root && S.adminRoots.includes(S.root.key);
 
 // Зворотний відлік, не абсолютний час
 const dayDone = (g) => !!(g && (S.resultsAt || {})[g.gameweek_id]);   // усі рахунки дня внесено, бали й MVP пораховано
+// Усі матчі дня скасовано (692): день закрито, але грати в ньому не було чого.
+const dayOff = (g) => { const ms = g ? gwMatches(g) : []; return ms.length > 0 && ms.every(([, m]) => m.off); };
+const dayDoneT = (g) => dayOff(g) ? 'день скасовано' : 'день зіграно';
+const dayDoneW = (g) => dayOff(g) ? 'усі матчі цього дня скасовано' : 'усі рахунки внесено, бали пораховано';
 const openWhy = (g) => g.participant_count > 0 && g.confirmed_count >= g.participant_count ? 'усі підтвердили'
-  : (countdown(g.deadline_at) ? 'прогнози відкрив адмін' : 'дедлайн минув');
+  : (countdown(g.deadline_at) ? 'відкрито раніше' : 'дедлайн минув');
 function countdown(iso){
   const ms = new Date(iso) - new Date();
   if (!(ms > 0)) return null;
@@ -741,6 +759,7 @@ async function setStage(key, tab){
   renderStages();
   await loadMe(st);
   $('my-name').textContent = S.me ? S.me.display_name : (isAdminHere() ? 'адмін' : '—');
+  if (S.me) sb.rpc('mark_seen', { p_tournament: st.id, p_gameweek: null, p_kind: 'cabinet' }).then(() => {}, () => {});   // 692: видно в Адмінці → Люди
   await Promise.all([loadRefs(), press && press.load(S.root.key)]);
   await go(tabsFor(st).some(t => t.key === tab) ? tab : defaultTab());
 }
@@ -793,6 +812,7 @@ async function loadRefs(){
   S.styleCap = cfg.data ? cfg.data.weekend_cap : null;
   S.flags = {};
   for (const g of (gws.data || [])) S.flags[g.id] = { rivals_on: g.rivals_on !== false, style_on: g.style_on !== false };
+  await loadPeeks();
   // Матчі всього етапу — потрібні для Overtime (et_possible), фіналу (is_final) і гейта «використати всі бусти».
   S.mm = {};
   S.gwDays = {};
@@ -813,12 +833,20 @@ async function loadRefs(){
       }
     }
   }
+  for (const g of S.gameweeks) if (dayOff(g) && S.gwDots[g.gameweek_id]) S.gwDots[g.gameweek_id].predictions_todo = false;   // скасований день: робити нічого
   // Вибраний день лишається вибраним (після збереження — теж); новий вхід в етап (S.gw = null) — день, який грають сьогодні або найближчим часом.
   // День, де треба щось зробити, позначає крапка на його пілюлі.
   const near = nearestDay(S.gameweeks.map(g => ({ id: g.gameweek_id, end: ends[g.gameweek_id] || g.deadline_at })));
   S.gw = (S.gw && S.gameweeks.find(g => g.gameweek_id === S.gw.gameweek_id))
       || (near && S.gameweeks.find(g => g.gameweek_id === near.id)) || S.gameweeks[S.gameweeks.length - 1] || null;
 }
+
+// Адмін відкрив чужий прогноз до відкриття дня → запис про це бачать УСІ (692). До заливки функції нема — тоді просто порожньо.
+async function loadPeeks(){
+  try { const { data, error } = await sb.rpc('stage_peeks', { p_stage: S.stage.id }); S.peeks = !error && Array.isArray(data) ? data : []; } catch (e) { S.peeks = []; }
+}
+const peeksHtml = (gw) => { const list = (S.peeks || []).filter(x => x.gameweek_id === gw.gameweek_id);
+  return list.length ? `<div class="msg peeks">${list.map(x => `<div>Адмін <b>${esc(x.who || '—')}</b> відкрив прогноз: <b>${esc(x.whose)}</b> · ${esc(fmtWhen(x.at))}. Причина: ${esc(x.reason)}</div>`).join('')}</div>` : ''; };
 
 // =====================================================================
 //  РОЗДІЛИ ЕТАПУ
@@ -1007,6 +1035,7 @@ async function loadGameweek(gwId){
       S.myPred[id] = { ...(S.myPred[id] || {}), home: v.home, away: v.away, home2: v.home2, away2: v.away2, ...('boost' in v ? { boost: v.boost } : {}) };
     }
   }
+  for (const m of S.matches) if (isOff(m) && S.myPred[m.match_id]) S.myPred[m.match_id].boost = null;   // матч скасовано вже після вибору буста в чернетці
 }
 
 const isFilled = (m) => { const p = S.myPred[m.match_id]; return !!p && p.home != null && p.away != null; };
@@ -1033,9 +1062,12 @@ const boostOrder = (codes) => [...codes].sort((a, b) => priceOf(a) - priceOf(b))
 const compsDiffer = (ms) => new Set(ms.map(m => m.competition || '')).size > 1;
 const mmOf = (id) => S.mm[id] || {};
 // Фінал без бустів (tournaments.boosts_on_final=false): на ньому ні буста, ні Overtime, ні кандидата Автопілота.
-const boostSlotOk = (id) => !(mmOf(id).fin && S.stage.boosts_on_final === false);
+// Скасований матч (692) — теж не місце для буста.
+const boostSlotOk = (id) => !mmOf(id).off && !(mmOf(id).fin && S.stage.boosts_on_final === false);
+const isOff = (m) => m.status === 'cancelled';
+const liveMatches = () => S.matches.filter(m => !isOff(m));
 // Чи можливі бусти цього дня. Матчів ще немає (пари 1/4 визначить 1/8) — можливі; виняток — порожній «Фінал», коли бустів на фіналі немає.
-// ⚠️ Правило однакове в трьох місцях: тут, _boost_day_possible (SQL 689) і last_boost_day у листах (677). Міняєш одне — міняй усі.
+// ⚠️ Правило однакове в трьох місцях: тут, _boost_day_possible і _cnstr_confirm_gaps (SQL 692); листи з 692 беруть _boost_day_possible. Міняєш одне — міняй усі.
 const gwMatches = (g) => Object.entries(S.mm).filter(([, m]) => m.gw === g.gameweek_id);
 function boostDayPossible(g){
   const ms = gwMatches(g);
@@ -1126,7 +1158,7 @@ function renderBoostPlan(){
 
 // Автопілот: юніт цього дня, збережені кандидати, чернетка вибору (до підтвердження).
 function apInit(gwId){
-  const here = (id) => S.matches.some(m => m.match_id === id);
+  const here = (id) => S.matches.some(m => m.match_id === id && !isOff(m));
   const mine = (u) => (u.autopilot_candidates || []).some(here);
   const units = S.stock.filter(u => u.boost_code === 'autopilot' && (u.status === 'in_stock' || mine(u)));
   const unit = units.find(mine) || units.find(u => u.status === 'in_stock') || null;
@@ -1161,9 +1193,9 @@ function todo(){
   collectScores();
   const gaps = [];
   for (const g of firstDayGaps()) gaps.push(g.txt);
-  const noScore = S.matches.filter(m => !isFilled(m)).length;
+  const noScore = liveMatches().filter(m => !isFilled(m)).length;
   if (noScore) gaps.push(`${noScore} ${noScore === 1 ? 'матч' : (noScore < 5 ? 'матчі' : 'матчів')} без прогнозу`);
-  const dpGap = S.matches.filter(m => { const p = S.myPred[m.match_id]; return p && p.boost === 'double_predict' && (p.home2 == null || p.away2 == null); }).length;
+  const dpGap = liveMatches().filter(m => { const p = S.myPred[m.match_id]; return p && p.boost === 'double_predict' && (p.home2 == null || p.away2 == null); }).length;
   if (dpGap) gaps.push(`другий рахунок для Double Predict${dpGap > 1 ? ` ×${dpGap}` : ''}`);
   if (dayRivals(S.gw) && !S.rivalPairs.some(r => r.chooser_id === S.me.participant_id)) gaps.push('суперник у Rivals');
   if (dayStyle(S.gw) && !S.styleOptions.some(o => o.is_current)) gaps.push('тренерський стиль');
@@ -1197,7 +1229,7 @@ function refreshConfirmState(){
   btn.disabled = gaps.length > 0;
   const note = $('confirm-note');
   if (note) note.textContent = gaps.length ? `Щоб підтвердити, лишилось: ${gaps.join(', ')}.` : 'Перед збереженням покажемо, що саме ти обрав.';
-  const total = S.matches.length, filled = S.matches.filter(isFilled).length;
+  const total = liveMatches().length, filled = liveMatches().filter(isFilled).length;
   const cnt = $('pred-count');
   if (cnt) { cnt.textContent = `${filled} з ${total}`; cnt.className = 't mono ' + (filled < total ? 'todo' : 'done'); }
   const left = $('pred-left');
@@ -1223,8 +1255,8 @@ async function viewMatches(){
 
   const open = S.gw.is_open;                                   // підтвердили всі — видно чужі прогнози
   const deadlinePassed = !countdown(S.gw.deadline_at);
-  const locked = open || S.iConfirmed || deadlinePassed;       // мої відповіді більше не редагуються
-  const total = S.matches.length, filled = S.matches.filter(isFilled).length, missing = total - filled;
+  const locked = open || S.iConfirmed || deadlinePassed || dayOff(S.gw);       // мої відповіді більше не редагуються
+  const total = liveMatches().length, filled = liveMatches().filter(isFilled).length, missing = total - filled;
   const left = countdown(S.gw.deadline_at);
   const rOn = dayRivals(S.gw), sOn = dayStyle(S.gw);
   const boostsHere = S.prices.length > 0 && S.matches.some(m => boostSlotOk(m.match_id));
@@ -1235,23 +1267,24 @@ async function viewMatches(){
   html += `<div class="deadline ${open || deadlinePassed ? 'closed' : ''}">
     <div>
       <div class="cap">${esc(S.gw.title || ('Ігровий день ' + S.gw.number))}</div>
-      <div class="t">${dayDone(S.gw) ? 'день зіграно' : open ? 'прогнози відкрито' : (left || 'дедлайн минув')}</div>
-      <div class="when">${dayDone(S.gw) ? 'усі рахунки внесено, бали пораховано' : open ? openWhy(S.gw) + ' — чужі прогнози видно' : (left ? `прийом прогнозів до ${esc(fmtDeadline(S.gw.deadline_at))}` : 'прийом прогнозів закрито')}</div>
+      <div class="t">${dayDone(S.gw) ? dayDoneT(S.gw) : open ? 'прогнози відкрито' : (left || 'дедлайн минув')}</div>
+      <div class="when">${dayDone(S.gw) ? dayDoneW(S.gw) : open ? openWhy(S.gw) + ' — чужі прогнози видно' : (left ? `прийом прогнозів до ${esc(fmtDeadline(S.gw.deadline_at))}` : 'прийом прогнозів закрито')}</div>
     </div>
     <div class="right">
       <div class="cap">прогнози</div>
       <div class="t mono ${missing ? 'todo' : 'done'}" id="pred-count">${filled} з ${total}</div>
-      <div class="when" id="pred-left">${!missing ? 'усе заповнено' : !locked ? `лишилось заповнити ${missing}` : filled ? `без прогнозу: ${missing}` : 'прогнозів не було'}</div>
+      <div class="when" id="pred-left">${dayOff(S.gw) ? 'прогнози не потрібні' : !missing ? 'усе заповнено' : !locked ? `лишилось заповнити ${missing}` : filled ? `без прогнозу: ${missing}` : 'прогнозів не було'}</div>
     </div>
   </div>`;
 
   if (S.gw.deadline_note) html += `<div class="msg ok">Дедлайн зсунуто: ${esc(S.gw.deadline_note)}</div>`;
+  html += peeksHtml(S.gw);
   if (held) html += `<div class="msg err" id="prereq"><b>Спершу Boosts і Bonus.</b> Це перший день етапу: Boosts і Bonus підтверджуються до його дедлайну, а вже потім вносяться прогнози — щоб бусти стали на матчі без переробок. Лишилось: ${esc(prereq.map(g => g.label).join(', '))}.
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${prereq.map(g => `<button type="button" class="btn sm" data-prereq="${g.tab}"${g.stage ? ` data-stage="${esc(g.stage)}"` : ''}>Відкрити ${esc(g.label)}</button>`).join('')}</div></div>`;
   if (S.iConfirmed && !open) html += `<div class="msg ok">Твої прогнози зафіксовано. Чекаємо решту — коли підтвердять усі, прогнози відкриються. Поправити їх тепер можна лише через адміна.</div>`;
-  else if (!S.iConfirmed && deadlinePassed && !open) html += `<div class="msg err">Дедлайн минув — прийом прогнозів закрито.</div>`;
+  else if (!S.iConfirmed && deadlinePassed && !open && !dayOff(S.gw)) html += `<div class="msg err">Дедлайн минув — прийом прогнозів закрито.</div>`;
 
-  html += `<div class="card tight">
+  if (!dayOff(S.gw)) html += `<div class="card tight">
     <div class="cap" style="margin-bottom:8px">Підтвердили · ${S.gw.confirmed_count} з ${S.gw.participant_count}</div>
     <div class="checks">${[...S.checks].sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(c =>
       `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'підтвердив' : 'ще ні'}</span></span>`).join('')}</div>
@@ -1263,7 +1296,7 @@ async function viewMatches(){
   const manyComps = compsDiffer(S.matches);
   for (const m of S.matches) {
     const p = S.myPred[m.match_id] || {};
-    const dis = (locked || held) ? 'disabled' : '';
+    const off = isOff(m), dis = (locked || held || off) ? 'disabled' : '';
     const mx = mmOf(m.match_id);
     const code = p.boost || null;
     const canBoost = boostsHere && boostSlotOk(m.match_id);
@@ -1271,8 +1304,9 @@ async function viewMatches(){
       <div class="match-meta">
         <span>${esc(matchWhen(m.kickoff_at))}</span>
         ${manyComps && m.competition ? `<span class="tag">${esc(m.competition)}</span>` : ''}
+        ${off ? offTag : ''}
         ${mx.fin ? '<span class="tag">Фінал</span>' : ''}
-        ${mx.et && S.prices.some(x => x.boost_code === 'overtime') ? '<span class="tag" title="Може бути додатковий час — тут працює Overtime">можливий ET</span>' : ''}
+        ${mx.et && !off && S.prices.some(x => x.boost_code === 'overtime') ? '<span class="tag" title="Може бути додатковий час — тут працює Overtime">можливий ET</span>' : ''}
         ${locked && code ? `<span class="tag btag" style="--bc:${boostColor(code)}">${esc(typeOf(code).title)}</span>` : ''}
         ${fixedTag(m.match_id)}
       </div>
@@ -1293,8 +1327,8 @@ async function viewMatches(){
     </article>`;
   }
 
-  if (rOn) html += `<div id="rival-box"></div>`;
-  if (sOn) html += `<div id="style-box"></div>`;
+  if (rOn && !dayOff(S.gw)) html += `<div id="rival-box"></div>`;
+  if (sOn && !dayOff(S.gw)) html += `<div id="style-box"></div>`;
   // MVP дня (664): картка під матчами, коли день відкрито (чужі прогнози видно) — наживо, далі остаточно після закриття дня.
   if (S.hasMvp && open) html += mvpCardHtml();
 
@@ -1405,6 +1439,7 @@ ${sOn ? '' : '⚠️ У цьому дні Manager Style немає — раху�
 }
 
 // Адмін виправив уже внесений рахунок (690) — це бачать усі, разом із тим, що було.
+const offTag = '<span class="tag off">матч скасовано</span>';
 function fixedTag(id){
   const f = mmOf(id).fixed;
   return f == null ? '' : `<span class="fixed-tag">рахунок виправлено${f ? ' · було ' + esc(f) : ''}</span>`;
@@ -1772,7 +1807,7 @@ ${noCap ? `Стилі рахуються за кожен із ${days} днів �
 function reviewAndSave(){
   const gaps = todo();
   if (gaps.length) return flash('err', 'Ігровий день ще не готовий. Лишилось: ' + gaps.join(', ') + '.');
-  const filled = S.matches.filter(isFilled);
+  const filled = liveMatches().filter(isFilled);
   const apPicks = S.ap.picks.slice();
   let body = filled.map(m => {
     const p = S.myPred[m.match_id];
@@ -2264,11 +2299,11 @@ async function viewGames(){
   let html = chipsHtml(false);
   html += `<div class="deadline ${open ? 'closed' : ''}"><div>
       <div class="cap">${esc(gw.title || ('Ігровий день ' + gw.number))}</div>
-      <div class="t">${dayDone(gw) ? 'день зіграно' : open ? 'прогнози відкрито' : (countdown(gw.deadline_at) || 'дедлайн минув')}</div>
-      <div class="when">${open ? (dayDone(gw) ? 'усі рахунки внесено, бали пораховано' : openWhy(gw)) + (absent.length ? ' — прогнози тих, хто здав, нижче' : ' — прогнози всіх учасників нижче') : 'чужі прогнози зʼявляться, коли підтвердять усі або мине дедлайн'}</div>
-      ${absent.length ? `<div class="when" id="absent"><b>Не здали:</b> ${absent.map(esc).join(', ')}</div>` : ''}</div></div>`;
+      <div class="t">${dayDone(gw) ? dayDoneT(gw) : open ? 'прогнози відкрито' : (countdown(gw.deadline_at) || 'дедлайн минув')}</div>
+      <div class="when">${open ? (dayDone(gw) ? dayDoneW(gw) : openWhy(gw)) + (absent.length ? ' — прогнози тих, хто здав, нижче' : ' — прогнози всіх учасників нижче') : dayOff(gw) ? dayDoneW(gw) : 'чужі прогнози зʼявляться, коли підтвердять усі або мине дедлайн'}</div>
+      ${absent.length ? `<div class="when" id="absent"><b>Не здали:</b> ${absent.map(esc).join(', ')}</div>` : ''}</div></div>` + peeksHtml(gw);
 
-  if (!open) {
+  if (!open && !dayOff(gw)) {
     html += `<div class="card tight"><div class="cap" style="margin-bottom:8px">Підтвердили · ${gw.confirmed_count} з ${gw.participant_count}</div>
       <div class="checks">${[...checks].sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(c =>
         `<span class="chk ${c.confirmed ? 'yes' : 'no'}"><b aria-hidden="true">${c.confirmed ? '✓' : '○'}</b>${esc(c.display_name)}<span class="sr"> — ${c.confirmed ? 'підтвердив' : 'ще ні'}</span></span>`).join('')}</div></div>`;
@@ -2286,7 +2321,7 @@ async function viewGames(){
     const played = m.status === 'played';
     const sorted = who.slice().sort((a, b) => ((b.total_points ?? -1) - (a.total_points ?? -1)) || a.display_name.localeCompare(b.display_name, 'uk'));
     html += `<article class="match" aria-label="${esc(m.home_team)} — ${esc(m.away_team)}">
-      <div class="match-meta"><span>${esc(matchWhen(m.kickoff_at))}</span>${manyComps && m.competition ? `<span class="tag">${esc(m.competition)}</span>` : ''}${fixedTag(m.match_id)}</div>
+      <div class="match-meta"><span>${esc(matchWhen(m.kickoff_at))}</span>${manyComps && m.competition ? `<span class="tag">${esc(m.competition)}</span>` : ''}${isOff(m) ? offTag : ''}${fixedTag(m.match_id)}</div>
       <div class="match-body gm">
         <div class="team home">${esc(m.home_team)}</div>
         <div class="mono" style="grid-area:sch;font-size:24px;font-weight:700;text-align:center;min-width:44px">${played ? m.home_score : '–'}</div>
@@ -2302,7 +2337,7 @@ async function viewGames(){
         return `<div class="nm${mine ? ' me' : ''}">${esc(r.display_name)}${r.boost_code ? ` <span class="bchip static" style="--bc:${boostColor(r.boost_code)};min-height:28px;padding:0 9px;font-size:12px;margin-left:6px">${esc(typeOf(r.boost_code).title)}</span>` : ''}</div>
           <div class="pr">${sc}</div><div class="pt">${played && r.total_points != null ? '+' + r.total_points : ''}</div>
           ${played && r.breakdown && r.breakdown.note ? `<div class="bx faint" style="font-size:12.5px">${esc(r.breakdown.note)}</div>` : ''}`;
-      }).join('')}</div>` : `<div class="faint" style="margin-top:10px;font-size:13.5px">Прогнози цього матчу поки закриті.</div>`}
+      }).join('')}</div>` : isOff(m) ? '' : `<div class="faint" style="margin-top:10px;font-size:13.5px">Прогнози цього матчу поки закриті.</div>`}
     </article>`;
   }
 
@@ -2542,25 +2577,25 @@ async function viewMvp(){
 }
 
 // =====================================================================
-//  АДМІНКА: зріз 1 «Матчі» (SQL 690), зріз 2 «Bonus і дні» (SQL 691); план bobet/docs/ПЛАН-Адмінка-ЛЧ-21.12.md
+//  АДМІНКА: зріз 1 «Матчі» (SQL 690), зріз 2 «Bonus і дні» (SQL 691), зріз 3 «Люди» (SQL 692); план bobet/docs/ПЛАН-Адмінка-ЛЧ-21.12.md
 //  Хто бачить вкладку, вирішує база (admin_my_roots); усі правила запису теж перевіряє база — тут лише підказки, щоб не дійти до відмови.
 //  Рахунок за 90 хв, додатковий час і пенальті йдуть ОДНИМ записом на весь ігровий день: або зберігається все, або нічого.
 // =====================================================================
 async function viewAdmin(){
   if (!isAdminHere()) { $('view').innerHTML = `<div class="card"><h2>Адмінка — лише для адміна</h2></div>`; return; }
   const A = S.adm, general = S.stage.is_general || !S.gameweeks.length;
-  const sub = general && A.sub !== 'log' ? 'bonus' : A.sub;     // у General ігрових днів нема: лише Bonus і журнал
+  const sub = general && !['people', 'log'].includes(A.sub) ? 'bonus' : A.sub;     // у General ігрових днів нема: лише Bonus, люди й журнал
   // Перший вхід на етап: одразу день, де вже можна вносити, але ще не все внесено.
   if (sub === 'matches' && A.stage !== S.stage.key) {
     A.stage = S.stage.key;
     S.gw = S.gameweeks.find(g => g.is_open && !S.resultsAt[g.gameweek_id]) || S.gw || S.gameweeks[0];
   }
-  const body = sub === 'log' ? await admLogHtml() : sub === 'bonus' ? await admBonusHtml() : sub === 'days' ? await admDaysHtml() : await admDayHtml();
-  const known = sub === 'bonus' ? A.bonus : sub === 'days' ? A.days : A.panel;
+  const body = sub === 'log' ? await admLogHtml() : sub === 'bonus' ? await admBonusHtml() : sub === 'days' ? await admDaysHtml() : sub === 'people' ? await admPeopleHtml() : await admDayHtml();
+  const known = sub === 'bonus' ? A.bonus : sub === 'days' ? A.days : sub === 'people' ? A.people : A.panel;
   const isTest = known ? known.is_test : !S.stages.some(s => s.is_public);
   const head = `<div class="card tight"><div class="cap">Адмінка${isTest ? ' · тестовий Турнір' : ''}</div>
       <div style="font-weight:700;font-size:18px;margin-top:2px">${esc(S.root.title)} <span class="faint">·</span> ${esc(stageLabel(S.stage))}</div>
-      <nav class="nav-row" style="margin-top:10px" aria-label="Розділи Адмінки">${(general ? [['bonus', 'Bonus'], ['log', 'Журнал']] : [['matches', 'Матчі'], ['bonus', 'Bonus'], ['days', 'Дні'], ['log', 'Журнал']])
+      <nav class="nav-row" style="margin-top:10px" aria-label="Розділи Адмінки">${(general ? [['bonus', 'Bonus'], ['people', 'Люди'], ['log', 'Журнал']] : [['matches', 'Матчі'], ['bonus', 'Bonus'], ['days', 'Дні'], ['people', 'Люди'], ['log', 'Журнал']])
         .map(([k, l]) => `<button class="chip" data-sub="${k}" aria-current="${sub === k}">${l}</button>`).join('')}</nav>
       ${general ? '<p class="note-p" style="margin-bottom:0">Рахунки й ігрові дні — в етапах Knockout phase і Play-off.</p>' : ''}</div>`;
   $('view').innerHTML = head + body;
@@ -2572,6 +2607,7 @@ async function viewAdmin(){
   }
   if (sub === 'bonus') return admBonusBind();
   if (sub === 'days') return admDaysBind();
+  if (sub === 'people') return admPeopleBind();
   $('view').querySelectorAll('[data-gw]').forEach(b => { b.onclick = () => { A.notice = null; S.gw = S.gameweeks.find(g => g.gameweek_id === b.dataset.gw); go('admin'); }; });
   $('view').querySelectorAll('nav.nav-row').forEach(centerActive);
   admBind();
@@ -2627,10 +2663,10 @@ async function admDayHtml(){
     const x = A.inp[m.match_id];
     if (!x || x.base !== (m.text || '')) A.inp[m.match_id] = admBase(m);
   }
-  const live = P.matches.filter(m => m.status !== 'cancelled'), done = live.filter(m => m.text).length;
+  const live = P.matches.filter(m => m.status !== 'cancelled'), done = live.filter(m => m.text).length, allOff = P.matches.length > 0 && !live.length;
   const probs = P.matches.filter(m => m.problem);
-  const state = P.closed_at ? 'день закрито' : (!P.open ? 'прийом прогнозів триває' : 'день ще не закрито');
-  const why = P.lock ? P.lock : P.closed_at ? 'усі рахунки внесено, бали й MVP пораховано'
+  const state = allOff ? 'день скасовано' : P.closed_at ? 'день закрито' : (!P.open ? 'прийом прогнозів триває' : 'день ще не закрито');
+  const why = P.lock ? P.lock : allOff ? 'усі матчі дня скасовано' : P.closed_at ? 'усі рахунки внесено, бали й MVP пораховано'
     : !P.open ? `рахунки можна вносити після ${fmtDeadline(P.deadline_at)} або коли підтвердять усі`
     : done < live.length ? 'закриється сам, коли внесеш усі рахунки' : 'лишилось дописати те, що позначено нижче';
   let html = chipsHtml(false);
@@ -2658,8 +2694,10 @@ function admMatchHtml(m){
       ${f('h', x.h, m.home + ': рахунок за 90 хвилин', 'sc-h')}<span class="sep" aria-hidden="true">:</span>${f('a', x.a, m.away + ': рахунок за 90 хвилин', 'sc-a')}
       <div class="team away">${esc(m.away)}</div></div>
     <div class="adm-q"></div><div class="adm-p"></div>
-    <div class="adm-foot"${m.block || m.text ? '' : ' hidden'}><span class="adm-st">${m.block ? (m.text ? 'внесено: ' + esc(m.text) + ' · ' : '') + esc(m.block) : 'внесено: ' + esc(m.text || '')}</span>
-      ${m.text && !m.block ? `<button type="button" class="btn ghost sm" data-erase="${m.match_id}">Стерти</button>` : ''}</div>
+    <div class="adm-foot${admCanTime(m) ? ' two' : ''}"><span class="adm-st">${m.block ? (m.text ? 'внесено: ' + esc(m.text) + ' · ' : '') + esc(m.block) : m.text ? 'внесено: ' + esc(m.text) : 'рахунок ще не внесено'}</span>
+      ${S.adm.panel.lock ? '' : m.status === 'cancelled' ? `<button type="button" class="btn sm" data-moff="${m.match_id}">Повернути матч</button>`
+        : m.text ? (m.block ? '' : `<button type="button" class="btn ghost sm" data-erase="${m.match_id}">Стерти</button>`)
+        : `<button type="button" class="btn ghost sm" data-mtime="${m.match_id}">Змінити час</button><button type="button" class="btn ghost sm" data-moff="${m.match_id}">Скасувати матч</button>`}</div>
   </article>`;
 }
 
@@ -2718,6 +2756,8 @@ function admBind(){
     });
   });
   $('view').querySelectorAll('[data-erase]').forEach(b => { b.onclick = () => admErase(by(b)); });
+  $('view').querySelectorAll('[data-mtime]').forEach(b => { b.onclick = () => admMatchTime(by(b)); });
+  $('view').querySelectorAll('[data-moff]').forEach(b => { b.onclick = () => { const m = by(b); (m.status === 'cancelled' ? admMatchBack : admMatchOff)(m); }; });
   if ($('adm-save')) $('adm-save').onclick = admReview;
   admRefresh();
 }
@@ -2756,6 +2796,69 @@ function admErase(m){
     await admDone(res, `Рахунок стерто: ${m.home} — ${m.away}.`);
   });
   $('adm-why').focus();
+}
+
+// Скасувати матч і повернути його (692). Прогнози лишаються в базі, тож повернення нічого не губить, крім бустів — їх база одразу віддає в запас.
+const admMLine = (m) => `<div class="rev-line adm"><div>${esc(m.home)} — ${esc(m.away)}</div><div class="s">${esc(matchWhen(m.kickoff_at))}</div></div>`;
+function admMatchOff(m){
+  const rest = S.adm.panel.matches.filter(x => x.status !== 'cancelled' && x !== m), last = !rest.length, closes = !last && rest.every(x => x.text);
+  showModal('Скасувати матч?', admPlace() + admMLine(m) + `<div class="msg" style="margin:14px 0 0">Балів за нього не отримає ніхто, а бусти, які на ньому стоять, повернуться в запас. Прогнози лишаться в базі, тож матч можна буде повернути.${
+    last ? ' Це останній матч дня: день закриється без MVP і без листа.' : closes ? ' Решту рахунків уже внесено, тож день одразу закриється і бали порахуються.' : ''}</div>` + admReasonField('Чому скасовуєш?'),
+  'Скасувати матч', async () => {
+    const res = await admRpc('admin_day_match_cancel', { p_match: m.match_id, p_reason: admReason() });
+    await admDone(res, `Матч скасовано: ${res.match}.${res.boosts_back ? ` Бустів повернуто в запас: ${res.boosts_back}.` : ''}${res.closed ? ' Ігровий день закрито.' : ''}`);
+  }, 'Закрити');
+  $('adm-why').focus();
+}
+function admMatchBack(m){
+  const closed = !!S.adm.panel.closed_at;
+  showModal('Повернути матч?', admPlace() + admMLine(m) + `<div class="msg" style="margin:14px 0 0">Матч знову рахуватиметься, внесені на нього прогнози збереглись. Бусти, які стояли на ньому до скасування, самі не повернуться.${
+    closed ? ' Ігровий день відкриється назад і закриється, коли внесеш рахунок.' : ''}</div>` + admReasonField('Чому повертаєш?'),
+  'Повернути матч', async () => {
+    const res = await admRpc('admin_day_match_restore', { p_match: m.match_id, p_reason: admReason() });
+    await admDone({ warnings: res.without.length ? [`Без прогнозу на ${res.match}: ${res.without.join(', ')}. ${res.past ? 'Дедлайн минув, тож за цей матч у них буде 0.' : 'Щоб вони могли його внести, зніми їм підтвердження в розділі «Люди».'}`] : [] }, `Матч повернуто: ${res.match}.`);
+  }, 'Закрити');
+  $('adm-why').focus();
+}
+
+// Змінити час одного матчу (692). Дедлайн дня не міняється; те саме правило й ті самі попередження перевіряє база, тут — щоб побачити їх до запису.
+const admCanTime = (m) => !S.adm.panel.lock && m.status !== 'cancelled' && !m.text;
+const admEve = (iso) => { const k = kyivParts(iso), d = new Date(`${k.d}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return kyivIso(d.toISOString().slice(0, 10), '21:59'); };
+function admMatchTime(m){
+  const P = S.adm.panel, was = m.kickoff_at ? kyivParts(m.kickoff_at) : { d: kyivParts(P.deadline_at).d, t: '' }, same = (a, b) => +new Date(a) === +new Date(b);
+  const rest = P.matches.filter(x => x !== m && x.status !== 'cancelled' && x.kickoff_at).map(x => x.kickoff_at);
+  const first = (iso) => [...rest, iso].filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0];
+  const full = (iso) => iso ? `${matchWhen(iso)}${kyivParts(iso).d.slice(0, 4) !== kyivParts(P.deadline_at).d.slice(0, 4) ? ` (${kyivParts(iso).d.slice(0, 4)} рік)` : ''}` : 'не задано';
+  showModal('Змінити час матчу', admPlace() + `<div class="rev-line adm"><div>${esc(m.home)} — ${esc(m.away)}</div></div><div class="adm-form">
+    <div class="two"><label>Нова дата<input class="txt" id="mt-d" type="date" value="${was.d}"></label><label>Час, Київ<input class="txt" id="mt-t" type="time" value="${was.t}"></label></div>
+    <div class="adm-line" id="mt-note" aria-live="polite"></div>
+    ${admReasonField('Чому міняєш?')}</div>`, 'Змінити час', async () => {
+    const iso = kyivIso($('mt-d').value, $('mt-t').value);
+    if (!iso) throw new Error('Вкажи дату й час.');
+    const res = await admRpc('admin_day_match_time', { p_match: m.match_id, p_kickoff: iso, p_reason: admReason(), p_was: m.kickoff_at });
+    await admDone(res, `Час змінено: ${res.match}, ${full(res.now)}.`);
+  }, 'Закрити');
+  const note = () => {
+    const iso = kyivIso($('mt-d').value, $('mt-t').value), early = iso && new Date(iso) <= new Date(P.deadline_at), out = [];
+    const diff = iso && !(m.kickoff_at && same(iso, m.kickoff_at));
+    if (!iso) out.push('Вкажи дату й час.');
+    else if (!diff) out.push(`Зараз: <b>${esc(full(m.kickoff_at))}</b>`);
+    else {
+      out.push(`Було: ${esc(full(m.kickoff_at))}<br>Стане: <b>${esc(full(iso))}</b>`);
+      if (early) out.push(`Це не пізніше дедлайну дня (${esc(fmtDeadline(P.deadline_at))}), так не можна. Спершу перенеси день у розділі «Дні».`);
+      else {
+        out.push(`Дедлайн дня не міняється: ${esc(fmtDeadline(P.deadline_at))}.`);
+        const f0 = first(m.kickoff_at), f1 = first(iso);
+        if (new Date(P.deadline_at) > new Date() && f0 && same(admEve(f0), P.deadline_at) && !same(admEve(f1), P.deadline_at)) out.push(`<b>Зверни увагу:</b> перший матч дня тепер ${esc(full(f1))}. Якщо дедлайн теж має бути іншим, перенеси день у розділі «Дні».`);
+        const nx = S.gameweeks.filter(g => new Date(g.deadline_at) > new Date(P.deadline_at)).sort((a, b) => new Date(a.deadline_at) - new Date(b.deadline_at))[0];
+        if (nx && new Date(iso) >= new Date(nx.deadline_at)) out.push(`<b>Зверни увагу:</b> це вже після дедлайну наступного дня (${esc(fmtDeadline(nx.deadline_at))}). Цей день закриється пізніше за наступний.`);
+      }
+    }
+    $('mt-note').innerHTML = out.join('<br>');
+    $('m-ok').disabled = !diff || early;
+  };
+  ['mt-d', 'mt-t'].forEach(i => { $(i).oninput = note; });
+  note(); $('mt-d').focus();
 }
 
 // Після запису: дані етапу з бази заново (бали, закриття дня, позначки), але той самий день на екрані.
@@ -2976,8 +3079,125 @@ function admMove(d){
   note(); $('mv-d').focus();
 }
 
+// ── Люди (692): хто в складі й чи заходив, підтвердження, Boosts, чужий прогноз, пошта ──
+// Чужих прогнозів і вибраних бустів панель не показує: лише «підтверджено» чи «ще ні». Прогноз відкривається окремою дією, і запис про неї бачать усі.
+const admPSeen = (p) => p.seen_at ? `вхід: ${fmtWhen(p.seen_at)}` : p.account ? 'у кабінеті ще не було' : 'на сайті ще не було';
+async function admPeopleHtml(){
+  const P = S.adm.people = await admRpc('admin_people_panel', { p_stage: S.stage.id }), n = P.people.length, been = P.people.filter(p => p.seen_at).length;
+  return (P.lock ? `<div class="msg">${esc(P.lock)}.</div>` : '') + `<div class="card"><div class="adm-day-h"><h2>Склад: ${plur(n, 'людина', 'людини', 'людей')}</h2>
+      ${P.lock ? '' : '<button type="button" class="btn sm" id="pp-add">Додати людину</button>'}</div>
+    <p class="dim" style="margin:0;font-size:14.5px">Заходили в кабінет: ${been} з ${n}.</p></div>` + P.people.map(p => admPHtml(p, P)).join('');
+}
+function admPHtml(p, P){
+  const me = P.people.find(x => x.me), days = P.days.filter(d => !d.past && !d.scored), acts = [], w = !P.lock;
+  if (w) acts.push(`<button type="button" class="btn ghost" data-pmail="${p.id}">Змінити пошту</button>`);
+  if (w && p.missing.length) acts.push(`<button type="button" class="btn ghost" data-pfill="${p.id}">Додати в усі етапи</button>`);
+  if (w && !p.admin && !p.done.length) acts.push(`<button type="button" class="btn ghost" data-pdel="${p.id}">Прибрати зі складу</button>`);
+  let stage = '';
+  if (!P.general && p.in_stage) {
+    // Чужий прогноз: адмін, який сам грає, — лише після свого підтвердження (інакше бачив би чужі, поки свої ще можна міняти)
+    const some = !p.me && p.done.includes('прогнози');
+    const peekOk = (d) => some && !d.open && (!me || me.days.includes(d.id)), wait = some && days.some(d => !d.open && !peekOk(d));
+    const rows = days.map(d => { const ok = p.days.includes(d.id);
+      return `<div class="adm-prow"><span class="l"><b class="${ok ? 'ok' : 'no'}" aria-hidden="true">${ok ? '✓' : '○'}</b>${esc(admDayName(d))} <span class="faint">${ok ? 'підтверджено' : 'ще ні'}${d.open ? ', прогнози відкрито' : ''}</span></span>
+        <span class="b">${w && ok ? `<button type="button" class="btn ghost sm" data-pun="${p.id}" data-day="${d.id}">Зняти підтвердження</button>` : ''}${
+          w && peekOk(d) ? `<button type="button" class="btn ghost sm" data-peek="${p.id}" data-day="${d.id}">Відкрити прогноз</button>` : ''}</span></div>`; }).join('');
+    stage = `<div class="cap" style="margin-top:16px">${esc(stageLabel(S.stage))}</div>
+      ${P.boosts_deadline ? `<div class="adm-prow"><span class="l"><b class="${p.boosts ? 'ok' : 'no'}" aria-hidden="true">${p.boosts ? '✓' : '○'}</b>Boosts <span class="faint">${p.boosts ? 'підтверджено' : 'ще ні'}</span></span>
+        <span class="b">${w && p.boosts && !p.boosts_block ? `<button type="button" class="btn ghost sm" data-pbo="${p.id}">Дати переобрати</button>` : ''}</span></div>
+        ${w && p.boosts && p.boosts_block ? `<p class="note-p" style="margin-top:2px">${esc(p.boosts_block)}.</p>` : ''}` : ''}
+      ${rows || '<p class="note-p">Ігрові дні цього етапу, які вже минули, тут не показуємо.</p>'}
+      ${wait ? '<p class="note-p">Чужий прогноз можна відкрити після того, як підтвердиш цей день у себе.</p>' : ''}`;
+  }
+  return `<details class="bq fold" data-fold="${p.id}"${S.adm.open.has(p.id) ? ' open' : ''}><summary><span class="q">${esc(p.name)}${p.admin ? ' <span class="faint">· адмін</span>' : ''}</span>
+      <span class="mini"><span class="${p.seen_at ? 'faint' : 'todo'}">${esc(admPSeen(p))}</span></span></summary><div class="fold-in">
+    <div class="adm-line">Пошта: <b>${esc(p.email || 'не вказано')}</b>${p.account ? '' : '. Акаунт створиться, коли людина вперше увійде з цією поштою'}</div>
+    ${p.missing.length ? `<div class="adm-line">Немає в етапах: ${esc(p.missing.join(', '))}.</div>` : ''}
+    <div class="adm-line">${p.done.length ? `Уже є в Турнірі: ${esc(p.done.join(', '))}.${w && !p.admin ? ' Тому прибрати зі складу не можна.' : ''}` : 'У Турнірі ще нічого не зроблено.'}${w && p.admin && !p.me ? ' Адміна Турніру звідси не прибирають.' : ''}</div>
+    ${stage}${acts.length ? `<div class="adm-acts">${acts.join('')}</div>` : ''}</div></details>`;
+}
+const admPLine = (p, s) => `<div class="rev-line adm"><div>${esc(p.name)}</div>${s ? `<div class="s">${esc(s)}</div>` : ''}</div>`;
+async function admPeopleDone(text){
+  closeModal(); await loadMe(S.stage);   // супер-адмін міг додати до складу себе
+  $('my-name').textContent = S.me ? S.me.display_name : 'адмін';
+  await loadRefs(); await go('admin'); flash('ok', text);
+}
+
+function admPeopleBind(){
+  const A = S.adm, P = A.people, v = $('view'), on = (k, fn) => v.querySelectorAll(`[data-${k}]`).forEach(b => { b.onclick = () => fn(P.people.find(p => p.id === b.dataset[k]), P.days.find(d => d.id === b.dataset.day)); });
+  v.querySelectorAll('details[data-fold]').forEach(d => { d.ontoggle = () => { A.open[d.open ? 'add' : 'delete'](d.dataset.fold); }; });
+  if ($('pp-add')) $('pp-add').onclick = () => admPForm(null);
+  on('pfill', admPForm); on('pmail', admPMail); on('pdel', admPDel); on('pun', admPUnconfirm); on('peek', admPPeek); on('pbo', admPBoosts);
+}
+
+function admPUnconfirm(p, d){
+  showModal('Зняти підтвердження?', admPlace(admDayName(d)) + admPLine(p) + `<div class="msg" style="margin:14px 0 0">${esc(p.name)} знову зможе міняти свої прогнози на цей день до ${esc(fmtDeadline(d.deadline_at))} і має підтвердити їх ще раз. Те, що вже внесено, не стирається.</div>`
+    + (d.all_in ? '<div class="msg err" style="margin:10px 0 0">Усі вже підтвердили, і прогнози цього дня відкриті: їх могли побачити. Після цього день знову закриється, доки не підтвердять усі.</div>' : '') + admReasonField('Чому знімаєш?'),
+  'Зняти підтвердження', async () => {
+    const r = await admRpc('admin_day_unconfirm', { p_gameweek: d.id, p_participant: p.id, p_reason: admReason() });
+    await admPeopleDone(`Підтвердження знято: ${r.name}, ${r.day}.${r.shut ? ' Прогнози дня знову закриті.' : ''}`);
+  }, 'Закрити');
+  $('adm-why').focus();
+}
+function admPBoosts(p){
+  showModal('Дати переобрати Boosts?', admPlace(null) + admPLine(p) + `<div class="msg" style="margin:14px 0 0">${esc(p.name)} знову зможе міняти набір бустів до ${esc(fmtDeadline(S.adm.people.boosts_deadline))} і має підтвердити його ще раз. Поки не змінить — лишається те, що вже вибрано. Якщо бусти вже розставлено на матчах, після зміни набору їх треба буде розставити знову.</div>` + admReasonField('Чому відкриваєш?'),
+  'Дати переобрати', async () => {
+    const r = await admRpc('admin_boosts_unlock', { p_participant: p.id, p_reason: admReason() });
+    await admPeopleDone(`Boosts можна переобрати: ${r.name}.`);
+  }, 'Закрити');
+  $('adm-why').focus();
+}
+function admPPeek(p, d){
+  showModal('Відкрити чужий прогноз?', admPlace(admDayName(d)) + admPLine(p) + '<div class="msg err" style="margin:14px 0 0">Прогнози цього дня ще закриті. Запис про те, що ти відкриваєш цей прогноз, разом із причиною одразу побачать усі учасники біля цього дня. Прибрати його не можна.</div>' + admReasonField('Навіщо відкриваєш? Причину побачать усі'),
+  'Відкрити прогноз', async () => {
+    const r = await admRpc('admin_day_peek', { p_gameweek: d.id, p_participant: p.id, p_reason: admReason() });
+    closeModal(); await loadPeeks();
+    showModal('Прогноз: ' + r.name, admPlace(r.day) + `<p class="dim" style="margin:0 0 6px;font-size:14.5px">${r.confirmed ? 'День підтверджено.' : 'День ще не підтверджено: прогноз може змінитись.'}</p>`
+      + (r.matches.map(m => `<div class="rev-line"><span>${esc(m.home)} — ${esc(m.away)}${m.boost ? ` <span style="color:${boostColor(m.boost)}">· ${esc(typeOf(m.boost).title)}</span>` : ''}${m.off ? ' <span class="faint">· матч скасовано</span>' : ''}</span>
+        <span class="s">${m.h == null ? '—' : `${m.h}:${m.a}${m.h2 != null ? ` / ${m.h2}:${m.a2}` : ''}`}</span></div>`).join('') || '<p class="dim" style="margin:0">Матчів у цьому дні ще немає.</p>'), 'Закрити', closeModal, null);
+  }, 'Закрити');
+  $('adm-why').focus();
+}
+
+function admPForm(p){
+  const P = S.adm.people, shut = P.days.filter(d => d.all_in && !d.past);
+  showModal(p ? 'Додати в усі етапи' : 'Додати людину', admPlace(null) + `<div class="adm-form">
+    ${p ? admPLine(p, p.email) : `<label>Імʼя, як у таблиці<input class="txt" id="pf-n" maxlength="24" autocomplete="off"></label>
+    <label>Пошта для входу<input class="txt" id="pf-e" type="email" inputmode="email" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <div class="adm-line">Якщо людина вже грала на сайті, пиши імʼя й пошту так, як там.</div>`}
+    <div class="msg" style="margin:14px 0 0">Людина зʼявиться в усіх етапах цього Турніру. За ігрові дні, що вже минули, буде 0. Запрошення сайт не надсилає: посилання на кабінет треба надіслати окремо.${
+      shut.length ? ` Прогнози ${shut.length > 1 ? 'днів' : 'дня'} «${shut.map(d => esc(admDayName(d))).join('», «')}» знову закриються, доки не підтвердять усі.` : ''}</div>${admReasonField('Чому додаєш?')}</div>`, 'Додати', async () => {
+    const name = p ? p.name : $('pf-n').value.trim(), email = p ? p.email : $('pf-e').value.trim();
+    if (!name) { $('pf-n').focus(); throw new Error('Вкажи імʼя.'); }
+    if (!email) { if ($('pf-e')) $('pf-e').focus(); throw new Error('Вкажи пошту.'); }
+    const r = await admRpc('admin_person_add', { p_stage: S.stage.id, p_name: name, p_email: email, p_reason: admReason() });
+    await admPeopleDone(`${r.name} — у складі.${r.account ? '' : ' Акаунт створиться при першому вході.'}${r.days_shut.length ? ` Прогнози знову закриті: ${r.days_shut.join(', ')}.` : ''}`);
+  }, 'Закрити');
+  $(p ? 'adm-why' : 'pf-n').focus();
+}
+function admPMail(p){
+  showModal('Змінити пошту', admPlace(null) + admPLine(p) + `<div class="adm-form"><div class="adm-line">Зараз: <b>${esc(p.email || 'не вказано')}</b></div>
+    <label>Нова пошта<input class="txt" id="pf-e" type="email" inputmode="email" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <div class="msg" style="margin:14px 0 0">Зміниться лише в цьому Турнірі, в усіх його етапах; Squad та інші турніри лишаються як є. Входити в цей Турнір і отримувати його листи треба буде з новою поштою, зі старою він стане недоступний. Прогнози, бусти й бали лишаються.</div>${admReasonField('Чому змінюєш?')}</div>`, 'Змінити', async () => {
+    const email = $('pf-e').value.trim();
+    if (!email) { $('pf-e').focus(); throw new Error('Вкажи нову пошту.'); }
+    const r = await admRpc('admin_person_email', { p_participant: p.id, p_email: email, p_reason: admReason(), p_was: p.email || '' });
+    await admPeopleDone(`Пошту змінено: ${r.name}.${r.account ? '' : ' Акаунт створиться при першому вході з новою поштою.'}`);
+  }, 'Закрити');
+  $('pf-e').focus();
+}
+function admPDel(p){
+  showModal('Прибрати зі складу?', admPlace(null) + admPLine(p, p.email) + `<div class="msg" style="margin:14px 0 0">${esc(p.name)} зникне з усіх етапів цього Турніру і більше не зможе в нього зайти. Інших турнірів і акаунта на сайті це не торкається. Додати назад можна будь-коли.</div>` + admReasonField('Чому прибираєш?'),
+  'Прибрати', async () => {
+    const r = await admRpc('admin_person_remove', { p_participant: p.id, p_reason: admReason() });
+    await admPeopleDone(`Прибрано зі складу: ${r.name}.${r.days_open.length ? ` Решта вже підтвердила, тож прогнози відкрились: ${r.days_open.join(', ')}.` : ''}`);
+  }, 'Закрити');
+  $('adm-why').focus();
+}
+
 // ── журнал ──
-const LOG_MAIN = ['result_enter', 'result_fix', 'result_erase', 'bonus_answer', 'bonus_fix', 'bonus_erase', 'bonus_auto', 'bonus_auto_off', 'day_move', 'open', 'hide', 'finish', 'test_reset'];
+const LOG_MAIN = ['day_unconfirm', 'boosts_unlock', 'match_cancel', 'match_restore', 'match_time', 'peek', 'person_add', 'person_remove', 'person_email',
+  'result_enter', 'result_fix', 'result_erase', 'bonus_answer', 'bonus_fix', 'bonus_erase', 'bonus_auto', 'bonus_auto_off', 'day_move', 'open', 'hide', 'finish', 'test_reset'];
 // Питання Bonus пише в журнал сама база (618): показуємо додані, видалені й змінені; пари з матчів і зсув дедлайну разом із днем — лише в повному журналі
 const LOG_Q = { answer_kind: 'вид', points_if_correct: 'очки', points_no: 'очки за NO', points_near: 'очки за «майже»', near_window: 'допуск', options: 'варіанти' };
 const logQ = (j) => j.entity === 'special_bets' && (j.action === 'update' ? ['question', ...Object.keys(LOG_Q)].some(k => k in (j.after || {}))
@@ -2998,6 +3218,15 @@ function admLogText(j){
     case 'bonus_erase':  return `Bonus, відповідь скасовано: ${esc(j.ref)} — було ${esc(b.text)}`;
     case 'bonus_auto':   return `Bonus, відповідь ${b.text ? `змінилась: ${esc(j.ref)} — було ${esc(b.text)}, стало` : `внеслась: ${esc(j.ref)} —`} <b>${esc(a.text)}</b>${a.note ? ` <span class="faint">(${esc(a.note)})</span>` : ''}`;
     case 'bonus_auto_off': return `Bonus, відповідь знялась: ${esc(j.ref)} — була ${esc(b.text)}${a.note ? ` <span class="faint">(${esc(a.note)})</span>` : ''}`;
+    case 'day_unconfirm': return `Підтвердження знято: <b>${esc(j.ref)}</b>${where}${b.open ? (a.open ? '' : '; прогнози дня були відкриті й знову закрились') : ''}`;
+    case 'boosts_unlock': return `Boosts дозволено переобрати: <b>${esc(j.ref)}</b>`;
+    case 'match_cancel':  return `Матч скасовано: <b>${esc(j.ref)}</b>${where}${a.boosts_back ? `; бустів повернуто в запас: ${esc(a.boosts_back)}` : ''}`;
+    case 'match_time':    return `Час матчу змінено: <b>${esc(j.ref)}</b>${where}: було ${esc(b.kickoff_at ? matchWhen(b.kickoff_at) : 'не задано')}, стало ${esc(matchWhen(a.kickoff_at))}`;
+    case 'match_restore': return `Матч повернуто: <b>${esc(j.ref)}</b>${where}`;
+    case 'peek':          return `Відкрито чужий прогноз: <b>${esc(j.ref)}</b>${where}`;
+    case 'person_add':    return `До складу додано: <b>${esc(j.ref)}</b>${a.email ? ` <span class="faint">(${esc(a.email)})</span>` : ''}${(a.days_shut || []).length ? `; прогнози знову закрились: ${esc(a.days_shut.join(', '))}` : ''}`;
+    case 'person_remove': return `Зі складу прибрано: <b>${esc(j.ref)}</b>${b.email ? ` <span class="faint">(${esc(b.email)})</span>` : ''}${(a.days_open || []).length ? `; прогнози відкрились: ${esc(a.days_open.join(', '))}` : ''}`;
+    case 'person_email':  return `Пошту змінено: <b>${esc(j.ref)}</b> — ${esc(b.email || '—')} → ${esc(a.email)}`;
     case 'open': return 'Турнір відкрито';
     case 'hide': return 'Турнір сховано';
     case 'finish': return 'Турнір завершено';
@@ -3034,8 +3263,8 @@ function showModal(title, body, okLabel, onConfirm, noLabel = 'Ще поправ
   modalReturn = document.activeElement;
   $('modal-host').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
     <h2 id="m-title">${esc(title)}</h2><div>${body}</div><div id="m-err" role="alert"></div>
-    <div class="modal-actions"><button class="btn primary" id="m-ok">${esc(okLabel)}</button><button class="btn ghost" id="m-no">${esc(noLabel)}</button></div></div></div>`;
-  $('m-no').onclick = closeModal;
+    <div class="modal-actions"><button class="btn primary" id="m-ok">${esc(okLabel)}</button>${noLabel ? `<button class="btn ghost" id="m-no">${esc(noLabel)}</button>` : ''}</div></div></div>`;
+  if (noLabel) $('m-no').onclick = closeModal;
   $('mbg').addEventListener('mousedown', (e) => { if (e.target.id === 'mbg') closeModal(); });
   $('m-ok').onclick = async () => {
     $('m-ok').disabled = true; $('m-ok').textContent = 'зберігаю…'; $('m-err').innerHTML = '';
