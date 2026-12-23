@@ -528,6 +528,7 @@ function stageKind(t){
 const isAdminHere = () => !!S.root && S.adminRoots.includes(S.root.key);
 
 // Зворотний відлік, не абсолютний час
+const dayDone = (g) => !!(g && (S.resultsAt || {})[g.gameweek_id]);   // усі рахунки дня внесено, бали й MVP пораховано
 const openWhy = (g) => g.participant_count > 0 && g.confirmed_count >= g.participant_count ? 'усі підтвердили'
   : (countdown(g.deadline_at) ? 'прогнози відкрив адмін' : 'дедлайн минув');
 function countdown(iso){
@@ -1234,8 +1235,8 @@ async function viewMatches(){
   html += `<div class="deadline ${open || deadlinePassed ? 'closed' : ''}">
     <div>
       <div class="cap">${esc(S.gw.title || ('Ігровий день ' + S.gw.number))}</div>
-      <div class="t">${open ? 'прогнози відкрито' : (left || 'дедлайн минув')}</div>
-      <div class="when">${open ? openWhy(S.gw) + ' — чужі прогнози видно' : (left ? `прийом прогнозів до ${esc(fmtDeadline(S.gw.deadline_at))}` : 'прийом прогнозів закрито')}</div>
+      <div class="t">${dayDone(S.gw) ? 'день зіграно' : open ? 'прогнози відкрито' : (left || 'дедлайн минув')}</div>
+      <div class="when">${dayDone(S.gw) ? 'усі рахунки внесено, бали пораховано' : open ? openWhy(S.gw) + ' — чужі прогнози видно' : (left ? `прийом прогнозів до ${esc(fmtDeadline(S.gw.deadline_at))}` : 'прийом прогнозів закрито')}</div>
     </div>
     <div class="right">
       <div class="cap">прогнози</div>
@@ -2244,12 +2245,13 @@ async function viewGames(){
     return;
   }
   if (!S.gw) S.gw = S.gameweeks[0];
-  const gw = S.gw, gwId = gw.gameweek_id, rOn = dayRivals(gw), sOn = dayStyle(gw), none = Promise.resolve({ data: [] });
-  const [mb, cf, rp, sbd] = await Promise.all([
+  const gw = S.gw, gwId = gw.gameweek_id, rOn = dayRivals(gw), sOn = dayStyle(gw), mOn = S.hasMvp && dayDone(gw), none = Promise.resolve({ data: [] });
+  const [mb, cf, rp, sbd, mv] = await Promise.all([
     sb.from('match_board').select('*').eq('gameweek_id', gwId),
     sb.from('confirmation_board').select('*').eq('gameweek_id', gwId),
     rOn ? sb.from('rival_board').select('*').eq('gameweek_id', gwId) : none,
     sOn ? sb.from('style_board').select('*').eq('gameweek_id', gwId) : none,
+    mOn ? sb.from('mvp_board').select('participant_id,display_name,points').eq('gameweek_id', gwId) : none,
   ]);
   const rows = mb.data || [], checks = cf.data || [];
   const open = gw.is_open;
@@ -2262,8 +2264,8 @@ async function viewGames(){
   let html = chipsHtml(false);
   html += `<div class="deadline ${open ? 'closed' : ''}"><div>
       <div class="cap">${esc(gw.title || ('Ігровий день ' + gw.number))}</div>
-      <div class="t">${open ? 'прогнози відкрито' : (countdown(gw.deadline_at) || 'дедлайн минув')}</div>
-      <div class="when">${open ? openWhy(gw) + (absent.length ? ' — прогнози тих, хто здав, нижче' : ' — прогнози всіх учасників нижче') : 'чужі прогнози зʼявляться, коли підтвердять усі або мине дедлайн'}</div>
+      <div class="t">${dayDone(gw) ? 'день зіграно' : open ? 'прогнози відкрито' : (countdown(gw.deadline_at) || 'дедлайн минув')}</div>
+      <div class="when">${open ? (dayDone(gw) ? 'усі рахунки внесено, бали пораховано' : openWhy(gw)) + (absent.length ? ' — прогнози тих, хто здав, нижче' : ' — прогнози всіх учасників нижче') : 'чужі прогнози зʼявляться, коли підтвердять усі або мине дедлайн'}</div>
       ${absent.length ? `<div class="when" id="absent"><b>Не здали:</b> ${absent.map(esc).join(', ')}</div>` : ''}</div></div>`;
 
   if (!open) {
@@ -2308,16 +2310,17 @@ async function viewGames(){
   const anyPlayed = list.some(x => x.m.status === 'played');
   if (open && anyPlayed) {
     const names = {};
-    const add = (id, name, k, v) => { const o = names[id] || (names[id] = { name, m: 0, r: 0, s: 0 }); o.name = name; o[k] += (v || 0); };
+    const add = (id, name, k, v) => { const o = names[id] || (names[id] = { name, m: 0, r: 0, s: 0, v: 0 }); o.name = name; o[k] += (v || 0); };
     for (const r of rows) if (r.participant_id && r.total_points != null) add(r.participant_id, r.display_name, 'm', r.total_points);
     for (const r of (rp.data || [])) if (r.points != null) add(r.chooser_id, r.chooser_name, 'r', r.points);
     for (const r of (sbd.data || [])) if (r.points != null) add(r.participant_id, r.display_name, 's', r.points);
-    const tab = Object.entries(names).map(([id, o]) => ({ id, ...o, t: o.m + o.r + o.s })).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'uk'));
+    for (const r of (mv.data || [])) if (names[r.participant_id]) add(r.participant_id, names[r.participant_id].name, 'v', r.points);   // як у Leaderboard: MVP входить у «Разом»
+    const tab = Object.entries(names).map(([id, o]) => ({ id, ...o, t: o.m + o.r + o.s + o.v })).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'uk'));
     const rank = competitionRank(tab, x => x.t);
     html += `<div class="card"><h2>Підсумок ігрового дня</h2><div class="tbl-wrap"><table class="lb" style="min-width:380px"><caption class="sr">Підсумок дня</caption>
-      <thead><tr><th class="l">№</th><th class="l">Учасник</th><th>Матчі</th>${rOn ? '<th>⚔️</th>' : ''}${sOn ? '<th>👔</th>' : ''}<th>Разом</th></tr></thead>
-      <tbody>${tab.map((x, i) => `<tr class="${x.id === me ? 'me' : ''}"><td class="n l">${rank[i]}</td><td class="name">${esc(x.name)}</td><td class="n">${x.m}</td>${rOn ? `<td class="n">${x.r}</td>` : ''}${sOn ? `<td class="n">${x.s}</td>` : ''}<td class="n total">${x.t}</td></tr>`).join('')}</tbody></table></div>
-      <p class="note-p">Матчі — разом із бустами. ${rOn ? '⚔️ — очки Rivals. ' : ''}${sOn ? '👔 — очки Manager Style.' : ''}</p></div>`;
+      <thead><tr><th class="l">№</th><th class="l">Учасник</th><th>Матчі</th>${rOn ? '<th>⚔️</th>' : ''}${sOn ? '<th>👔</th>' : ''}${mOn ? '<th>MVP</th>' : ''}<th>Разом</th></tr></thead>
+      <tbody>${tab.map((x, i) => `<tr class="${x.id === me ? 'me' : ''}"><td class="n l">${rank[i]}</td><td class="name">${esc(x.name)}</td><td class="n">${x.m}</td>${rOn ? `<td class="n">${x.r}</td>` : ''}${sOn ? `<td class="n">${x.s}</td>` : ''}${mOn ? `<td class="n">${x.v}</td>` : ''}<td class="n total">${x.t}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note-p">Матчі — разом із бустами. ${rOn ? '⚔️ — очки Rivals. ' : ''}${sOn ? '👔 — очки Manager Style. ' : ''}${mOn ? 'MVP — очки за найкращий день.' : ''}</p></div>`;
   }
 
   // Rivals і Style дня окремими списками.
