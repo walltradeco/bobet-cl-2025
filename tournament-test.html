@@ -125,6 +125,17 @@ main{padding:18px 0 80px}
 :is(.tbl-wrap,.mvp-list,.mvp-nom,.mvp-hist) + .more-btn{border-top:0;margin-top:0}   /* там лінія під останнім рядком уже є */
 .cut.ph > .more-btn,.fold-bar.ph-only{display:none}
 
+/* ── ліги (SQL 697): компʼютер — усі, своя перша; телефон — одна, вибір перемикачем ── */
+.lg-bar{display:none;margin:0 0 12px}
+.lg-ps.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px 44px}
+.lg-p{min-width:0}
+.lg-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 14px;margin:0 0 6px}
+.lg-h h2{margin:0}
+.lg-h .r{font-size:14px;color:var(--t-text-2)}
+.lg-tag{display:inline-block;margin-left:8px;font-size:12.5px;font-weight:500;color:var(--t-text-3);white-space:nowrap}
+.lg-tag.top{color:var(--t-award)}
+.lg-cap{margin:20px 0 8px}
+
 /* ── картка матчу ── */
 .match{background:var(--t-card);border:1px solid var(--t-border);border-radius:var(--t-radius-lg);padding:14px clamp(14px,2.2vw,22px) 16px;margin-bottom:12px}
 .match-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--t-text-2)}
@@ -428,6 +439,9 @@ html:has(#mbg){overflow:hidden;scrollbar-gutter:stable}   /* під відкри
 @media (max-width:720px){
   .cut.ph:not(.all) .more{display:none}
   .cut.ph > .more-btn{display:flex}
+  .lg-bar{display:flex}
+  .lg-p:not(.on){display:none}
+  table.lb .lg-tag{display:block;margin-left:0}
   .fold-bar.ph-only{display:flex}
   body{font-size:15px}
   .chip{min-height:44px}
@@ -577,6 +591,10 @@ const S = {
   stageDots: {},   // крапки рівня етапу (boosts_todo / boosts_draft_new)
   hasRivals: false,            // tournament_modules.rivals Турніру
   hasMvp: false,               // tournament_modules.mvp Турніру (664: MVP кожного ігрового дня)
+  leagues: [],                 // паралельні ліги Турніру (tournament_leagues, 697): [{code,title,prize_weight,mine}], своя — перша; порожньо — ліг немає
+  lgWho: {},                   // імʼя → код ліги (імʼя в складі Турніру єдине)
+  lgTab: '',                   // яку лігу вибрано перемикачем на телефоні; '' — свою
+  awards: {},                  // кому нагорода MVP / Rivals за Турнір: shared | league | both (699)
   mvpPts: 3,                   // tournament_modules.mvp_points — очки за MVP (ЛЧ — 1; немає колонки/рядка → 3)
   mvpRows: [],                 // mvp_board обраного дня (хто MVP і скільки очок); порожньо, поки день не закрито
   resultsAt: {},               // gameweek_id -> results_entered_at (день закрито → MVP остаточний)
@@ -894,7 +912,7 @@ function renderRoots(){
 async function setRoot(key, pick = {}){
   const r = S.roots.find(x => x.key === key);
   if (!r) return;
-  S.root = r; S.stages = r.stages; S.draft = {}; S.xStyle = {}; S.xAns = {};
+  S.root = r; S.stages = r.stages; S.lgTab = ''; S.draft = {}; S.xStyle = {}; S.xAns = {};
   S.adm = newAdm();
   $('btn-board').href = BOARD_PAGE + '?t=ucl&root=' + encodeURIComponent(r.key);   // Борда відкриває ТОЙ САМИЙ Турнір
   document.title = r.title + ' · BoBet (STAGE)';
@@ -973,7 +991,7 @@ async function loadMe(stage){
 async function loadRefs(){
   const sid = S.stage.id, gone = () => S.stage.id !== sid;       // gone — людина вже на іншому етапі: далі не пишемо
   S.stale = true;                // дочитано до кінця → false; інакше go() перечитає перед показом будь-якої вкладки
-  const [gw, gwd, bq, bt, bp, pay, gws, sd, mod, cfg] = await needAll([
+  const [gw, gwd, bq, bt, bp, pay, gws, sd, mod, cfg, lgs] = await needAll([
     sb.from('gameweek_status').select('*').eq('tournament_id', sid).order('number'),
     soft(sb.from('gameweek_dots').select('*').eq('tournament_id', sid)),
     sb.from('my_bonus_questions').select('*'),
@@ -987,7 +1005,10 @@ async function loadRefs(){
     // select('*'): mvp_points зʼявилась у 664 — до заливки колонки нема, сторінка мусить жити (MVP тоді +3).
     sb.from('tournament_modules').select('*').eq('root_key', S.root.key).maybeSingle(),
     sb.from('manager_style_config').select('weekend_cap').eq('tournament_id', sid).maybeSingle(),
+    soft(sb.from('tournament_leagues').select('*').eq('root_key', S.root.key).order('sort_order')),      // з 697; база без ліг → порожньо
   ]);
+  if (gone()) return;
+  await loadLeagues(lgs.data || [], gone);
   if (gone()) return;
   S.gameweeks = gw.data || [];
   S.gwDots = {};
@@ -1009,6 +1030,7 @@ async function loadRefs(){
   S.hasRivals = !!(mod.data && mod.data.rivals);
   S.hasMvp = !!(mod.data && mod.data.mvp);
   S.mvpPts = (mod.data && mod.data.mvp_points != null) ? mod.data.mvp_points : 3;
+  S.awards = { mvp: (mod.data && mod.data.mvp_award) || 'shared', rivals: (mod.data && mod.data.rivals_award) || 'shared' };
   S.resultsAt = {};
   for (const g of (gws.data || [])) S.resultsAt[g.id] = g.results_entered_at || null;
   S.styleCfg = !!cfg.data;
@@ -1044,6 +1066,19 @@ async function loadRefs(){
   S.gw = (S.gw && S.gameweeks.find(g => g.gameweek_id === S.gw.gameweek_id))
       || (near && S.gameweeks.find(g => g.gameweek_id === near.id)) || S.gameweeks[S.gameweeks.length - 1] || null;
   S.stale = false;
+}
+
+// Хто в якій лізі. Ліга людини одна на всі етапи (697), тому читаємо весь склад Турніру; своя ліга стає першою скрізь.
+async function loadLeagues(list, gone){
+  const who = {};
+  if (list.length > 1) {
+    const { data } = need(await sb.from('participants').select('display_name,league').in('tournament_id', S.stages.map(s => s.id)));
+    if (gone()) return;
+    for (const p of (data || [])) if (p.league) who[p.display_name] = p.league;
+  }
+  const my = S.me && who[S.me.display_name];
+  S.lgWho = who;
+  S.leagues = list.length > 1 ? list.map(l => ({ ...l, mine: l.code === my })).sort((a, b) => b.mine - a.mine) : [];
 }
 
 // Чиї прогнози адмін уже відкривав (692). Потрібно лише Адмінці: у закритому дні «Виправити» зʼявляється після «Відкрити прогноз». Учасникам база віддає тільки показане (803).
@@ -1270,6 +1305,38 @@ function setCut(btn, on){
   btn.textContent = on ? 'Згорнути' : btn.dataset.lbl;
   return y;
 }
+// =====================================================================
+//  ПАРАЛЕЛЬНІ ЛІГИ (SQL 697–802; крок 3б, 23.12.2026). Немає ліг (S.leagues порожній) — жоден екран не міняється.
+//    · місця, каса етапу, MVP дня і Rivals — у межах ліги (так рахує база); General — один на всіх
+//    · видно обидві ліги: компʼютер — усі, своя перша; телефон — одна, вибір перемикачем (вибір діє на всіх вкладках)
+//  Новий список людей → lgParts + lgPanels, а не свій варіант.
+// =====================================================================
+const lgOn = () => S.leagues.length > 0;
+const lgOf = (name) => S.leagues.find(l => l.code === S.lgWho[name]) || null;
+const lgSel = () => (S.leagues.find(l => l.code === S.lgTab) || S.leagues[0] || {}).code;
+const lgTag = (name) => { const l = lgOf(name); return l ? `<span class="lg-tag">${esc(l.title)}</span>` : ''; };
+const lgAll = () => !lgOn() ? 'усі' : S.leagues.length === 2 ? 'усі в обох лігах' : 'усі в усіх лігах';
+// Рядки по лігах. Хто раптом без ліги — окремою частиною, а не зникає мовчки.
+function lgParts(rows, name = (r) => r.display_name){
+  const out = S.leagues.map(l => ({ ...l, rows: rows.filter(r => lgOf(name(r)) === l) })), lost = rows.filter(r => !lgOf(name(r)));
+  return lost.length ? [...out, { code: '', title: 'Без ліги', rows: lost }] : out;
+}
+const lgBar = () => `<nav class="nav-row lg-bar" aria-label="Ліга">${S.leagues.map(l =>
+  `<button type="button" class="chip" data-lgo="${esc(l.code)}" aria-current="${l.code === lgSel()}">${esc(l.title)}</button>`).join('')}</nav>`;
+// side — поруч (вузькі списки); без нього — одна під одною (широкі таблиці). bar: false — перемикач уже є вище на цій вкладці.
+const lgPanels = (parts, draw, o = {}) => `${o.bar === false ? '' : lgBar()}<div class="lg-ps${o.side ? ' side' : ''}">${parts.map(p =>
+  `<section class="lg-p${!p.code || p.code === lgSel() ? ' on' : ''}" data-lg="${esc(p.code)}" aria-label="${esc(p.title)}">${draw(p)}</section>`).join('')}</div>`;
+const lgHead = (p, right = '') => `<div class="lg-h"><span class="cap">${esc(p.title)}</span>${right}</div>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lgo]');
+  if (!b) return;
+  const y = b.getBoundingClientRect().top;
+  S.lgTab = b.dataset.lgo;
+  document.querySelectorAll('[data-lgo]').forEach(x => x.setAttribute('aria-current', String(x.dataset.lgo === S.lgTab)));
+  document.querySelectorAll('.lg-p').forEach(x => x.classList.toggle('on', !x.dataset.lg || x.dataset.lg === S.lgTab));
+  window.scrollBy(0, b.getBoundingClientRect().top - y);      // вище змінилась висота — перемикач лишається під пальцем
+});
+
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-more],[data-more-all],[data-go]');
   if (!b) return;
@@ -1700,7 +1767,7 @@ async function viewMatches(){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${prereq.map(g => `<button type="button" class="btn sm" data-prereq="${g.tab}"${g.stage ? ` data-stage="${esc(g.stage)}"` : ''}>Відкрити ${esc(g.label)}</button>`).join('')}</div></div>`;
   if (extra) html += `<div class="msg ok" id="x-time"><b>Адмін дав тобі ще час.</b> Можна міняти матчі, які ще не почались${
     dayStyle(S.gw) ? extraStyle() ? ', і стиль дня, поки не почався перший матч' : '; стиль уже ні, бо перший матч дня почався' : ''}.${S.iConfirmed ? '' : ' День у тебе ще не підтверджено.'}</div>`;
-  else if (S.iConfirmed && !open) html += `<div class="msg ok">Твої прогнози зафіксовано. Чекаємо решту — коли підтвердять усі, прогнози відкриються. Поправити їх тепер можна лише через адміна.</div>`;
+  else if (S.iConfirmed && !open) html += `<div class="msg ok">Твої прогнози зафіксовано. Чекаємо решту — коли підтвердять ${lgAll()}, прогнози відкриються. Поправити їх тепер можна лише через адміна.</div>`;
   else if (!S.iConfirmed && deadlinePassed && !open && !dayOff(S.gw)) html += `<div class="msg err">Дедлайн минув — прийом прогнозів закрито.</div>`;
   html += recordsHtml('day', S.gw.gameweek_id);
 
@@ -1819,41 +1886,43 @@ function mvpDayTotals(){
     });
   });
   if (sOn) (S.styleRows || []).forEach(r => { if (r.points != null && t[r.participant_id]) t[r.participant_id].pts += r.points; });
-  const list = Object.values(t).sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name, 'uk'));
-  const lead = list.length && list[0].pts > 0 ? list.filter(r => r.pts === list[0].pts && r.ex === list[0].ex) : [];
-  return { list, lead };
+  return Object.values(t).sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name, 'uk'));
 }
+const mvpLead = (list) => list.length && list[0].pts > 0 ? list.filter(r => r.pts === list[0].pts && r.ex === list[0].ex) : [];
 
 const peopleN = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'учасник' : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? 'учасники' : 'учасників'}`;
 function mvpCardHtml(){
   const closed = !!(S.resultsAt || {})[S.gw.gameweek_id];
-  const { list, lead } = mvpDayTotals();
+  const list = mvpDayTotals();
   if (!list.length) return '';
   const winners = closed ? (S.mvpRows || []) : [];
-  const winIds = new Set(winners.map(r => r.participant_id));
-  const leadIds = new Set(lead.map(r => r.id));
   const pts = winners.length ? (winners[0].points ?? S.mvpPts) : S.mvpPts;
-  const sOn = dayStyle(S.gw);
-  const head = closed
-    ? (winners.length ? `<span class="mvp-win">${winners.length > 3 ? peopleN(winners.length) : winners.map(r => esc(r.display_name)).join(', ')} <span class="faint">+${pts}</span></span>` : `<span class="faint">день без MVP</span>`)
-    : (lead.length ? `<span class="faint">${lead.length > 3 ? 'поки порівну: ' + peopleN(lead.length) : (lead.length > 1 ? 'поки ведуть: ' : 'поки веде: ') + lead.map(r => esc(r.name)).join(', ')}</span>` : `<span class="faint">ще ніхто не набрав очок</span>`);
-  const mineId = S.me ? S.me.participant_id : null, hide = cutRows(list, 5, r => r.id === mineId);
-  const rows = list.map((r, i) => {
-    const on = closed ? winIds.has(r.id) : leadIds.has(r.id);
-    return `<div class="mvp-row${on ? ' on' : ''}${r.id === mineId ? ' me' : ''}${hide.has(i) ? ' more' : ''}"><span class="mvp-n">${esc(r.name)}</span><span class="mvp-ex" title="вгадані точні рахунки — тайбрейк">${r.ex ? 'точних ' + r.ex : ''}</span><span class="mvp-v">${r.pts}</span></div>`;
-  }).join('');
+  const sOn = dayStyle(S.gw), mineId = S.me ? S.me.participant_id : null;
+  const winOf = (rows) => winners.filter(w => rows.some(r => r.id === w.participant_id));
+  const head = (rows) => {
+    const win = winOf(rows), lead = mvpLead(rows);
+    return closed
+      ? (win.length ? `<span class="mvp-win">${win.length > 3 ? peopleN(win.length) : win.map(r => esc(r.display_name)).join(', ')} <span class="faint">+${pts}</span></span>` : `<span class="faint">день без MVP</span>`)
+      : (lead.length ? `<span class="faint">${lead.length > 3 ? 'поки порівну: ' + peopleN(lead.length) : (lead.length > 1 ? 'поки ведуть: ' : 'поки веде: ') + lead.map(r => esc(r.name)).join(', ')}</span>` : `<span class="faint">ще ніхто не набрав очок</span>`);
+  };
+  const lines = (rows, key) => {
+    const on = new Set(closed ? winOf(rows).map(w => w.participant_id) : mvpLead(rows).map(r => r.id)), hide = cutRows(rows, 5, r => r.id === mineId);
+    return cutBox(key, `<div class="mvp-list">${rows.map((r, i) =>
+      `<div class="mvp-row${on.has(r.id) ? ' on' : ''}${r.id === mineId ? ' me' : ''}${hide.has(i) ? ' more' : ''}"><span class="mvp-n">${esc(r.name)}</span><span class="mvp-ex" title="вгадані точні рахунки — тайбрейк">${r.ex ? 'точних ' + r.ex : ''}</span><span class="mvp-v">${r.pts}</span></div>`).join('')}</div>`, hide.size);
+  };
+  const key = 'mvp-' + S.gw.gameweek_id;
   return `<div class="card tight mvp-card" id="mvp-card">
-    <div class="mech-h"><b><span class="award">🏅 MVP</span> ігрового дня</b>${head}</div>
-    <p class="mech-note">MVP дня — той, у кого найбільше очок за цей день разом: матчі й бусти${sOn ? ' + Manager Style' : ''}. Порівну — рахуються точні рахунки (їх кількість — біля очок); порівну і тут — MVP стають усі, хто ділить перше місце, і кожен отримує повні +${pts}.${
+    <div class="mech-h"><b><span class="award">🏅 MVP</span> ігрового дня</b>${lgOn() ? '' : head(list)}</div>
+    <p class="mech-note">${lgOn() ? 'У кожній лізі свій MVP дня' : 'MVP дня'} — той, у кого${lgOn() ? ' серед своїх' : ''} найбільше очок за цей день разом: матчі й бусти${sOn ? ' + Manager Style' : ''}. Порівну — рахуються точні рахунки (їх кількість — біля очок); порівну і тут — MVP стають усі, хто ділить перше місце, і кожен отримує повні +${pts}.${
       !closed && sOn ? ' Manager Style додасться, коли день закриється.' : ''}</p>
-    ${cutBox('mvp-' + S.gw.gameweek_id, `<div class="mvp-list">${rows}</div>`, hide.size)}
+    ${lgOn() ? lgPanels(lgParts(list, r => r.name), p => lgHead(p, head(p.rows)) + lines(p.rows, key + p.code), { side: true }) : lines(list, key)}
     <details class="bex"><summary>Як це рахується — приклади</summary><div>${esc(
 `MVP ігрового дня рахується від суми ВСЬОГО за день — матчі й бусти${sOn ? ' та Manager Style' : ''} разом. При рівності суми — вгадані точні рахунки.
 
 • у тебе 10 очок за день, у решти менше — ти MVP, +${pts}
 • у двох по 10, але в тебе 1 точний рахунок, а в іншого 0 — MVP ти
 • у двох по 10 і точних порівну — MVP обидва, і кожен отримує повні +${pts}
-
+${lgOn() ? '• у людини з іншої ліги 12 очок — на твій MVP це не впливає: вона змагається у своїй лізі\n' : ''}
 ${sOn ? '' : '⚠️ У цьому дні Manager Style немає — рахуються лише матчі й бусти.\n'}⚠️ Rivals у цьому Турнірі немає. Бонусні питання в суму НЕ входять — вони не прив’язані до конкретного дня.
 ⚠️ MVP — не половина приза на двох. Коли ділять перше місце троє, кожен із трьох отримує +${pts}, а не частку.`)}</div></details>
   </div>`;
@@ -2029,6 +2098,23 @@ function duelTotals(){
   return t;
 }
 
+// Повтор суперника (805) — правило Squad, як на сервері (_rival_repeat_ok): R днів із Rivals в етапі, N суперників у своїй лізі,
+// D = max(0, R − N) повторів на етап, одного — не більше ceil(R / N) разів. R ≤ N → кожного лише раз.
+function rivalRule(R, N, used, pick){
+  const D = Math.max(0, R - N), max = N ? Math.max(1, Math.ceil(R / N)) : 1;
+  const left = Math.max(0, D - Object.values(used).reduce((a, d) => a + d.length - 1, 0));
+  const can = (n) => { const t = (used[n] || []).length; return !t || (left > 0 && t < max); };
+  const days = plur(R, 'день', 'дні', 'днів') + ' з Rivals';
+  const text = !D ? 'Того самого двічі за етап брати не можна'
+    : N === 1 ? `Суперник у тебе один, тож його можна брати щодня`
+    : D === 1 ? `В етапі ${days}, а суперників ${N}, тож одного можна взяти двічі, решту — по разу`
+    : `В етапі ${days}, а суперників ${N}, тож їх можна повторювати: усього до ${plur(D, 'повтору', 'повторів', 'повторів')}, одного — не більше ${plur(max, 'разу', 'разів', 'разів')}`;
+  const here = (used[pick] || []).length > 0;                              // вибір цього дня — сам повтор
+  const state = !D || N === 1 ? '' : here ? (D === 1 ? ' Повтор зараз стоїть на цьому дні.' : ` Цей день — повтор${left > 1 ? `, лишилось ще ${left - 1}` : ', більше їх не лишилось'}.`)
+    : left ? (D === 1 ? ' Повтор ще не використано.' : ` Лишилось повторів: ${left}.`) : (D === 1 ? ' Повтор уже використано.' : ' Повторів не лишилось.');
+  return { D, can, text, state };
+}
+
 function renderRivalBox(open){
   const box = $('rival-box');
   if (!box) return;
@@ -2044,9 +2130,9 @@ function renderRivalBox(open){
   const rivalMax = rivalDays * 2;
   const rivalGot = (S.myRivalsStage || []).reduce((a, r) => a + (r.points || 0), 0);
   const usedGw = {};
-  S.myRivalsStage.filter(r => r.gameweek_id !== S.gw.gameweek_id).forEach(r => { usedGw[r.rival_name] = r.gameweek_number; });
-  const candidates = (S.checks || []).filter(c => c.participant_id !== S.me.participant_id).map(c => c.display_name);
-  const dayNo = (n) => `д. ${n}`;
+  S.myRivalsStage.filter(r => r.gameweek_id !== S.gw.gameweek_id).sort((a, b) => a.gameweek_number - b.gameweek_number).forEach(r => { (usedGw[r.rival_name] = usedGw[r.rival_name] || []).push(r.gameweek_number); });
+  const candidates = (S.checks || []).filter(c => c.participant_id !== S.me.participant_id && lgOf(c.display_name) === lgOf(S.me.display_name)).map(c => c.display_name);      // суперник — лише зі своєї ліги (697)
+  const rule = rivalRule(rivalDays, candidates.length, usedGw, myPick && myPick.rival_name);
 
   let inner = `<div class="mech-h"><b>⚔️ Rivals · дуель ігрового дня</b>
       <span class="mech-score ${rivalGot ? 'got' : ''}" title="взято за етап із можливих">${rivalGot}/${rivalMax}</span></div>
@@ -2064,10 +2150,10 @@ function renderRivalBox(open){
   } else {
     const chips = candidates.map(n => {
       const isMine = myPick && myPick.rival_name === n;
-      const used = !isMine ? usedGw[n] : null;
-      return `<button type="button" class="opt${isMine ? ' on' : ''}" data-rival="${esc(n)}" aria-pressed="${!!isMine}" ${used != null ? 'disabled' : ''}>${esc(n)}${used != null ? `<span class="tiny">${dayNo(used)}</span>` : ''}</button>`;
+      const used = usedGw[n], can = isMine || rule.can(n);
+      return `<button type="button" class="opt${isMine ? ' on' : ''}" data-rival="${esc(n)}" aria-pressed="${!!isMine}" ${can ? '' : 'disabled'}>${esc(n)}${used ? `<span class="tiny">д. ${used.join(', ')}${can && !isMine ? ' · можна ще' : ''}</span>` : ''}</button>`;
     }).join('');
-    inner += `<p class="mech-note" style="margin-top:0">Обери одного суперника. Того самого двічі за етап брати не можна — вже використані сірі, з номером дня.</p>
+    inner += `<p class="mech-note" style="margin-top:0">Обери одного суперника${lgOn() ? ' зі своєї ліги' : ''}. ${rule.D ? `${rule.text}.${rule.state} Біля імені — дні, де ти його вже брав; кого більше не можна, той сірий.` : `${rule.text} — вже використані сірі, з номером дня.`}</p>
       <div class="opts" id="rival-pick" role="group" aria-label="Суперник">${chips}</div>
       ${open ? `<button type="button" class="btn primary block" id="rival-confirm-change" disabled style="margin-top:12px">Підтвердити зміну суперника</button>` : ''}
       <div class="mech-line">${myPick ? `Твій суперник: <b>${esc(myPick.rival_name)}</b>. ` : ''}${open
@@ -2078,7 +2164,7 @@ function renderRivalBox(open){
 
   if (open && S.rivalPairs.length) {
     const tot = duelTotals();
-    inner += `<div class="pairs"><div class="cap">Дуелі дня</div>${S.rivalPairs.slice().sort((a, b) => a.chooser_name.localeCompare(b.chooser_name, 'uk')).map(r => {
+    inner += `<div class="pairs"><div class="cap">Дуелі дня${lgOn() ? ' · твоя ліга' : ''}</div>${S.rivalPairs.filter(r => lgOf(r.chooser_name) === lgOf(S.me.display_name)).sort((a, b) => a.chooser_name.localeCompare(b.chooser_name, 'uk')).map(r => {
       const first = r.first_rival_name;
       const hist = first ? (first !== r.rival_name ? `↪ спочатку обрав ${esc(first)}, змінив на ${esc(r.rival_name)}` : `↪ обрав ${esc(first)} одразу, без змін`) : '';
       return `<div class="pair"><div><b>${esc(r.chooser_name)}</b> <span class="faint">${tot[r.chooser_name] ?? 0}</span> <span class="faint">проти</span> ${esc(r.rival_name)} <span class="faint">${tot[r.rival_name] ?? 0}</span>${hist ? `<div class="sub">${hist}</div>` : ''}</div><div>${rivalMark(r.status, r.points)}</div></div>`;
@@ -2095,7 +2181,7 @@ function renderRivalBox(open){
 
 ⚠️ Дуель — це твої власні очки, а не відібрані в суперника: обидва можете виграти свої дуелі в одному дні.
 ⚠️ Нічия дає по одному очку кожному — зовсім без очок дуель лишає тільки програного.
-⚠️ Одного суперника двічі за етап брати не можна.
+⚠️ ${rule.D ? rule.text : 'Одного суперника двічі за етап брати не можна'}.
 
 За етап дуелі дають щонайбільше ${rivalMax} очок — по 2 за кожен із ${rivalDays} днів із Rivals.
 
@@ -2759,15 +2845,17 @@ async function stockPaneHtml(){
     const { data, error } = await sb.rpc('stage_boost_checks', { p_stage: S.stage.id });
     if (error) console.warn('boosts:', error);
     return { mine, others: error
-      ? '<div class="msg">Чужі Boosts закриті, доки їх не підтвердять усі або не мине дедлайн.</div>'
+      ? '<div class="msg">Чужі Boosts закриті, доки їх не підтвердять ' + lgAll() + ' або не мине дедлайн.</div>'
       : checksHtml('chk-boosts-' + S.stage.id, (data || []).map(c => ({ name: c.display_name, done: c.confirmed, away: !c.joined && !c.confirmed, tiny: !c.joined && !c.confirmed ? 'ще не заходив' : '' })),
-        { note: 'Чужі Boosts відкриються всім, коли підтвердять усі або мине дедлайн.' }) };
+        { note: `Чужі Boosts відкриються всім, коли підтвердять ${lgAll()} або мине дедлайн.` }) };
   }
-  const rest = (parts.data || []).filter(p => p.id !== myId).sort((a, b) => byUk(a.display_name, b.display_name)), hide = cutRows(rest, 3, () => false);
+  const rest = (parts.data || []).filter(p => p.id !== myId).sort((a, b) => byUk(a.display_name, b.display_name));
+  const list = (rows, key, two) => { const hide = cutRows(rows, 3, () => false);
+    return cutBox(key, `<div class="${two}">${rows.map((p, i) => `<div class="bs-row${hide.has(i) ? ' more' : ''}"><b>${esc(p.display_name)}</b>${
+      byP[p.id] ? `<div class="stock-row">${chipsOf(p.id, true)}</div>` : ' <span class="dim">— без Boosts</span>'}</div>`).join('')}</div>`, hide.size, { ph: true }); };
   return { mine, others: `<div class="card tight"><div class="cap">Boosts решти · ${rest.length}</div>
     <p class="note-p" style="margin:4px 0 8px">${allOk ? 'Підтвердили всі' : 'Дедлайн минув'} — чужі Boosts відкриті. Пунктиром — уже використані: це видно, щойно відкривається ігровий день.</p>
-    ${cutBox('bs-' + S.stage.id, `<div class="two">${rest.map((p, i) => `<div class="bs-row${hide.has(i) ? ' more' : ''}"><b>${esc(p.display_name)}</b>${
-      byP[p.id] ? `<div class="stock-row">${chipsOf(p.id, true)}</div>` : ' <span class="dim">— без Boosts</span>'}</div>`).join('')}</div>`, hide.size, { ph: true })}</div>` };
+    ${lgOn() ? lgPanels(lgParts(rest), p => lgHead(p) + list(p.rows, 'bs-' + S.stage.id + p.code, ''), { side: true }) : list(rest, 'bs-' + S.stage.id, 'two')}</div>` };
 }
 
 // Підсумок дня: матчі + Rivals + Style + MVP по кожному учаснику. Стоїть НАД матчами (огляд на 15, №2) — щоб не гортати до нього весь день; лише коли день відкрито й є що рахувати.
@@ -2780,11 +2868,12 @@ function gamesSummary({ open, list, rows, rp, sbd, mv, rOn, sOn, mOn, me }){
   for (const r of (sbd.data || [])) if (r.points != null) add(r.participant_id, r.display_name, 's', r.points);
   for (const r of (mv.data || [])) if (names[r.participant_id]) add(r.participant_id, names[r.participant_id].name, 'v', r.points);   // як у Leaderboard: MVP входить у «Разом»
   const tab = Object.entries(names).map(([id, o]) => ({ id, ...o, t: o.m + o.r + o.s + o.v })).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'uk'));
-  const rank = competitionRank(tab, x => x.t);
-  const hide = cutRows(tab, 5, x => x.id === me);
-  return `<div class="card"><h2>Підсумок ігрового дня</h2>${cutBox('sum-' + S.gw.gameweek_id, `<div class="tbl-wrap"><table class="lb" style="min-width:380px"><caption class="sr">Підсумок дня</caption>
+  const table = (tab, key) => { const rank = competitionRank(tab, x => x.t), hide = cutRows(tab, 5, x => x.id === me);
+    return cutBox(key, `<div class="tbl-wrap"><table class="lb" style="min-width:380px"><caption class="sr">Підсумок дня</caption>
     <thead><tr><th class="l">№</th><th class="l">Учасник</th><th>Матчі</th>${rOn ? '<th>⚔️</th>' : ''}${sOn ? '<th>👔</th>' : ''}${mOn ? '<th>MVP</th>' : ''}<th>Разом</th></tr></thead>
-    <tbody>${tab.map((x, i) => `<tr class="${x.id === me ? 'me' : ''}${hide.has(i) ? ' more' : ''}"><td class="n l">${rank[i]}</td><td class="name">${esc(x.name)}</td><td class="n">${x.m}</td>${rOn ? `<td class="n">${x.r}</td>` : ''}${sOn ? `<td class="n">${x.s}</td>` : ''}${mOn ? `<td class="n">${x.v}</td>` : ''}<td class="n total">${x.t}</td></tr>`).join('')}</tbody></table></div>`, hide.size)}
+    <tbody>${tab.map((x, i) => `<tr class="${x.id === me ? 'me' : ''}${hide.has(i) ? ' more' : ''}"><td class="n l">${rank[i]}</td><td class="name">${esc(x.name)}</td><td class="n">${x.m}</td>${rOn ? `<td class="n">${x.r}</td>` : ''}${sOn ? `<td class="n">${x.s}</td>` : ''}${mOn ? `<td class="n">${x.v}</td>` : ''}<td class="n total">${x.t}</td></tr>`).join('')}</tbody></table></div>`, hide.size); };
+  const key = 'sum-' + S.gw.gameweek_id;
+  return `<div class="card"><h2>Підсумок ігрового дня</h2>${lgOn() ? lgPanels(lgParts(tab, x => x.name), p => lgHead(p) + table(p.rows, key + p.code), { side: true, bar: false }) : table(tab, key)}
     <p class="note-p">Матчі — разом із бустами. ${rOn ? '⚔️ — очки Rivals. ' : ''}${sOn ? '👔 — очки Manager Style. ' : ''}${mOn ? 'MVP — очки за найкращий день.' : ''}</p></div>`;
 }
 
@@ -2818,7 +2907,7 @@ async function viewGames(){
   html += `<div class="deadline ${open ? 'closed' : ''}"><div>
       <div class="cap">${esc(gw.title || ('Ігровий день ' + gw.number))}</div>
       <div class="t">${dayDone(gw) ? dayDoneT(gw) : open ? 'прогнози відкрито' : (until(gw.deadline_at) || 'дедлайн минув')}</div>
-      <div class="when">${open ? (dayDone(gw) ? dayDoneW(gw) : openWhy(gw)) + (absent.length ? ' — прогнози тих, хто здав, нижче' : ' — прогнози всіх учасників нижче') : dayOff(gw) ? dayDoneW(gw) : 'чужі прогнози зʼявляться, коли підтвердять усі або мине дедлайн'}</div>
+      <div class="when">${open ? (dayDone(gw) ? dayDoneW(gw) : openWhy(gw)) + (absent.length ? ' — прогнози тих, хто здав, нижче' : ' — прогнози всіх учасників нижче') : dayOff(gw) ? dayDoneW(gw) : `чужі прогнози зʼявляться, коли підтвердять ${lgAll()} або мине дедлайн`}</div>
       ${absent.length ? `<div class="when" id="absent"><b>Не здали:</b> ${absent.map(esc).join(', ')}</div>` : ''}</div></div>` + recordsHtml('day', gwId);
 
   if (!open && !dayOff(gw)) {
@@ -2832,13 +2921,21 @@ async function viewGames(){
     if (r.participant_id) byMatch.get(r.match_id).who.push(r);
   }
   const list = [...byMatch.values()].sort((a, b) => a.m.position - b.m.position);
-  const manyComps = compsDiffer(list.map(x => x.m));
+  const manyComps = compsDiffer(list.map(x => x.m)), split = lgOn() && open;      // день закрито — видно лише себе, ділити нічого
+  if (split) html += lgBar();
   html += gamesSummary({ open, list, rows, rp, sbd, mv, rOn, sOn, mOn, me });
-  if (list.length > 1 && list.some(x => x.who.length > FEW)) html += `<div class="fold-bar ph-only"><button type="button" class="btn sm" data-more-all="gm-">Показати всі прогнози</button></div>`;
+  if (list.length > 1 && list.some(x => (split ? lgParts(x.who).map(p => p.rows) : [x.who]).some(w => w.length > FEW))) html += `<div class="fold-bar ph-only"><button type="button" class="btn sm" data-more-all="gm-">Показати всі прогнози</button></div>`;
   for (const { m, who } of list) {
     const played = m.status === 'played';
     const sorted = who.slice().sort((a, b) => ((b.total_points ?? -1) - (a.total_points ?? -1)) || byUk(a.display_name, b.display_name));
-    const hide = cutRows(sorted, 3, r => r.participant_id === me);      // телефон: мій рядок і трійка найкращих
+    const whoHtml = (ps, key, two) => { const hide = cutRows(ps, 3, r => r.participant_id === me);      // телефон: мій рядок і трійка найкращих
+      return cutBox(key, `<div class="gm-who${two ? ' two' : ''}${played ? '' : ' np'}">${ps.map((r, i) => {
+        const has = r.pred_home != null && r.pred_away != null;
+        const sc = has ? `${r.pred_home}:${r.pred_away}${r.boost_code === 'double_predict' && r.pred_home_2 != null ? ` / ${r.pred_home_2}:${r.pred_away_2}` : ''}` : '—';
+        return `<div class="gw${r.participant_id === me ? ' me' : ''}${hide.has(i) ? ' more' : ''}"><div class="nm">${esc(r.display_name)}${r.boost_code ? ` <span class="bchip static" style="--bc:${boostColor(r.boost_code)}">${esc(typeOf(r.boost_code).title)}</span>` : ''}</div>
+          <div class="pr">${sc}</div>${played ? `<div class="pt${r.total_points > 0 ? ' hit' : ''}">${r.total_points != null ? '+' + r.total_points : ''}</div>` : ''}
+          ${played && r.breakdown && r.breakdown.note ? `<div class="bx">${esc(r.breakdown.note)}</div>` : ''}</div>`;
+      }).join('')}</div>`, hide.size, { ph: true }); };
     html += `<article class="match" aria-label="${esc(m.home_team)} — ${esc(m.away_team)}">
       <div class="match-meta"><span>${esc(matchWhen(m.kickoff_at))}</span>${manyComps && m.competition ? `<span class="tag">${esc(m.competition)}</span>` : ''}${isOff(m) ? offTag : ''}${fixedTag(m.match_id)}</div>
       <div class="match-body gm">
@@ -2849,25 +2946,24 @@ async function viewGames(){
         <div class="team away">${esc(m.away_team)}</div>
       </div>
       ${resExtra(m) ? `<div class="res-extra">${resExtra(m)}</div>` : ''}
-      ${sorted.length ? cutBox('gm-' + m.match_id, `<div class="gm-who${sorted.length > 3 ? ' two' : ''}${played ? '' : ' np'}">${sorted.map((r, i) => {
-        const has = r.pred_home != null && r.pred_away != null;
-        const sc = has ? `${r.pred_home}:${r.pred_away}${r.boost_code === 'double_predict' && r.pred_home_2 != null ? ` / ${r.pred_home_2}:${r.pred_away_2}` : ''}` : '—';
-        return `<div class="gw${r.participant_id === me ? ' me' : ''}${hide.has(i) ? ' more' : ''}"><div class="nm">${esc(r.display_name)}${r.boost_code ? ` <span class="bchip static" style="--bc:${boostColor(r.boost_code)}">${esc(typeOf(r.boost_code).title)}</span>` : ''}</div>
-          <div class="pr">${sc}</div>${played ? `<div class="pt${r.total_points > 0 ? ' hit' : ''}">${r.total_points != null ? '+' + r.total_points : ''}</div>` : ''}
-          ${played && r.breakdown && r.breakdown.note ? `<div class="bx">${esc(r.breakdown.note)}</div>` : ''}</div>`;
-      }).join('')}</div>`, hide.size, { ph: true }) : isOff(m) ? '' : `<div class="faint" style="margin-top:10px;font-size:13.5px">Прогнози цього матчу поки закриті.</div>`}
+      ${sorted.length ? (split ? lgPanels(lgParts(sorted), p => `<div class="cap" style="margin-top:12px">${esc(p.title)}</div>${p.rows.length ? whoHtml(p.rows, 'gm-' + m.match_id + p.code) : '<p class="faint" style="margin:8px 0 0;font-size:13.5px">Прогнозів немає.</p>'}`, { side: true, bar: false })
+        : whoHtml(sorted, 'gm-' + m.match_id, sorted.length > 3)) : isOff(m) ? '' : `<div class="faint" style="margin-top:10px;font-size:13.5px">Прогнози цього матчу поки закриті.</div>`}
     </article>`;
   }
 
   // Rivals і Style дня окремими списками.
   if (open && rOn && (rp.data || []).length) {
-    html += `<div class="card tight"><div class="cap">⚔️ Дуелі дня</div><div class="pairs two">${rp.data.slice().sort((a, b) => a.chooser_name.localeCompare(b.chooser_name, 'uk')).map(r =>
-      `<div class="pair"><div><b>${esc(r.chooser_name)}</b> <span class="faint">проти</span> ${esc(r.rival_name)}</div><div>${rivalMark(r.status, r.points)}</div></div>`).join('')}</div></div>`;
+    const duels = (ps, two) => `<div class="pairs${two ? ' two' : ''}">${ps.map(r =>
+      `<div class="pair"><div><b>${esc(r.chooser_name)}</b> <span class="faint">проти</span> ${esc(r.rival_name)}</div><div>${rivalMark(r.status, r.points)}</div></div>`).join('')}</div>`;
+    const all = rp.data.slice().sort((a, b) => a.chooser_name.localeCompare(b.chooser_name, 'uk'));
+    html += `<div class="card tight"><div class="cap">⚔️ Дуелі дня</div>${split ? lgPanels(lgParts(all, r => r.chooser_name), p => `<div class="cap" style="margin-top:12px">${esc(p.title)}</div>${duels(p.rows)}`, { side: true, bar: false }) : duels(all, true)}</div>`;
   }
   if (open && sOn && (sbd.data || []).length) {
-    const st = sbd.data.slice().sort((a, b) => ((b.points ?? -1) - (a.points ?? -1)) || byUk(a.display_name, b.display_name)), hide = cutRows(st, 3, r => r.participant_id === me);
-    html += `<div class="card tight"><div class="cap">👔 Стилі дня</div>${cutBox('st-' + gwId, `<div class="pairs two">${st.map((r, i) =>
-      `<div class="pair${hide.has(i) ? ' more' : ''}"><div><b${r.participant_id === me ? ' style="color:var(--t-accent-soft)"' : ''}>${esc(r.display_name)}</b> <span class="faint">·</span> ${styleFace(r, 18)}${esc(r.style_title)}</div><div>${stylePts(r)}</div></div>`).join('')}</div>`, hide.size, { ph: true })}</div>`;
+    const styles = (ps, key, two) => { const hide = cutRows(ps, 3, r => r.participant_id === me);
+      return cutBox(key, `<div class="pairs${two ? ' two' : ''}">${ps.map((r, i) =>
+      `<div class="pair${hide.has(i) ? ' more' : ''}"><div><b${r.participant_id === me ? ' style="color:var(--t-accent-soft)"' : ''}>${esc(r.display_name)}</b> <span class="faint">·</span> ${styleFace(r, 18)}${esc(r.style_title)}</div><div>${stylePts(r)}</div></div>`).join('')}</div>`, hide.size, { ph: true }); };
+    const all = sbd.data.slice().sort((a, b) => ((b.points ?? -1) - (a.points ?? -1)) || byUk(a.display_name, b.display_name));
+    html += `<div class="card tight"><div class="cap">👔 Стилі дня</div>${split ? lgPanels(lgParts(all), p => `<div class="cap" style="margin-top:12px">${esc(p.title)}</div>${styles(p.rows, 'st-' + gwId + p.code)}`, { side: true, bar: false }) : styles(all, 'st-' + gwId, true)}</div>`;
   }
 
   $('view').innerHTML = html;
@@ -2896,10 +2992,28 @@ function competitionRank(rows, getPts){   // 1,1,3,3,5 — як на публі�
   return out;
 }
 
+// Кому нагорода MVP / Rivals за весь Турнір, коли є ліги (699)
+const awardWords = (k) => k === 'league' ? 'у кожній лізі своя нагорода' : k === 'both' ? 'частина грошей — найкращим у своїх лігах, частина — найкращому в Турнірі' : 'одна нагорода на весь Турнір';
+// Каса етапу кожної ліги. Правда — сума виплат із бази; та при спільних місцях вона «999» замість «1000» (кожна виплата округлена),
+// тому точне число беремо з налаштувань Турніру, коли воно відрізняється лише на округлення.
+async function leaguePots(prize, rows){
+  const [c, w] = await Promise.all([soft(sb.from('prize_config').select('fund_uah,pct_places').eq('root_key', S.root.key).maybeSingle()),
+    soft(sb.from('prize_stage_weight').select('tournament_id,weight').in('tournament_id', S.stages.map(s => s.id)))]);
+  const parts = lgParts(rows).filter(p => p.code && p.rows.length), sumL = parts.reduce((a, p) => a + Number(p.prize_weight || 0), 0), ws = w.data || [];
+  const st = ws.find(x => x.tournament_id === S.stage.id), sumW = ws.reduce((a, x) => a + Number(x.weight), 0), out = {};
+  for (const p of parts) {
+    const paid = p.rows.reduce((a, r) => a + Number(prize[r.participant_id] || 0), 0);
+    const exact = c.data && st && sumL ? c.data.fund_uah * c.data.pct_places / 100 * st.weight / sumW * p.prize_weight / sumL : paid;
+    out[p.code] = Math.abs(exact - paid) <= p.rows.length / 2 + 1 ? exact : paid;
+  }
+  return out;
+}
+
 async function viewBoard(){
   const general = S.stage.is_general;
   const myName = S.me ? S.me.display_name : null;
   let rows, cols, prize = {}, prizeOk = false, delta = {};
+  let pots = {};          // каса етапу кожної ліги, ₴
   let badge = () => '';   // золотий бейдж «MVP» біля імені (664) — лише на Борді етапу, коли модуль увімкнено
 
   if (general) {
@@ -2944,6 +3058,7 @@ async function viewBoard(){
     rows = lb.data || [];
     (pr.data || []).forEach(r => { prize[r.participant_id] = r.amount_uah; });
     prizeOk = !!(pr.data && pr.data.length);
+    if (lgOn() && prizeOk) pots = await leaguePots(prize, rows);
     (dl.data || []).forEach(d => { delta[d.participant_id] = d.delta; });
     // Колонки механік, яких у цьому етапі нема (MVP — вимкнено; ⚔️ / 👔 — лише KPO у зрізі 2), не показуємо порожніми.
     // MVP, коли модуль увімкнено, показуємо завжди (навіть на нулях до першого MVP) — Богдан 16.12.
@@ -2962,24 +3077,29 @@ async function viewBoard(){
     return;
   }
   rows = [...rows].sort((a, b) => b.total_points - a.total_points);
-  const rank = competitionRank(rows, r => r.total_points);
   const anyPoints = rows.some(r => r.total_points > 0);   // до першого результату всі на нулях: медалей ще ніхто не заслужив
   const cash = (v) => anyPoints ? money(v) : money(null);   // 22.12 (правка Богдана): поки очок немає, місць теж немає — «—» замість однакових сум
   const showMoneyCol = prizeOk && !general;   // у General гроші — окремою таблицею нижче (колонка повторювала б її «Разом»)
   const hasDelta = !general && Object.values(delta).some(d => d !== null && d !== undefined);
 
-  let html = `<div class="card"><h2>${esc(title)}</h2>
-    <div class="tbl-wrap"><table class="lb"><caption class="sr">Залік: ${esc(title)}</caption>
+  const table = (rows, cap) => { const rank = competitionRank(rows, r => r.total_points); return `<div class="tbl-wrap"><table class="lb"><caption class="sr">Залік: ${esc(cap)}</caption>
     <thead><tr><th class="l">№</th>${hasDelta ? '<th><span class="sr">Зміна місця</span></th>' : ''}<th class="l">Учасник</th><th class="ph">Разом</th>${showMoneyCol ? '<th class="ph">₴</th>' : ''}${cols.head}<th class="wd">Разом</th>${showMoneyCol ? '<th class="wd">₴</th>' : ''}</tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${r.display_name === myName ? 'me' : ''}">
       <td class="n l">${rank[i]} <span class="award">${anyPoints ? medal(rank[i], general) : ''}</span></td>
       ${hasDelta ? `<td class="n">${lbDelta(delta[cols.id(r)])}</td>` : ''}
-      <td class="name">${esc(r.display_name)}${badge(r)}</td>
+      <td class="name">${esc(r.display_name)}${general ? lgTag(r.display_name) : ''}${badge(r)}</td>
       <td class="n total ph">${r.total_points}</td>${showMoneyCol ? `<td class="n award ph">${cash(prize[r.participant_id])}</td>` : ''}
       ${cols.cells(r)}
       <td class="n total wd">${r.total_points}</td>
       ${showMoneyCol ? `<td class="n award wd">${cash(prize[r.participant_id])}</td>` : ''}
-    </tr>`).join('')}</tbody></table></div>
+    </tr>`).join('')}</tbody></table></div>`; };
+  // Етап у Турнірі з лігами — по таблиці на лігу (місця, MVP, ₴ у її межах); General — одна на всіх.
+  const byLg = lgOn() && !general;
+  let html = (byLg ? lgPanels(lgParts(rows), p => `<div class="card"><div class="lg-h"><h2>${esc(p.title)}</h2><span class="r">${[p.mine ? 'твоя ліга' : '', plur(p.rows.length, 'людина', 'людини', 'людей'),
+      pots[p.code] ? 'каса етапу ' + money(pots[p.code]) : ''].filter(Boolean).join(' · ')}</span></div>${p.rows.length ? table(p.rows, title + ', ' + p.title) : ''}</div>`)
+    : `<div class="card"><h2>${esc(title)}</h2>
+    ${table(rows, title)}`) + `${byLg ? '<div class="card tight">' : ''}
+    ${byLg ? `<p class="note-p" style="margin-top:0">У кожної ліги свої місця${S.hasMvp ? ', свій MVP дня' : ''}${showMoneyCol ? ' і своя каса етапу' : ''}. Спільний залік усіх — у General.</p>` : ''}
     <p class="note-p"><b>Точних</b> — вгадані точні рахунки. У «Разом» тайбрейків немає: однакові очки — спільне місце.</p>
     ${!general && S.hasMvp ? `<p class="note-p"><span class="mvp-badge" style="margin-left:0;cursor:default">MVP</span> — був MVP ігрового дня (цифра — скільки разів). Колонка <b>MVP</b> — очки за ці нагороди (+${S.mvpPts} за день), вони вже в «Разом».</p>` : ''}
     ${showMoneyCol ? `<p class="note-p"><b>₴</b> на етапі — гроші лише за місце цього етапу. Наскрізні призи (за очки, за точні) видно в General.${anyPoints ? '' : ' Суми зʼявляться після перших очок.'}</p>` : ''}
@@ -2997,7 +3117,8 @@ async function viewBoard(){
         ${showMvp ? `<td class="n">${cash(m.money_mvp)}</td>` : ''}${showRiv ? `<td class="n">${cash(m.money_rivals)}</td>` : ''}
         <td class="n total award wd">${cash(m.total_uah)}</td></tr>`).join('')}</tbody></table></div>
       <p class="note-p">${anyPoints ? `⚠️ Це <b>не</b> «вже зароблено», а «стільки вийшло б, якби турнір закінчився зараз»: місця ще змінюються, а ціна очка плаває —
-      важлива не кількість очок, а твоя частка від усіх.` : 'Суми зʼявляться після перших очок.'}</p></div>`;
+      важлива не кількість очок, а твоя частка від усіх.` : 'Суми зʼявляться після перших очок.'}</p>
+      ${lgOn() ? `<p class="note-p"><b>Місця етапів</b> — у кожної ліги своя каса. General, очки й точні — спільні на всіх.${showMvp ? ' MVP: ' + awardWords(S.awards.mvp) + '.' : ''}${showRiv ? ' ⚔️: ' + awardWords(S.awards.rivals) + '.' : ''}</p>` : ''}</div>`;
   }
   $('view').innerHTML = html;
 }
@@ -3013,7 +3134,7 @@ async function viewMvp(){
   const stages = S.stages.filter(s => !s.is_general);
   const ids = stages.map(s => s.id);
   const [pb, mb, gw, pp] = await needAll([
-    sb.from('root_prize_board').select('person_key,display_name,mvp_count').eq('root_key', S.root.key),
+    sb.from('root_prize_board').select('person_key,display_name,mvp_count' + (lgOn() ? ',mvp_league_rank' : '')).eq('root_key', S.root.key),
     sb.from('mvp_board').select('*').in('tournament_id', ids),
     sb.from('gameweeks').select('id,tournament_id,number,title').in('tournament_id', ids),
     sb.from('participants').select('id,display_name,profile_id,tournament_id').in('tournament_id', ids),
@@ -3027,51 +3148,63 @@ async function viewMvp(){
   const dayName = (a) => (twins ? stageLabel((stageOf[a.tournament_id] || {}).s || S.stage) + ' · ' : '') + (dayTitle[a.gameweek_id] || ('день ' + a.gameweek_number));
   const awards = (mb.data || []).slice().sort((a, b) =>
     ((stageOf[a.tournament_id] || {}).i ?? 99) - ((stageOf[b.tournament_id] || {}).i ?? 99) || a.gameweek_number - b.gameweek_number);
-  const byDay = {}; awards.forEach(a => { (byDay[a.gameweek_id] = byDay[a.gameweek_id] || []).push(a); });
+  // Ключ дня — разом із лігою: у кожної ліги свій MVP дня, і «спільний MVP з …» — лише про своїх.
+  const dayKeyOf = (a) => a.gameweek_id + '|' + (S.lgWho[a.display_name] || '');
+  const byDay = {}; awards.forEach(a => { (byDay[dayKeyOf(a)] = byDay[dayKeyOf(a)] || []).push(a); });
   const hist = {};  // person_key -> [{...}]
   awards.forEach(a => {
     const k = key[a.participant_id] || a.display_name;
-    const mates = (byDay[a.gameweek_id] || []).filter(x => x.participant_id !== a.participant_id).map(x => x.display_name);
+    const mates = (byDay[dayKeyOf(a)] || []).filter(x => x.participant_id !== a.participant_id).map(x => x.display_name);
     (hist[k] = hist[k] || []).push({ day: dayName(a), pts: a.points, ex: a.exact_count, mates });
   });
 
-  const people = (pb.data || []).map(r => ({ k: r.person_key, name: r.display_name, n: Number(r.mvp_count) || 0 }))
+  const people = (pb.data || []).map(r => ({ k: r.person_key, name: r.display_name, n: Number(r.mvp_count) || 0, top: S.awards.mvp === 'both' && r.mvp_league_rank === 1 && Number(r.mvp_count) > 0 }))
     .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'uk'));
   const total = people.reduce((x, p) => x + p.n, 0);
   const myName = S.me ? S.me.display_name : null;
   // Спільні місця: однакова кількість → одне місце; підпис «3&4», «5–7».
-  let pos = 1, i = 0;
-  const label = {};
-  while (i < people.length) {
-    let j = i; while (j < people.length && people[j].n === people[i].n) j++;
-    const k = j - i;
-    for (let x = i; x < j; x++) label[x] = { pos, text: k === 1 ? String(pos) : k === 2 ? `${pos}&${pos + 1}` : `${pos}–${pos + k - 1}` };
-    pos += k; i = j;
-  }
+  const labels = (people) => {
+    let pos = 1, i = 0;
+    const label = {};
+    while (i < people.length) {
+      let j = i; while (j < people.length && people[j].n === people[i].n) j++;
+      const k = j - i;
+      for (let x = i; x < j; x++) label[x] = { pos, text: k === 1 ? String(pos) : k === 2 ? `${pos}&${pos + 1}` : `${pos}–${pos + k - 1}` };
+      pos += k; i = j;
+    }
+    return label;
+  };
+  const perLg = lgOn() && S.awards.mvp === 'league';      // нагорода своя в кожній лізі → окремі списки з власними місцями
 
   let html = `<div class="card"><h2>MVP — найбільше нагород за турнір</h2>
-    <p class="mech-note" style="margin-top:0">Нагорода MVP — за кожен ігровий день усіх етапів, фінал теж. Рахується від очок за день: матчі й бусти + Manager Style (де він є); при рівності — точні рахунки; рівно й там — MVP усі, хто ділить перше місце. За кожну нагороду — +${S.mvpPts} в залік. Грошових призів за цю номінацію поки нема.</p>`;
+    <p class="mech-note" style="margin-top:0">Нагорода MVP — за кожен ігровий день усіх етапів, фінал теж${lgOn() ? ', окремо в кожній лізі' : ''}. Рахується від очок за день: матчі й бусти + Manager Style (де він є); при рівності — точні рахунки; рівно й там — MVP усі, хто ділить перше місце. За кожну нагороду — +${S.mvpPts} в залік. Грошових призів за цю номінацію поки нема.${!lgOn() ? '' : perLg ? ' Місця за турнір рахуються в кожній лізі окремо.' : ' Місця за турнір спільні для всіх ліг' + (S.awards.mvp === 'both' ? '; найкращих у своїй лізі позначено.' : '.')}</p>`;
   if (!people.length) html += `<p class="dim" style="margin:0">Складу ще нема.</p>`;
   else if (!total) html += `<p class="dim" style="margin:0">Жодного MVP ще нема — перша нагорода зʼявиться, щойно закриється перший ігровий день.</p>`;
   // Без нагород — під кнопкою: дванадцять однакових нулів нічого не кажуть (огляд на 15, №17). Свій рядок видно завжди.
+  const nominees = (people, id) => { const label = labels(people), total = people.reduce((x, p) => x + p.n, 0);
   const zero = people.length > FEW ? people.filter(p => !p.n && p.name !== myName) : [], hide0 = new Set(zero.length > 2 ? zero : []);
-  html += cutBox('mvp-zero', people.map((p, ix) => {
-    const first = total > 0 && label[ix].pos === 1;
+  return cutBox('mvp-zero' + id, people.map((p, i) => { const ix = id + i;
+    const first = total > 0 && label[i].pos === 1;
     const h = hist[p.k] || [];
     const hx = h.length ? `<button type="button" class="mvp-hx" data-hx="${ix}" aria-expanded="false" aria-controls="hx-${ix}" aria-label="Звідки цифра: історія нагород ${esc(p.name)}">ⓘ</button>` : '';
-    return `<div class="mvp-nom${first ? ' first' : ''}${p.name === myName ? ' me' : ''}${hide0.has(p) ? ' more' : ''}"><span class="r">${total > 0 ? esc(label[ix].text) + (first ? ' 🥇' : '') : ''}</span><span class="n">${esc(p.name)}</span><span class="c">${p.n}${hx}</span></div>
+    return `<div class="mvp-nom${first ? ' first' : ''}${p.name === myName ? ' me' : ''}${hide0.has(p) ? ' more' : ''}"><span class="r">${total > 0 ? esc(label[i].text) + (first ? ' 🥇' : '') : ''}</span><span class="n">${esc(p.name)}${perLg ? '' : p.top ? `<span class="lg-tag top">${esc(lgOf(p.name).title)} · найкращий результат</span>` : lgTag(p.name)}</span><span class="c">${p.n}${hx}</span></div>
       ${h.length ? `<div class="mvp-hist" id="hx-${ix}" hidden>${h.map(x => `<div><span class="d">${esc(x.day)}</span> — +${x.pts}, точних ${x.ex}${x.mates.length ? ` · спільний MVP з ${esc(x.mates.join(', '))}` : ''}</div>`).join('')}</div>` : ''}`;
-  }).join(''), hide0.size, { more: total ? `Показати ще ${hide0.size} без MVP` : 'Показати весь склад' });
+  }).join(''), hide0.size, { more: total ? `Показати ще ${hide0.size} без MVP` : 'Показати весь склад' }); };
+  html += perLg ? lgPanels(lgParts(people, p => p.name), p => lgHead(p) + nominees(p.rows, p.code), { side: true }) : nominees(people, '');
   html += `</div>`;
 
   // Журнал днів: хто став MVP у кожному дні
   const days = Object.values(byDay);
+  if (lgOn()) {      // у межах дня — своя ліга перша, як на всіх вкладках
+    const dayNo = [...new Set(awards.map(a => a.gameweek_id))], at = (d) => dayNo.indexOf(d[0].gameweek_id) * 9 + S.leagues.indexOf(lgOf(d[0].display_name));
+    days.sort((a, b) => at(a) - at(b));
+  }
   if (days.length) {
     html += `<div class="card"><h2>Журнал днів</h2><div class="tbl-wrap"><table class="lb" style="min-width:420px"><caption class="sr">MVP по ігрових днях</caption>
-      <thead><tr><th class="l">День</th><th class="l">MVP</th><th>Очок за день</th><th>Точних</th><th>Нагорода</th></tr></thead>
-      <tbody>${days.map(d => { const a = d[0]; return `<tr><td class="l">${esc(dayName(a))}</td>
+      <thead><tr><th class="l">День</th>${lgOn() ? '<th class="l">Ліга</th>' : ''}<th class="l">MVP</th><th>Очок за день</th><th>Точних</th><th>Нагорода</th></tr></thead>
+      <tbody>${days.map(d => { const a = d[0]; return `<tr><td class="l">${esc(dayName(a))}</td>${lgOn() ? `<td class="l">${esc((lgOf(a.display_name) || {}).title || '—')}</td>` : ''}
         <td class="name">${esc(d.map(x => x.display_name).join(', '))}</td><td class="n">${a.match_points}</td><td class="n">${a.exact_count}</td><td class="n award">+${a.points}</td></tr>`; }).join('')}</tbody></table></div>
-      <p class="note-p">«Очок за день» — сума дня, від якої рахувався MVP. Дні без жодного очка в усіх MVP не мають.</p></div>`;
+      <p class="note-p">«Очок за день» — сума дня, від якої рахувався MVP. ${lgOn() ? 'День, коли в лізі ніхто не набрав очок, у цій лізі без MVP.' : 'Дні без жодного очка в усіх MVP не мають.'}</p></div>`;
   }
   $('view').innerHTML = html;
   $('view').querySelectorAll('.mvp-hx').forEach(b => {
@@ -3624,13 +3757,20 @@ function admMove(d){
 const admPSeen = (p) => p.seen_at ? `вхід: ${fmtWhen(p.seen_at)}` : p.account ? 'у кабінеті ще не було' : 'на сайті ще не було';
 async function admPeopleHtml(){
   const P = S.adm.people = await admRpc('admin_people_panel', { p_stage: S.stage.id }), n = P.people.length, been = P.people.filter(p => p.seen_at).length;
+  const lg = P.leagues || null;      // 802: ліги Турніру; немає — розділ такий, як був
   return (P.lock ? `<div class="msg">${esc(P.lock)}.</div>` : '') + `<div class="card"><div class="adm-day-h"><h2>Склад: ${plur(n, 'людина', 'людини', 'людей')}</h2>
       ${P.lock ? '' : '<button type="button" class="btn sm" id="pp-add">Додати людину</button>'}</div>
-    <p class="dim" style="margin:0;font-size:14.5px">Заходили в кабінет: ${been} з ${n}.</p></div>` + P.people.map(p => admPHtml(p, P)).join('');
+    <p class="dim" style="margin:0;font-size:14.5px">Заходили в кабінет: ${been} з ${n}.</p>${!lg ? '' : `
+    <p style="margin:10px 0 0;font-size:14.5px">${lg.map(l => `<b>${esc(l.title)}</b> — ${l.people}`).join(' · ')}</p>
+    ${P.lock ? '' : `<p class="note-p" style="margin-top:6px">${esc(P.league_lock || 'Перевести людину в іншу лігу можна до першого внесеного рахунку')}.</p>`}`}</div>${
+    lg && P.league_note && !P.league_lock ? `<div class="msg">${esc(P.league_note)}.</div>` : ''}` + (!lg ? P.people.map(p => admPHtml(p, P)).join('')
+    : [...lg, { code: null, title: 'Без ліги' }].map(l => { const ps = P.people.filter(p => l.code ? p.league === l.code : !lg.some(x => x.code === p.league));
+      return ps.length ? `<div class="cap lg-cap">${esc(l.title)} · ${ps.length}</div>` + ps.map(p => admPHtml(p, P)).join('') : ''; }).join(''));
 }
 function admPHtml(p, P){
   const me = P.people.find(x => x.me), v = S.v695, days = v ? P.days : P.days.filter(d => !d.past && !d.scored), acts = [], w = !P.lock, solid = p.admin && !p.site_admin;      // адміна сайту прибрати можна (695): права в нього не від складу
   if (w) acts.push(`<button type="button" class="btn ghost" data-pmail="${p.id}">Змінити пошту</button>`);
+  if (w && P.leagues && !P.league_lock && !p.league_block) acts.push(`<button type="button" class="btn ghost" data-plg="${p.id}">Перевести в іншу лігу</button>`);
   if (w && p.missing.length) acts.push(`<button type="button" class="btn ghost" data-pfill="${p.id}">Додати в усі етапи</button>`);
   if (w && !solid && !p.done.length) acts.push(`<button type="button" class="btn ghost" data-pdel="${p.id}">Прибрати зі складу</button>`);
   let stage = '';
@@ -3662,6 +3802,7 @@ function admPHtml(p, P){
   return `<details class="bq fold" data-fold="${p.id}"${S.adm.open.has(p.id) ? ' open' : ''}><summary><span class="q">${esc(p.name)}${p.admin ? ' <span class="faint">· адмін</span>' : ''}</span>
       <span class="mini"><span class="${p.seen_at ? 'faint' : 'todo'}">${esc(admPSeen(p))}</span></span></summary><div class="fold-in">
     <div class="adm-line">Пошта: <b>${esc(p.email || 'не вказано')}</b>${p.account ? '' : '. Акаунт створиться, коли людина вперше увійде з цією поштою'}</div>
+    ${w && P.leagues && p.league_block ? `<div class="adm-line">В іншу лігу перевести не можна. ${esc(p.league_block)}.</div>` : ''}
     ${p.missing.length ? `<div class="adm-line">Немає в етапах: ${esc(p.missing.join(', '))}.</div>` : ''}
     <div class="adm-line">${p.done.length ? `Уже є в Турнірі: ${esc(p.done.join(', '))}.${w && !solid ? ' Тому прибрати зі складу не можна.' : ''}` : 'У Турнірі ще нічого не зроблено.'}${w && solid && !p.me ? ' Адміна Турніру звідси не прибирають.' : ''}</div>
     ${stage}${acts.length ? `<div class="adm-acts">${acts.join('')}</div>` : ''}</div></details>`;
@@ -3677,7 +3818,7 @@ function admPeopleBind(){
   const A = S.adm, P = A.people, v = $('view'), on = (k, fn) => v.querySelectorAll(`[data-${k}]`).forEach(b => { b.onclick = () => fn(P.people.find(p => p.id === b.dataset[k]), P.days.find(d => d.id === b.dataset.day)); });
   v.querySelectorAll('details[data-fold]').forEach(d => { d.ontoggle = () => { A.open[d.open ? 'add' : 'delete'](d.dataset.fold); }; });
   if ($('pp-add')) $('pp-add').onclick = () => admPForm(null);
-  on('pfill', admPForm); on('pmail', admPMail); on('pdel', admPDel); on('pun', admPUnconfirm); on('peek', admPPeek); on('pbo', admPBoosts);
+  on('pfill', admPForm); on('plg', admPLeague); on('pmail', admPMail); on('pdel', admPDel); on('pun', admPUnconfirm); on('peek', admPPeek); on('pbo', admPBoosts);
   on('pfix', admPFix); on('pext', admPExtra); on('pstop', (p, d) => admPStop(p, d, extraOf(p, d.id))); on('pbon', admPBonus);
 }
 
@@ -3885,16 +4026,45 @@ function admPForm(p){
   showModal(p ? 'Додати в усі етапи' : 'Додати людину', admPlace(null) + `<div class="adm-form">
     ${p ? admPLine(p, p.email) : `<label>Імʼя, як у таблиці<input class="txt" id="pf-n" maxlength="24" autocomplete="off"></label>
     <label>Пошта для входу<input class="txt" id="pf-e" type="email" inputmode="email" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-    <div class="adm-line">Якщо людина вже грала на сайті, пиши імʼя й пошту так, як там.</div>`}
+    <div class="adm-line">Якщо людина вже грала на сайті, пиши імʼя й пошту так, як там.</div>${P.leagues ? `<label>Ліга<select class="txt" id="pf-l">${P.leagues.map(l =>
+      `<option value="${esc(l.code)}"${l.code === P.league_next ? ' selected' : ''}>${esc(l.title)} · зараз ${plur(l.people, 'людина', 'людини', 'людей')}</option>`).join('')}</select></label>
+      <div class="adm-line">Уже вибрано лігу, де людей найменше. Можна взяти іншу.</div>` : ''}`}
     <div class="msg" style="margin:14px 0 0">Людина зʼявиться в усіх етапах цього Турніру. За ігрові дні, що вже минули, буде 0. Запрошення сайт не надсилає: посилання на кабінет треба надіслати окремо.${
       shut.length ? ` Прогнози ${shut.length > 1 ? 'днів' : 'дня'} «${shut.map(d => esc(admDayName(d))).join('», «')}» знову закриються, доки не підтвердять усі.` : ''}</div>${admReasonField('Чому додаєш?')}</div>`, 'Додати', async () => {
     const name = p ? p.name : $('pf-n').value.trim(), email = p ? p.email : $('pf-e').value.trim();
     if (!name) { $('pf-n').focus(); throw new Error('Вкажи імʼя.'); }
     if (!email) { if ($('pf-e')) $('pf-e').focus(); throw new Error('Вкажи пошту.'); }
-    const r = await admRpc('admin_person_add', { p_stage: S.stage.id, p_name: name, p_email: email, p_reason: admReason() });
-    await admPeopleDone(`${r.name} — у складі.${r.account ? '' : ' Акаунт створиться при першому вході.'}${r.days_shut.length ? ` Прогнози знову закриті: ${r.days_shut.join(', ')}.` : ''}`);
+    const r = await admRpc('admin_person_add', { p_stage: S.stage.id, p_name: name, p_email: email, p_reason: admReason(), ...($('pf-l') ? { p_league: $('pf-l').value } : {}) });
+    await admPeopleDone(`${r.name} — у складі${r.league ? ', ' + r.league.title : ''}.${r.account ? '' : ' Акаунт створиться при першому вході.'}${r.days_shut.length ? ` Прогнози знову закриті: ${r.days_shut.join(', ')}.` : ''}`);
   }, 'Закрити');
   $(p ? 'adm-why' : 'pf-n').focus();
+}
+// Перевести в іншу лігу (802): одразу в усіх етапах, до першого рахунку. Дуелі з людьми старої ліги знімає база й каже, кому обрати суперника наново.
+function admPLeague(p){
+  const P = S.adm.people, from = P.leagues.find(l => l.code === p.league) || { title: 'без ліги', people: 0 }, to = P.leagues.filter(l => l.code !== p.league);
+  let pick = to.length === 1 ? to[0].code : null;
+  showModal('Перевести в іншу лігу?', admPlace(null) + admPLine(p, 'Зараз: ' + from.title) + `<div class="adm-form">
+    ${to.length === 1 ? `<div class="adm-line">Нова ліга: <b>${esc(to[0].title)}</b></div>` : `<div class="cap" style="margin-top:14px">Нова ліга</div><div class="opts" role="group" aria-label="Нова ліга">${to.map(l =>
+      `<button type="button" class="opt" data-tolg="${esc(l.code)}" aria-pressed="false">${esc(l.title)}</button>`).join('')}</div>`}
+    <div class="adm-line" id="lg-note" aria-live="polite"></div>
+    <div class="msg" style="margin:14px 0 0">Ліга зміниться одразу в усіх етапах. Прогнози, Boosts і відповіді Bonus лишаються, а місце, MVP і каса рахуються вже в новій лізі.${
+      S.hasRivals ? ' Дуелі Rivals на дні попереду, де ця людина обирала або була суперником, знімуться: хто обирав, бере суперника зі своєї ліги й підтверджує день ще раз.' : ''}</div>${admReasonField('Чому переводиш?')}</div>`, 'Перевести', async () => {
+    if (!pick) throw new Error('Вибери нову лігу.');
+    const r = await admRpc('admin_person_league', { p_participant: p.id, p_league: pick, p_reason: admReason() });
+    await admPeopleDone(`Переведено: ${r.name} — ${r.to}.${r.again.length ? ` Обрати суперника наново мають: ${r.again.map(x => `${x.who} (${x.day})`).join(', ')}.` : ''}${
+      r.days_shut.length ? ` Прогнози знову закриті: ${r.days_shut.join(', ')}.` : ''}`);
+  }, 'Закрити');
+  const note = () => {
+    const t = to.find(l => l.code === pick);
+    $('lg-note').innerHTML = t ? `Людей буде: ${esc(from.title)} — ${from.people - 1}, ${esc(t.title)} — ${t.people + 1}.` : 'Вибери нову лігу.';
+    $('m-ok').disabled = !t;
+  };
+  $('mbg').querySelectorAll('[data-tolg]').forEach(b => { b.onclick = () => {
+    pick = b.dataset.tolg; $('mbg').dataset.dirty = '1';
+    $('mbg').querySelectorAll('[data-tolg]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+    note();
+  }; });
+  note(); ($('mbg').querySelector('[data-tolg]') || $('adm-why')).focus();
 }
 function admPMail(p){
   showModal('Змінити пошту', admPlace(null) + admPLine(p) + `<div class="adm-form"><div class="adm-line">Зараз: <b>${esc(p.email || 'не вказано')}</b></div>
@@ -3917,7 +4087,7 @@ function admPDel(p){
 }
 
 // ── журнал ──
-const LOG_MAIN = ['day_unconfirm', 'boosts_unlock', 'match_cancel', 'match_restore', 'match_time', 'peek', 'person_add', 'person_remove', 'person_email',
+const LOG_MAIN = ['day_unconfirm', 'boosts_unlock', 'match_cancel', 'match_restore', 'match_time', 'peek', 'person_add', 'person_remove', 'person_email', 'person_league',
   'fix_day', 'fix_bonus', 'bonus_unlock', 'extra_give', 'extra_stop', 'extra_save',
   'result_enter', 'result_fix', 'result_erase', 'bonus_answer', 'bonus_fix', 'bonus_erase', 'bonus_auto', 'bonus_auto_off', 'day_move', 'open', 'hide', 'finish', 'test_reset'];
 // Питання Bonus пише в журнал сама база (618): показуємо додані, видалені й змінені; пари з матчів і зсув дедлайну разом із днем — лише в повному журналі
@@ -3925,7 +4095,7 @@ const LOG_Q = { answer_kind: 'вид', points_if_correct: 'очки', points_no:
 const logQ = (j) => j.entity === 'special_bets' && (j.action === 'update' ? ['question', ...Object.keys(LOG_Q)].some(k => k in (j.after || {}))
   : ['insert', 'delete'].includes(j.action) && !/^Who advances/.test((j.after || j.before || {}).question || ''));
 const LOG_ENTITY = { special_bets: 'питання Bonus', tournaments: 'етап', boost_prices: 'ціни бустів', boost_payouts: 'виплати бустів', prize_config: 'призові', prize_stage_weight: 'частки призових',
-  tournament_modules: 'модулі', matches: 'розклад матчів', gameweeks: 'ігрові дні', tournament: 'Турнір', tournament_meta: 'налаштування Турніру' };
+  tournament_modules: 'модулі', tournament_leagues: 'ліги', matches: 'розклад матчів', gameweeks: 'ігрові дні', tournament: 'Турнір', tournament_meta: 'налаштування Турніру' };
 function admLogText(j){
   const b = j.before || {}, a = j.after || {}, day = b.day || a.day;
   const at = (iso) => iso ? esc(fmtWhen(iso)) : '—';
@@ -3946,8 +4116,10 @@ function admLogText(j){
     case 'match_time':    return `Час матчу змінено: <b>${esc(j.ref)}</b>${where}: було ${esc(b.kickoff_at ? matchWhen(b.kickoff_at) : 'не задано')}, стало ${esc(matchWhen(a.kickoff_at))}`;
     case 'match_restore': return `Матч повернуто: <b>${esc(j.ref)}</b>${where}`;
     case 'peek':          return `Відкрито чужий прогноз: <b>${esc(j.ref)}</b>${where}`;
-    case 'person_add':    return `До складу додано: <b>${esc(j.ref)}</b>${a.email ? ` <span class="faint">(${esc(a.email)})</span>` : ''}${(a.days_shut || []).length ? `; прогнози знову закрились: ${esc(a.days_shut.join(', '))}` : ''}`;
+    case 'person_add':    return `До складу додано: <b>${esc(j.ref)}</b>${a.league ? `, ${esc(a.league)}` : ''}${a.email ? ` <span class="faint">(${esc(a.email)})</span>` : ''}${(a.days_shut || []).length ? `; прогнози знову закрились: ${esc(a.days_shut.join(', '))}` : ''}`;
     case 'person_remove': return `Зі складу прибрано: <b>${esc(j.ref)}</b>${b.email ? ` <span class="faint">(${esc(b.email)})</span>` : ''}${(a.days_open || []).length ? `; прогнози відкрились: ${esc(a.days_open.join(', '))}` : ''}`;
+    case 'person_league': return `Переведено в іншу лігу: <b>${esc(j.ref)}</b> — ${esc(b.league || 'без ліги')} → ${esc(a.league)}${(a.duels || []).length ? `; дуелі знято: ${a.duels.map(d => `${esc(d.who)} проти ${esc(d.rival)} (${esc(d.day)})`).join(', ')}` : ''}${
+      (a.again || []).length ? `; обрати наново: ${a.again.map(x => `${esc(x.who)} (${esc(x.day)})`).join(', ')}` : ''}${(a.days_shut || []).length ? `; прогнози знову закрились: ${esc(a.days_shut.join(', '))}` : ''}`;
     case 'person_email':  return `Пошту змінено: <b>${esc(j.ref)}</b> — ${esc(b.email || '—')} → ${esc(a.email)}`;
     case 'fix_day':       return `Прогноз виправлено: <b>${esc(j.ref)}</b> — ${esc(a.title || 'ігровий день ' + a.day)}, змін: ${esc(a.n)}`;
     case 'fix_bonus':     return `Bonus, відповідь людини виправлено: <b>${esc(j.ref)}</b> — ${esc(a.question)}`;
