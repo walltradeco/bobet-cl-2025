@@ -3586,6 +3586,38 @@ function uclMany(content){
   if(many && sum){ sum.classList.remove('gp-summary'); sum.classList.add('ucl-pgrid'); if(cells.length <= UCL_MANY) sum.classList.add('few'); }   // без «липких» карток (їх місце займе шапка таблиці)
   uclStickSchedule();
 }
+// 24.12: 7–8 учасників (повна ліга) — вигляд ще «архівний», а колонка вже вужча за імʼя: «Катер|», «Ярос|». Кегль імен зменшується
+// рівно настільки, щоб усі влізли (один на таблицю чи ряд карток, не дрібніше 11 px). Влізли й так — нічого не міняється.
+function uclFitGroup(els){
+  const set = (k, v) => els.forEach(e => { e.style[k] = v; });
+  const cards = els.length && els[0].tagName !== 'TH' ? els.map(e => e.closest('.gp-summary-cell')).filter(Boolean) : [];
+  ['fontSize', 'paddingLeft', 'paddingRight', 'whiteSpace', 'overflowWrap', 'hyphens', 'textAlign'].forEach(k => set(k, ''));
+  cards.forEach(c => { c.style.paddingLeft = c.style.paddingRight = ''; });
+  if(!els.length || !els[0].clientWidth) return;
+  const cut = () => els.some(e => e.scrollWidth > e.clientWidth + 1);
+  if(!cut()) return;
+  if(!cards.length){ set('paddingLeft', '2px'); set('paddingRight', '2px'); }
+  cards.forEach(c => { c.style.paddingLeft = c.style.paddingRight = '5px'; });
+  set('whiteSpace', 'normal'); set('textAlign', 'center');      // «Святослав Коваль» — двома рядками, а не дрібним шрифтом
+  let px = Math.ceil(parseFloat(getComputedStyle(els[0]).fontSize));
+  while(px > 11 && cut()){ px--; set('fontSize', px + 'px'); }
+  if(cut()){ set('overflowWrap', 'anywhere'); set('hyphens', 'auto'); }
+}
+function uclFitHeads(){
+  const content = document.getElementById('content');
+  if(!content || activeTournament.key !== 'ucl') return;
+  content.querySelectorAll('table.matches:not(.ucl-many), table.boosts:not(.ucl-many), table.special:not(.ucl-many)').forEach(tbl =>
+    uclFitGroup(Array.from(tbl.querySelectorAll('thead th.p-name-cell, thead th.boost-player, thead th.sb-th-player'))));
+  content.querySelectorAll('.gp-summary').forEach(g => {
+    const names = Array.from(g.querySelectorAll('.gp-summary-name'));
+    names.forEach(e => { e.style.maxWidth = '100%'; });
+    uclFitGroup(names);
+  });
+}
+let uclFitRaf = 0;
+const uclFitSchedule = () => { if(!uclFitRaf) uclFitRaf = requestAnimationFrame(() => { uclFitRaf = 0; uclFitHeads(); }); };
+window.addEventListener('resize', uclFitSchedule);
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(uclFitSchedule);
 // Копія шапки таблиці матчів: тримається зверху, коли справжня шапка виїхала вгору; їде вбік разом з прокруткою картки
 let uclStickRaf = 0;
 const uclStickSchedule = () => { if(!uclStickRaf) uclStickRaf = requestAnimationFrame(uclStickUpdate); };
@@ -3619,7 +3651,7 @@ function uclStickUpdate(){
 }
 document.addEventListener('scroll', uclStickSchedule, { capture: true, passive: true });
 window.addEventListener('resize', uclStickSchedule);
-{ const c = document.getElementById('content'); if(c) new MutationObserver(uclStickSchedule).observe(c, { childList: true, subtree: true }); }
+{ const c = document.getElementById('content'); if(c) new MutationObserver(() => { uclStickSchedule(); uclFitSchedule(); }).observe(c, { childList: true, subtree: true }); }
 /*/UCL-BOARD*/
 /* ======== EUROSEASON RULES EXTRAS: MVP / Rivals / Manager Style / Призовий фонд ========
    На відміну від архівних турнірів, тут немає стадій Group/Play-off — тому

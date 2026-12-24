@@ -3128,17 +3128,18 @@ async function viewBoard(){
 //    · кількість нагород людини = root_prize_board.mvp_count (та сама цифра, що в призових; Rivals у ЛЧ немає — колонку не беремо)
 //    · місця — «спільні» (3&4, 5&6): однакова кількість нагород = одне місце, як у ЄвроСезоні
 //    · ⓘ біля цифри — історія: етап · день · очки · точні · «спільний MVP з …» (mvp_board; RLS віддає лише відкриті дні)
-//    · грошей за цю номінацію зараз НЕМА (рішення Богдана 16.12: лише таблиця); пул mvp у призових = 0
+//    · гроші: у ЛЧ пул mvp = 0 (рішення Богдана 16.12: лише таблиця); дав касі MVP відсоток — текст каже, де суми (24.12)
 // =====================================================================
 async function viewMvp(){
   const stages = S.stages.filter(s => !s.is_general);
   const ids = stages.map(s => s.id);
-  const [pb, mb, gw, pp] = await needAll([
+  const [[pb, mb, gw, pp], pc] = await Promise.all([needAll([
     sb.from('root_prize_board').select('person_key,display_name,mvp_count' + (lgOn() ? ',mvp_league_rank' : '')).eq('root_key', S.root.key),
     sb.from('mvp_board').select('*').in('tournament_id', ids),
     sb.from('gameweeks').select('id,tournament_id,number,title').in('tournament_id', ids),
     sb.from('participants').select('id,display_name,profile_id,tournament_id').in('tournament_id', ids),
-  ]);
+  ]), soft(sb.from('prize_config').select('fund_uah,pct_mvp').eq('root_key', S.root.key).maybeSingle())]);
+  const paid = !!(pc && pc.data && Number(pc.data.pct_mvp) > 0 && Number(pc.data.fund_uah) > 0);   // не прочиталось — про гроші мовчимо
   const key = {};   // participant_id -> person_key (як у root_prize_board: profile_id або імʼя)
   (pp.data || []).forEach(p => { key[p.id] = p.profile_id ? String(p.profile_id) : p.display_name; });
   const stageOf = {}; stages.forEach((s, i) => { stageOf[s.id] = { s, i }; });
@@ -3177,7 +3178,7 @@ async function viewMvp(){
   const perLg = lgOn() && S.awards.mvp === 'league';      // нагорода своя в кожній лізі → окремі списки з власними місцями
 
   let html = `<div class="card"><h2>MVP — найбільше нагород за турнір</h2>
-    <p class="mech-note" style="margin-top:0">Нагорода MVP — за кожен ігровий день усіх етапів, фінал теж${lgOn() ? ', окремо в кожній лізі' : ''}. Рахується від очок за день: матчі й бусти + Manager Style (де він є); при рівності — точні рахунки; рівно й там — MVP усі, хто ділить перше місце. За кожну нагороду — +${S.mvpPts} в залік. Грошових призів за цю номінацію поки нема.${!lgOn() ? '' : perLg ? ' Місця за турнір рахуються в кожній лізі окремо.' : ' Місця за турнір спільні для всіх ліг' + (S.awards.mvp === 'both' ? '; найкращих у своїй лізі позначено.' : '.')}</p>`;
+    <p class="mech-note" style="margin-top:0">Нагорода MVP — за кожен ігровий день усіх етапів, фінал теж${lgOn() ? ', окремо в кожній лізі' : ''}. Рахується від очок за день: матчі й бусти + Manager Style (де він є); при рівності — точні рахунки; рівно й там — MVP усі, хто ділить перше місце. За кожну нагороду — +${S.mvpPts} в залік. ${paid ? 'За номінацію є гроші: суми — у таблиці «Призові», вкладка Leaderboard &amp; Prize.' : pc && pc.data ? 'Грошових призів за цю номінацію поки нема.' : ''}${!lgOn() ? '' : perLg ? ' Місця за турнір рахуються в кожній лізі окремо.' : ' Місця за турнір спільні для всіх ліг' + (S.awards.mvp === 'both' ? '; найкращих у своїй лізі позначено.' : '.')}</p>`;
   if (!people.length) html += `<p class="dim" style="margin:0">Складу ще нема.</p>`;
   else if (!total) html += `<p class="dim" style="margin:0">Жодного MVP ще нема — перша нагорода зʼявиться, щойно закриється перший ігровий день.</p>`;
   // Без нагород — під кнопкою: дванадцять однакових нулів нічого не кажуть (огляд на 15, №17). Свій рядок видно завжди.
