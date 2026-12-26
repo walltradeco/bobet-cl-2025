@@ -82,6 +82,7 @@ export function createPress({ sb, S, $, esc, fmtDeadline, until, go, renderTabs,
   // Чому питань немає і коли їх чекати
   function emptyText() {
     if (!S.me) return 'Тебе немає в складі цього етапу, тому питань не буде. Новини й відповіді учасників — нижче.';     // адмін сайту поза складом
+    if (S.myOut) return 'Ти вже не граєш у цьому Турнірі, тому нових питань не буде. Новини й відповіді учасників — нижче.';     // виведено (810)
     const w = st && st.waiting, n = st && st.next, out = [];
     if (w) out.push(w.bonus_open ? `Преса за «${esc(w.title)}» вийде, коли закриють усі питання Bonus.` : `Преса за «${esc(w.title)}» вийде: ${esc(fmtDeadline(w.release_at))}.`);
     if (n && !n.closed) out.push(mine.some(q => q.slot === 'pre_personal' && q.day_title === n.title) ? 'На всі питання вже є відповідь.' : `Питання перед «${esc(n.title)}» прийде, коли підтвердиш прогнози на цей день.`);

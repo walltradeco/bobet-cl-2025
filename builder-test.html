@@ -491,6 +491,7 @@ async function pickTemplate(code) {
     W.root = suggestRoot(code, (S.list || []).map((x) => x.root_key));
     W.modules = Object.assign({ rivals: false, mvp: false, press: false, emails: true }, sp.modules || {});
     W.freeze = sp.freeze_after_deadline !== false;
+    W.exit = W.exit0 = sp.exit_mode || 'out';
     const pr = sp.prizes || {};
     W.fund = pr.fund_uah != null ? pr.fund_uah : '';
     W.pools = Object.assign({}, pr.pools || {});
@@ -515,11 +516,14 @@ async function pickClone() {
     W.root = suggestRoot(v, (S.list || []).map((x) => x.root_key));
     W.modules = Object.assign({ rivals: false, mvp: false, press: false, emails: true }, W.info.modules || {});
     W.freeze = !(W.info.meta && W.info.meta.freeze_after_deadline === false);
+    W.exit = W.exit0 = W.info.exit_mode || 'out';
     W.cloneLg = true;
     W.step = 2;
     renderWizard();
   } catch (e) { alert(errText(e)); }
 }
+// 810: хто виходить посеред Турніру — типовий режим (для окремої людини адмін може обрати інший у кабінеті, «Люди»)
+const EXIT_LBL = { out: 'вибуває: рядок унизу без місця, призи — наступним', keep: 'лишається на місці з набраними очками' };
 const genSuffix = (W) => (((W.tplSpec || {}).stages || []).find((s) => s.is_general) || {}).key;       // у шаблоні суфікс етапу зветься key
 const inp = (path, val, extra) => '<input data-w="' + path + '" value="' + esc(val) + '" ' + (extra || '') + '>';
 function wizStep2() {
@@ -529,7 +533,9 @@ function wizStep2() {
     '<label class="f">Назва' + inp('title', W.title) + '</label>' +
     '<label class="f">Зсув дат, днів' + inp('shift', W.shift, 'type="number" data-num="1"') + '<span class="hint">усі дати шаблону зсуваються на N днів (для репетиції — велике число, напр. 3650)</span></label></div>' +
     '<label class="chk"><input type="checkbox" data-w="isTest"' + (W.isTest ? ' checked' : '') + '><span>Тестовий Турнір <span class="hint">(ніколи не публічний; можна скинути одним кліком)</span></span></label>' +
-    '<label class="chk"><input type="checkbox" data-w="freeze"' + (W.freeze ? ' checked' : '') + '><span>Заморожувати очки/бусти/питання після першого дедлайну</span></label></div>';
+    '<label class="chk"><input type="checkbox" data-w="freeze"' + (W.freeze ? ' checked' : '') + '><span>Заморожувати очки/бусти/питання після першого дедлайну</span></label>' +
+    '<label class="f" style="margin-top:12px">Хто виходить посеред Турніру<select data-w="exit">' + Object.keys(EXIT_LBL).map((k) => '<option value="' + k + '"' + (W.exit === k ? ' selected' : '') + '>' + EXIT_LBL[k] + '</option>').join('') + '</select>' +
+    '<span class="hint">Завершені етапи й фонд не міняються. Для окремої людини адмін може обрати інше. У Турнірі з Rivals вивести людину поки не можна.' + '</span></label></div>';
   h += '<div class="card"><h2>Модулі</h2><div class="row">' + ['rivals', 'mvp', 'press', 'emails'].map((k) =>
     '<label class="chk" style="margin-right:14px"><input type="checkbox" data-w="modules.' + k + '"' + (W.modules[k] ? ' checked' : '') + '>' +
     esc({ rivals: 'Rivals', mvp: 'MVP', press: 'Преса', emails: 'Листи' }[k]) + '</label>').join('') + '</div></div>';
@@ -579,6 +585,7 @@ function buildParams(W) {
   par.modules = Object.assign({}, W.modules);
   if (W.isTest) par.is_test = true;
   par.freeze_after_deadline = !!W.freeze;
+  if (W.exit !== W.exit0) par.exit_mode = W.exit;      // як у шаблоні — параметра немає, база діє й без 810
   if (!W.plays) par.creator_plays = false;      // увімкнено — параметра немає, база діє як до 695
   if (W.mode === 'tpl' && base.prizes) {
     const cur = { fund_uah: W.fund === '' ? null : +W.fund, pools: {}, stage_weights: {}, places: {} };
@@ -811,7 +818,7 @@ function wizStep3() {
     (errs.length ? '<div class="msg err">Створити не можна — виправ:</div>' + listHtml(errs.map(plainErr), 'err') : '<div class="msg ok">Помилок нема.</div>') +
     ((p.warnings || []).length ? '<div class="msg warn">Попередження:</div>' + listHtml(p.warnings) : '') +
     '<p>Змагання: <b>' + esc(p.competition || '—') + '</b> · Модулі: ' + Object.keys(p.modules || {}).map((k) => modLbl(k) + '=' + modVal(p.modules[k])).join(', ') +
-    ' · Заморозка: ' + (p.freeze_after_deadline ? 'так' : 'ні') + (p.is_test ? ' · <span class="badge test">тест</span>' : '') + '</p></div>';
+    ' · Заморозка: ' + (p.freeze_after_deadline ? 'так' : 'ні') + (p.is_test ? ' · <span class="badge test">тест</span>' : '') + '</p>' + (p.exit_mode ? '<p>Хто виходить посеред Турніру: ' + esc(EXIT_LBL[p.exit_mode]) + '</p>' : '') + '</div>';
   if ((p.placeholders || []).length) {
     h += '<div class="card warnbox"><h2>Числа-«приклад» (' + p.placeholders.length + ')</h2><p class="dim">Ці параметри взято як приклад. Турнір не відкриється, поки ти їх не затвердиш («Затвердити числа» на сторінці Турніру); тестовий — відкривається без цього.</p>' +
       '<p class="mono">' + p.placeholders.map(esc).join('<br>') + '</p></div>';
@@ -950,6 +957,7 @@ function tabOverview() {
       '</td><td>' + s.budget + '</td><td>' + s.boosts + '</td><td>' + s.bonus + '</td><td>' + s.participants + '</td><td>' + esc(fmtKyiv(s.first_deadline)) + '</td></tr>').join('') +
     '</table></div></div>';
   h += '<div class="card"><h2>Модулі та призові</h2><p>' + Object.keys(i.modules || {}).map((k) => modLbl(k) + ' = <b>' + modVal(i.modules[k]) + '</b>').join(' · ') + '</p>' +
+    (i.exit_mode ? '<p>Хто виходить посеред Турніру: ' + esc(EXIT_LBL[i.exit_mode]) + '</p>' : '') +
     prizeOverview(i.prizes) + '</div>';
   if ((i.leagues || []).length) {
     const aw = i.awards || {}, pz = i.prizes || {};

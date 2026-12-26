@@ -2229,6 +2229,12 @@ table.boosts td.boost-label.lbot{color:var(--lbot); box-shadow:inset 3px 0 0 var
 .ucl-lt{flex:none; font-family:'Onest',sans-serif; font-size:13px; font-weight:500; letter-spacing:0; color:var(--text-dim); white-space:nowrap;}
 .ucl-lgs .lb-row, .ucl-mvp .lb-row{gap:12px;}
 #ucl-lg.ph{display:none;}
+/* Не грає (SQL 809): «вибув» — унизу без місця; «лишається» — на своєму місці. Підпис другим рядком під імʼям */
+.lb-row.ucl-g{flex-wrap:wrap; row-gap:2px;}
+.lb-row.ucl-out .lb-rank, .lb-row.ucl-out .lb-name, .lb-row.ucl-out .lb-pts{color:var(--text-dim);}
+.ucl-gn{font-size:13px; color:var(--text-dim);}
+.lb-row .ucl-gn{order:9; flex:0 0 100%; padding-left:56px;}
+.gp-summary-cell .ucl-gn, .ucl-pgrid .ucl-gn{font-size:12px; text-align:center;}
 @media(max-width:700px){ #ucl-lg.ph{display:block;} .ucl-lgp:not(.on){display:none;} .ucl-lgs, .ucl-lgc{gap:14px;} }
 /*/UCL-BOARD*/
 </style>
@@ -3105,6 +3111,8 @@ async function uclPrepare(){
       uclSoft('tournament_leagues?select=code,title,sort_order&root_key=eq.' + encodeURIComponent(root.key) + '&order=sort_order.asc'),   // до SQL 697 таблиці нема → ліг нема
     ]);
     if(stale()) return false;
+    await uclGoneLoad(ids);
+    if(stale()) return false;
     await uclLeagues(lgs, ids);
     if(stale()) return false;
     UCL.mods = mods[0] || {};
@@ -3123,6 +3131,16 @@ async function uclPrepare(){
   return true;
 }
 
+// ---- НЕ ГРАЄ (SQL 809; рішення Богдана 25.12.2026). Нікого не виведено (або SQL ще нема) — жоден екран не міняється. ----
+// Позначка стоїть на рядку людини в КОЖНОМУ етапі окремо: завершений до виходу етап лишається як був. out — без місця, унизу; keep — місце тримає.
+async function uclGoneLoad(ids){
+  UCL.gone = {};
+  (await uclSoft('participants?select=tournament_id,display_name,left_at,left_mode&left_mode=in.(out,keep)&tournament_id=in.' + uclIn(ids)))
+    .forEach(p => { (UCL.gone[p.tournament_id] = UCL.gone[p.tournament_id] || {})[p.display_name] = { out: p.left_mode === 'out', txt: 'не грає з ' + new Date(p.left_at).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Kyiv' }) }; });
+}
+const uclGone = (sid, name) => ((UCL.gone || {})[sid] || {})[name] || null;
+const uclGenId = () => (UCL.stages.find(s => s.is_general) || {}).id;
+const uclPlay = (r) => !(r.gone && r.gone.out);      // чи рахується місце
 // ---- ПАРАЛЕЛЬНІ ЛІГИ (SQL 697–802; крок 3б, 23.12.2026). Немає ліг (UCL.lg порожній) — жоден екран не міняється. ----
 // Етапи й MVP дня рахуються в межах ліги (так віддає база), General один на всіх. Ліга людини одна на весь Турнір.
 async function uclLeagues(list, ids){
@@ -3132,7 +3150,7 @@ async function uclLeagues(list, ids){
   people.forEach(p => { if(p.league) UCL.lgWho[p.display_name] = UCL.lgWho[canonPerson(p.display_name)] = p.league; });
   UCL.n = new Set(people.map(p => p.display_name)).size;
   UCL.me = tok ? await uclMeName(ids[0]) : null;
-  const mine = UCL.lgWho[UCL.me], size = (c) => new Set(people.filter(p => p.league === c).map(p => p.display_name)).size;
+  const mine = UCL.lgWho[UCL.me], size = (c) => new Set(people.filter(p => p.league === c && uclPlay({ gone: uclGone(uclGenId(), p.display_name) })).map(p => p.display_name)).size;
   UCL.lg = list.map(l => ({ ...l, n: size(l.code) })).sort((a, b) => (b.code === mine) - (a.code === mine));
   if(!UCL.lg.some(l => l.code === UCL.lgSel)) UCL.lgSel = UCL.lg[0].code;
 }
@@ -3178,10 +3196,10 @@ function uclLgBoards(data){
   let out = '<div class="ucl-lgs">' + cols.map(c => '<div class="ucl-lgc">' + c + '</div>').join('') + '</div>';
   if(!data.uclMvp) return out;
   const award = (UCL.mods || {}).mvp_award || 'shared', best = {};
-  data.uclMvp.forEach(r => { const c = UCL.lgWho[r.name]; best[c] = Math.max(best[c] || 0, r.count); });
+  data.uclMvp.filter(uclPlay).forEach(r => { const c = UCL.lgWho[r.name]; best[c] = Math.max(best[c] || 0, r.count); });
   const mvp = (rows, l) => renderBoards([{ title: 'MVP', titleHtml: '<span style="color:var(--gold);font-weight:700">MVP</span> — ' + (l ? uclEsc(l.title) : 'найбільше нагород за турнір'), goldOnly: true,
-    entries: rows.map(r => ({ name: r.name, pts: r.count, ptsHtml: '<span title="' + escapeHtml(r.days) + '">' + r.count + '</span>', delta: null })) }]);
-  const top = (n) => { const r = data.uclMvp.find(x => x.name === n || canonPerson(x.name) === n); return award === 'both' && r && r.count > 0 && r.count === best[UCL.lgWho[n]] ? ' · №1' : ''; };
+    entries: rows.map(r => ({ name: r.name, pts: r.count, ptsHtml: '<span title="' + escapeHtml(r.days) + '">' + r.count + '</span>', delta: null, gone: r.gone })) }]);
+  const top = (n) => { const r = data.uclMvp.find(x => x.name === n || canonPerson(x.name) === n); return award === 'both' && r && uclPlay(r) && r.count > 0 && r.count === best[UCL.lgWho[n]] ? ' · №1' : ''; };
   out += '<div class="boards-subhead">Окрема номінація · MVP ігрового дня · у кожної ліги свій MVP дня' + (award === 'league' ? ', місця за турнір теж у своїй лізі' : ', місця за турнір спільні') + '</div>';
   return out + (award === 'league' ? '<div class="ucl-lgs two ucl-mvp2">' + UCL.lg.filter(l => l.n).map(l => panel(l, mvp(own(data.uclMvp, l), l))).join('') + '</div>'
     : '<div class="ucl-mvp">' + tagged(mvp(data.uclMvp), top) + '</div>');
@@ -3233,7 +3251,7 @@ async function uclMvpBoard(){
   const dayOf = {}; gws.forEach(g => { dayOf[g.tournament_id + '|' + g.number] = g.title || ('День ' + g.number); });
   const by = {}; root.forEach(r => { by[r.display_name] = []; });
   rows.forEach(r => { (by[r.display_name] = by[r.display_name] || []).push(dayOf[r.tournament_id + '|' + r.gameweek_number] || ('День ' + r.gameweek_number)); });
-  return Object.keys(by).sort((a, z) => a.localeCompare(z)).map(n => ({ name: n, count: by[n].length, days: by[n].join(', ') }));
+  return Object.keys(by).sort((a, z) => a.localeCompare(z)).map(n => ({ name: n, count: by[n].length, days: by[n].join(', '), gone: uclGone(uclGenId(), n) }));
 }
 
 async function uclLeaderboardRows(){
@@ -3248,13 +3266,13 @@ async function uclLeaderboardRows(){
   ]);
   const dS = {}; sDelta.forEach(d => { dS[d.tournament_key + '|' + d.participant_id] = d.delta; });
   const dR = {}; rDelta.forEach(d => { dR[d.person_key] = d.delta; });
-  const byPts = (a, z) => (z.pts - a.pts) || a.name.localeCompare(z.name);
+  const byPts = (a, z) => (uclPlay(z) - uclPlay(a)) || (z.pts - a.pts) || a.name.localeCompare(z.name);
   const boards = stages.map(s => ({
     title: uclLabel(s),
     rows: lb.filter(r => r.tournament_id === s.id)
-      .map(r => ({ name: r.display_name, pts: r.total_points, delta: done(s) ? null : dS[s.key + '|' + r.participant_id] })).sort(byPts),
+      .map(r => ({ name: r.display_name, pts: r.total_points, delta: done(s) ? null : dS[s.key + '|' + r.participant_id], gone: uclGone(s.id, r.display_name) })).sort(byPts),
   }));
-  boards.push({ title: 'General', rows: root.map(r => ({ name: r.display_name, pts: r.total_points, delta: dR[r.person_key] })).sort(byPts) });
+  boards.push({ title: 'General', rows: root.map(r => ({ name: r.display_name, pts: r.total_points, delta: dR[r.person_key], gone: uclGone(uclGenId(), r.display_name) })).sort(byPts) });
   registerPlayers(root.map(r => r.display_name)); UCL.n = root.length; UCL.boards = boards;
   const W = 4, depth = Math.max(1, ...boards.map(b => b.rows.length));
   const out = grid(depth + 2, boards.length * W);
@@ -3445,6 +3463,8 @@ async function uclRulesRows(){
   rows.push(['Вгаданий точний рахунок матчу — основний час', '3']);
   if(UCL.lg.length) rows.push([UCL.lg.map(l => l.title + ' (' + l.n + ')').join(' і ') + ' — одні й ті самі матчі, але місця в етапах' + (mods.mvp ? ', MVP дня' : '') + (mods.rivals ? ', Rivals' : '')
     + ' у кожної ліги свої. General — один на всіх', '—']);
+  if(mods.exit_mode && gws.length) rows.push(['Хто виходить посеред Турніру: ' + (mods.exit_mode === 'keep' ? 'тримає місце з набраними очками, нових очок не набирає' : 'лишається внизу таблиці без місця, місця й призи рахуються без цієї людини')
+    + '. Завершені до виходу етапи не міняються, фонд той самий. Адмін може вирішити для людини інакше', '—']);
   if(mods.mvp) rows.push(['MVP ігрового дня' + (UCL.lg.length ? ' у кожній лізі' : '') + ' — найбільше очок за день (рахується в етапі)', '+' + (mods.mvp_points ?? 3)]);
   // Rivals: лише в Турнірах, де він увімкнений (у ЛЧ 2027 — ні). Повтор суперника — правило 805, те саме, що у Squad
   if(mods.rivals && gws.some(g => g.rivals_on)) rows.push(['Rivals — дуель ігрового дня з обраним суперником' + (UCL.lg.length ? ' зі своєї ліги' : '') + ': перемога +2, нічия +1, поразка 0. Кожного суперника — раз за етап; якщо днів із Rivals більше, ніж суперників, когось можна взяти ще раз', '+2']);
@@ -3480,10 +3500,11 @@ async function uclMeName(stageId){                    // ім'я «я» в ет�
 // > 8 учасників: «я» першим, далі за місцем у General (очки спадають), далі за іменем; ≤ 8 — як є (за іменем, як в архівах)
 async function uclOrderPeople(people, stageId){
   people = uclLgPeople(people);
-  if(people.length <= UCL_MANY) return people;
+  const left = (p) => !uclPlay({ gone: uclGone(stageId, p.display_name) });      // хто вибув — останнім стовпцем
+  if(people.length <= UCL_MANY) return people.slice().sort((a, b) => left(a) - left(b));
   const [me, gen] = await Promise.all([UCL.lg.length ? UCL.me : uclMeName(stageId), uclSoft('root_leaderboard?select=display_name,total_points&root_key=eq.' + encodeURIComponent(UCL.root.key))]);
   const pts = {}; gen.forEach(g => { pts[g.display_name] = g.total_points || 0; });
-  return people.slice().sort((a, b) => (b.display_name === me) - (a.display_name === me) || uclLgNo(a.display_name) - uclLgNo(b.display_name)
+  return people.slice().sort((a, b) => left(a) - left(b) || (b.display_name === me) - (a.display_name === me) || uclLgNo(a.display_name) - uclLgNo(b.display_name)
     || (pts[b.display_name] || 0) - (pts[a.display_name] || 0) || a.display_name.localeCompare(b.display_name));
 }
 const uclEsc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -3520,6 +3541,8 @@ function uclHead(th, cell){
 function uclMany(content){
   if(!content) return;
   uclLgRow();
+  const tab = activeTournament.tabs[activeTabIndex], sid = tab && (UCL.stages.find(s => s.key === tab.stageKey) || {}).id;
+  content.querySelectorAll('.gp-summary-name').forEach(e => { const g = uclGone(sid, e.textContent.trim()); if(g) e.insertAdjacentHTML('afterend', '<span class="ucl-gn">' + g.txt + '</span>'); });
   if(UCL.lg.length && !uclLgSplit()) content.querySelectorAll('.gp-summary-name').forEach(e => { e.insertAdjacentHTML('afterend', uclLgTag(e.textContent.trim())); });
   const sum = content.querySelector('.gp-summary');
   const cells = sum ? Array.from(sum.querySelectorAll('.gp-summary-cell')) : [];
@@ -4481,7 +4504,8 @@ function renderLeaderboard(data){
   // шостому борді. Той самий renderBoards — тайбрейк і медалі рахуються
   // так само, як в August/September/October/General.
   /*UCL-BOARD*/ if(data.uclLg) return uclLgBoards(data);
-  if(data.uclMvp) return out + '<div class="boards-subhead">Окрема номінація · MVP ігрового дня · рахується наскрізно за весь турнір</div><div class="ucl-mvp">' + renderBoards([{ title: 'MVP — найбільше нагород за турнір', titleHtml: '<span style="color:var(--gold);font-weight:700">MVP</span> — найбільше нагород за турнір', goldOnly: true, entries: data.uclMvp.map(r => ({ name: r.name, pts: r.count, ptsHtml: '<span title="' + escapeHtml(r.days) + '">' + r.count + '</span>', delta: null })) }]) + '</div>'; /*/UCL-BOARD*/
+  if(activeTournament.key === 'ucl' && UCL.boards.some(b => b.rows.some(r => r.gone))) out = renderBoards(UCL.boards.map(b => ({ title: b.title, entries: b.rows })));      // хтось не грає (809)
+  if(data.uclMvp) return out + '<div class="boards-subhead">Окрема номінація · MVP ігрового дня · рахується наскрізно за весь турнір</div><div class="ucl-mvp">' + renderBoards([{ title: 'MVP — найбільше нагород за турнір', titleHtml: '<span style="color:var(--gold);font-weight:700">MVP</span> — найбільше нагород за турнір', goldOnly: true, entries: data.uclMvp.map(r => ({ name: r.name, pts: r.count, ptsHtml: '<span title="' + escapeHtml(r.days) + '">' + r.count + '</span>', delta: null, gone: r.gone })) }]) + '</div>'; /*/UCL-BOARD*/
   if(data.prizeBoard && data.prizeBoard.length){
     const prizeBoards = [
       {
@@ -4559,7 +4583,7 @@ function lbDelta(d){
 function renderBoards(finalBoards){
 
   return `<div class="boards">${finalBoards.map(b => {
-    const sorted = [...b.entries].sort((a, z) => z.pts - a.pts);
+    const sorted = b.entries.filter(e => !(e.gone && e.gone.out)).sort((a, z) => z.pts - a.pts);      // ЛЧ (809): хто вибув — нижче, без місця
     // tie-aware: assign each entry a "place" (1-based). Tied entries share the same place.
     const labels = [];
     const places = []; // best place index for coloring (0-based rank)
@@ -4593,13 +4617,19 @@ function renderBoards(finalBoards){
           ? `<span class="crown">${MEDALS[place]}${place === 0 && isGeneral ? '🏆' : ''}</span>`
           : escapeHtml(labels[idx]);
         return `
-        <div class="lb-row ${placeCls}">
+        <div class="lb-row ${placeCls}${e.gone ? ' ucl-g' : ''}">
           <div class="lb-rank">${rankInner}</div>
-          <div class="lb-name">${escapeHtml(canonPerson(e.name))}</div>
+          <div class="lb-name">${escapeHtml(canonPerson(e.name))}</div>${e.gone ? `<span class="ucl-gn">${e.gone.txt}</span>` : ''}
           <div class="lb-delta">${lbDelta(e.delta)}</div>
           <div class="lb-pts">${e.ptsHtml || e.pts}</div>
         </div>`;
-      }).join('')}
+      }).join('')}${b.entries.filter(e => e.gone && e.gone.out).map(e => `
+        <div class="lb-row ucl-g ucl-out">
+          <div class="lb-rank" title="без місця">—</div>
+          <div class="lb-name">${escapeHtml(canonPerson(e.name))}</div><span class="ucl-gn">${e.gone.txt}</span>
+          <div class="lb-delta"></div>
+          <div class="lb-pts">${e.ptsHtml || e.pts}</div>
+        </div>`).join('')}
     </div>`;
   }).join('')}</div>`;
 }
