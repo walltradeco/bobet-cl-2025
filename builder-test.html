@@ -260,7 +260,7 @@ function lgNew(sp, seed) {
   const g = (k, d) => (b && b[k] != null ? b[k] : d);
   return { n: b ? b.titles.length : 0, titles: LG_TITLES.map((x, i) => (b && b.titles[i]) || x), split: g('split', 'draw'), seed: String(seed), map: {}, pins: {},
            prize: g('prize', 'equal'), weights: LG_CODES.map((x, i) => (b && b.weights && b.weights[i] != null ? b.weights[i] : 1)),
-           mvp: g('mvp_award', 'shared'), rivals: g('rivals_award', 'shared'), mvpPct: g('mvp_league_pct', 50), rivalsPct: g('rivals_league_pct', 50) };
+           mvp: g('mvp_award', 'shared'), rivals: g('rivals_award', 'shared'), mvpPct: g('mvp_league_pct', 50), rivalsPct: g('rivals_league_pct', 50), open: g('open_mode', 'together') };
 }
 // Параметр leagues для бази. undefined — не слати нічого (без ліг, як було до 801); null — прибрати ліги, які були в шаблоні
 function lgParams(lg, base, mods) {
@@ -272,12 +272,18 @@ function lgParams(lg, base, mods) {
     o[x[0] + '_award'] = mods && mods[x[0]] ? lg[x[0]] : 'shared';
     if (o[x[0] + '_award'] === 'both') o[x[0] + '_league_pct'] = +lg[x[1]];
   });
+  if (lg.open === 'league' || (base && base.open_mode === 'league')) o.open_mode = lg.open;      // 814; «разом» — типове, зайвого не шлемо
   const asg = {};
   Object.keys(lg.map).forEach((k) => { if (LG_CODES.indexOf(lg.map[k]) < lg.n) asg[k] = lg.map[k]; });
   if (Object.keys(asg).length) o.assign = asg;
   return o;
 }
 // Помилки, які видно й без бази, — простими словами
+// Коли видно чужі прогнози (814): одне правило для прогнозів дня, Boosts і Bonus
+const OPEN_LBL = { together: 'усім разом', league: 'кожній лізі окремо' };
+const OPEN_CHIPS = [['together', 'Усім разом'], ['league', 'Кожній лізі окремо']];
+const OPEN_HINT = { together: 'Чужі прогнози видно, коли підтвердили всі в усіх лігах або минув дедлайн.',
+  league: 'Ліга бачить своїх, щойно підтвердила вся. Чужу лігу видно, коли готові обидві: своя і та. Після дедлайну відкрито все. Так само з Boosts і Bonus. Лист «прогнози відкрито» кожен дістає один, про свою лігу.' };
 function lgErrors(lg, mods) {
   const out = [];
   if (!lg || !lg.n) return out;
@@ -990,6 +996,10 @@ const AWARD = [['shared', 'Одна на весь Турнір'], ['league', 'У
 const awardLbl = (v) => { const s = (AWARD.find((x) => x[0] === v) || ['', String(v)])[1]; return s.charAt(0).toLowerCase() + s.slice(1); };
 const PRIZE_LBL = { equal: 'порівну', people: 'за кількістю людей', custom: 'своїми частками' };
 const stageName = (s) => String(s.title || '').replace(/^.* · /, '');       // «ЛЧ 2027 · KPO» → «KPO»
+const COMP_LBL = { ucl: 'Ліга чемпіонів', nations_league: 'Ліга націй', euro: 'Євро', wc: 'ЧС', cwc: 'Клубний ЧС' };
+// «Хто пройде далі» словами; legs (815) — які дні складають пару, коли між матчами є інший день
+const tiesLine = (t) => '«Хто пройде далі»: ' + (t.mode === 'single' ? 'пара — один матч' : t.mode === 'two_leg' ? 'пара — два матчі' + (t.legs ? ' (' + t.legs.map((l) => 'дні ' + l[0] + ' і ' + l[1]).join(', ') + ')' : '') : t.mode) + ', +' + t.points + ' за кожну';
+const groupsLine = (g) => 'Місця в групах: груп ' + g.count + ', команд у кожній ' + g.size + ', +' + g.points + ' за точне місце. Команди впишеш після жеребкування: кабінет → Адмінка → Bonus → «Розставити групи».';
 const lgT = (i) => String(S.W.lg.titles[i] || '').trim() || LG_TITLES[i];
 function wizLeagues() {
   const W = S.W;
@@ -1014,6 +1024,7 @@ function wizLeagues() {
       (L.prize === 'custom' ? '<div class="grid g3">' + LG_CODES.slice(0, L.n).map((c, i) => '<label class="f"><span data-lgt="' + i + '">' + esc(lgT(i)) + '</span>' + inp('lg.weights.' + i, L.weights[i], 'type="number" min="0" step="any" data-num="1"') + '</label>').join('') + '</div>' +
         '<p class="hint">Важить співвідношення: 60 і 40 — те саме, що 6000 і 4000.</p>' : '') +
       (L.prize === 'people' ? '<p class="hint">Частки самі йдуть за складом, поки не внесено перший рахунок.</p>' : '') + '<div id="lgMoney"></div></div>';
+    h += '<div class="card"><h2>Чужі прогнози відкриваються</h2>' + chips('lgOpen', L.open, OPEN_CHIPS) + '<p class="hint">' + OPEN_HINT[L.open] + '</p></div>';
     const aw = ['mvp', 'rivals'].filter((k) => W.modules[k]);
     h += '<div class="card"><h2>Нагороди за Турнір</h2>' + (aw.length ? aw.map((k) => '<h3>' + ({ mvp: 'MVP', rivals: 'Rivals' })[k] + '</h3>' + chips(k === 'mvp' ? 'lgMvp' : 'lgRiv', L[k], AWARD) +
       (L[k] === 'both' ? '<div class="grid g3"><label class="f">Лігам, % каси (решта — Турніру)' + inp('lg.' + k + 'Pct', L[k + 'Pct'], 'type="number" min="1" max="99" data-num="1"') + '</label></div>' : '') +
@@ -1106,6 +1117,7 @@ function lgAct(a, el) {
   if (a === 'lgUnpin') { L.pins = {}; return lgPaint(); }
   if (a === 'lgN') { L.n = +v; lgKeep(L, (W.preview || {}).people); }
   if (a === 'lgSplit') { L.split = v; lgRedraw(L, L.seed); }
+  if (a === 'lgOpen') L.open = v;
   if (a === 'lgPrize') L.prize = v;
   if (a === 'lgMvp') L.mvp = v;
   if (a === 'lgRiv') L.rivals = v;
@@ -1164,7 +1176,7 @@ function wizStep3() {
   (p.stages || []).forEach((s) => {
     h += '<div class="card"><h2>' + esc(s.title) + (s.is_general ? ' <span class="badge">General</span>' : '') + ' <span class="mono dim">' + esc(s.key) + '</span></h2>' +
       '<p>Бюджет <b>' + s.budget + '</b> · різниця голів ' + (s.goal_diff_absolute ? 'за модулем' : 'зі знаком') + ' · бусти на фінал: ' + (s.boosts_on_final ? 'так' : 'ні') +
-      (s.ties ? ' · пари «хто пройде»: ' + esc(s.ties.mode) + ' (' + s.ties.points + ')' : '') + '</p>' +
+      '</p>' + (s.ties ? '<p>' + esc(tiesLine(s.ties)) + '</p>' : '') + (s.groups ? '<p>' + esc(groupsLine(s.groups)) + '</p>' : '') +
       '<p class="dim">Бусти: ' + esc(boostsLine(s.boosts)) + '</p>' +
       ((s.days || []).length ? '<div class="tbl-wrap"><table><tr><th>День</th><th>Назва</th><th>Дата</th><th>Дедлайн (Київ)</th></tr>' + s.days.map((d) =>
         '<tr><td>' + d.n + '</td><td class="nw">' + esc(d.title) + '</td><td>' + esc(dayStr(d.date)) + '</td><td>' + esc(fmtKyiv(d.deadline_at)) + '</td></tr>').join('') + '</table></div>'
@@ -1173,7 +1185,7 @@ function wizStep3() {
   if (lgs) {
     h += '<div class="card"><h2>Ліги</h2><p>' + lgs.list.map((l) => '<b>' + esc(l.title) + '</b> — ' + pplWord(l.people)).join(' · ') + '</p>' +
       '<p class="dim">' + (lgs.split === 'manual' ? 'Розставлено вручну' : 'Жереб № ' + esc(lgs.seed)) + ' · гроші етапів ' + PRIZE_LBL[lgs.prize] +
-      ['mvp', 'rivals'].filter((k) => (p.modules || {})[k]).map((k) => ' · ' + ({ mvp: 'MVP', rivals: 'Rivals' })[k] + ': ' + awardLbl(lgs[k + '_award']) + (lgs[k + '_award'] === 'both' ? ' (лігам ' + esc(lgs[k + '_league_pct']) + ' %)' : '')).join('') + '</p>' + lgMoney(p) + '</div>';
+      ['mvp', 'rivals'].filter((k) => (p.modules || {})[k]).map((k) => ' · ' + ({ mvp: 'MVP', rivals: 'Rivals' })[k] + ': ' + awardLbl(lgs[k + '_award']) + (lgs[k + '_award'] === 'both' ? ' (лігам ' + esc(lgs[k + '_league_pct']) + ' %)' : '')).join('') + (lgs.open_mode ? ' · чужі прогнози відкриваються ' + OPEN_LBL[lgs.open_mode] : '') + '</p>' + lgMoney(p) + '</div>';
   }
   if (p.prizes) {
     h += '<div class="card"><h2>Призові</h2><p>Фонд: <b>' + esc(p.prizes.fund_uah) + '</b> грн</p>' +
@@ -1299,6 +1311,8 @@ function settingsCard() {
     reasonField('r_set', 'чому міняємо') + '</div>' +
     '<label class="chk"><input type="checkbox" id="s_emails"' + (m.emails ? ' checked' : '') + '><span>Листи <span class="hint">Увімкнеш зараз — підуть із наступного дня. Про вже відкриті й зіграні дні листів не буде.</span></span></label>' +
     '<label class="chk"><input type="checkbox" id="s_press"' + (m.press ? ' checked' : '') + '><span>Преса <span class="hint">Увімкнеш зараз — питання будуть про наступні дні, не про зіграні.</span></span></label>' +
+    (i.open_mode && (i.leagues || []).length > 1 ? '<label class="f" style="margin-top:8px">Чужі прогнози відкриваються<select id="s_open">' + OPEN_CHIPS.map((x) => '<option value="' + x[0] + '"' + (x[0] === i.open_mode ? ' selected' : '') + '>' + x[1] + '</option>').join('') +
+      '</select><span class="hint" id="s_open_h">' + OPEN_HINT[i.open_mode] + '</span></label>' : '') +
     '<div class="row" style="margin-top:8px"><button class="btn primary" data-act="setSave">Зберегти</button></div>' + msgBox('m_set') + '</div>';
 }
 function deleteCard() {
@@ -1333,7 +1347,7 @@ function tabOverview() {
     const aw = i.awards || {}, pz = i.prizes || {};
     h += '<div class="card"><h2>Ліги</h2><div class="tbl-wrap"><table><tr><th>Ліга</th><th>Людей</th><th>Частка каси етапу</th></tr>' + i.leagues.map((l) =>
       '<tr><td>' + esc(l.title) + '</td><td>' + esc(l.people) + '</td><td>' + Math.round(1000 * l.prize_weight / sumOf(i.leagues.map((x) => x.prize_weight))) / 10 + ' %</td></tr>').join('') + '</table></div>' +
-      '<p class="dim">Гроші етапів ' + esc(PRIZE_LBL[pz.league_split] || '—') + ['mvp', 'rivals'].filter((k) => (i.modules || {})[k]).map((k) => ' · ' + ({ mvp: 'MVP', rivals: 'Rivals' })[k] + ': ' + awardLbl(aw[k] || 'shared')).join('') + '</p></div>';
+      '<p class="dim">Гроші етапів ' + esc(PRIZE_LBL[pz.league_split] || '—') + ['mvp', 'rivals'].filter((k) => (i.modules || {})[k]).map((k) => ' · ' + ({ mvp: 'MVP', rivals: 'Rivals' })[k] + ': ' + awardLbl(aw[k] || 'shared')).join('') + (i.open_mode ? ' · чужі прогнози відкриваються ' + OPEN_LBL[i.open_mode] : '') + '</p></div>';
   }
   const fz = T.fz || {};
   h += '<div class="card"><h2>Заморозка</h2><p>Після першого дедлайну очки/бусти/питання ' + (fz.freeze_after_deadline ? '<b>заморожуються</b>' : '<b>не</b> заморожуються') +
@@ -1628,6 +1642,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'setSave') {
       const i = T.info, prm = { emails: document.getElementById('s_emails').checked, press: document.getElementById('s_press').checked };
       if (i.prizes) { if (!(+val('s_fund') > 0)) return say('m_set', 'Фонд — число, більше за 0', 'err'); prm.fund_uah = +val('s_fund'); }
+      if (document.getElementById('s_open')) prm.open_mode = val('s_open');
       el.disabled = true;
       try {
         const r = await rpc('admin_tournament_settings', { p_root: T.root, p_params: prm, p_reason: val('r_set') });
@@ -1677,6 +1692,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset && el.dataset.w && el.type !== 'text') onWizField(el);
+  if (el.id === 's_open') document.getElementById('s_open_h').textContent = OPEN_HINT[el.value];
   if (el.dataset && el.dataset.lgsel) {
     const W = S.W, nm = el.dataset.lgsel;
     lgPut(W.lg, W.preview.people, nm, el.value);

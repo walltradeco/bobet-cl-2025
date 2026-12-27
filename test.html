@@ -1878,8 +1878,9 @@
   #cabinet-overlay.min #cabinet-frame-euro{display:none;}
   /*UCL-TAB*/
   /* 04.12.2026: вікно кабінету Ліги чемпіонів. Чи йде воно на справжній сайт, вирішує tools/promote.py (UCL_LIVE). */
-  #cabinet-frame-ucl{flex:1 1 auto; width:100%; border:0; display:block; background:var(--bg);}
-  #cabinet-frame-ucl.cab-off, #cabinet-overlay.min #cabinet-frame-ucl{display:none;}
+  /* 27.12.2026: Ліга націй — та сама сторінка зі своїм оформленням, у своєму вікні. */
+  #cabinet-frame-ucl, #cabinet-frame-nl{flex:1 1 auto; width:100%; border:0; display:block; background:var(--bg);}
+  #cabinet-frame-ucl.cab-off, #cabinet-frame-nl.cab-off, #cabinet-overlay.min :is(#cabinet-frame-ucl, #cabinet-frame-nl){display:none;}
   /*/UCL-TAB*/
   #cabinet-bar .cab-tabs{display:flex; gap:6px; min-width:0; flex:1 1 auto; flex-wrap:wrap;}
   #cabinet-bar .cab-tabs[hidden]{display:none;}
@@ -2219,6 +2220,11 @@ td.pred.lbot{box-shadow:inset 0 0 0 5px var(--lbot);}
 .chip.lbot{background:transparent; box-shadow:inset 0 0 0 5px var(--lbot);}
 table.boosts td.boost-label.lbot{color:var(--lbot); box-shadow:inset 3px 0 0 var(--lbot);}
 /* MVP-картка під трьома бордами Leaderboards — одна, по центру */
+/* 27.12: Bonus. Довга назва збірної («Німеччина», «Португалія») обрізалась: прапор над назвою, кегль за шириною екрана */
+.legend + .ucl-sb{margin-top:30px;}
+.ucl-sb table.special:not(.ucl-many) td.sb-val{font-size:clamp(13px, 1.35vw, 20px); padding-left:5px; padding-right:5px;}
+.ucl-sb table.special:not(.ucl-many) td.sb-val .team{flex-direction:column; gap:5px;}
+@media (max-width:720px){ .ucl-sb table.special:not(.ucl-many){min-width:940px;} .game-teams .team{max-width:100%; white-space:normal;} }
 .ucl-mvp{max-width:460px; margin:0 auto;}
 .ucl-mvp .boards{grid-template-columns:1fr;}
 /* Паралельні ліги (SQL 697; 23.12.2026): колонка на етап (ліга під лігою, своя перша) + General на всіх. Телефон — одна ліга, вибір рядом «Ліга» */
@@ -2301,6 +2307,7 @@ table.boosts td.boost-label.lbot{color:var(--lbot); box-shadow:inset 3px 0 0 var
       <div class="t" hidden>Bo<span>Bet</span> · Кабінет</div>
       <div class="cab-tabs" role="tablist" aria-label="Турнір кабінету">
         <!--UCL-TAB--><button type="button" class="cab-tab" role="tab" data-tab="ucl" aria-selected="false" aria-controls="cabinet-frame-ucl" hidden>Ліга чемпіонів <span class="arc">stage</span></button>
+        <button type="button" class="cab-tab" role="tab" data-tab="nl" aria-selected="false" aria-controls="cabinet-frame-nl" hidden>Ліга націй <span class="arc">stage</span></button>
         <!--/UCL-TAB-->
         <button type="button" class="cab-tab" role="tab" data-tab="squad" aria-selected="true" aria-controls="cabinet-frame">Squad Mode</button>
         <button type="button" class="cab-tab" role="tab" data-tab="euro" aria-selected="false" aria-controls="cabinet-frame-euro">ЄвроСезон 2026 <span class="arc">архів</span></button>
@@ -2313,6 +2320,7 @@ table.boosts td.boost-label.lbot{color:var(--lbot); box-shadow:inset 3px 0 0 var
     <iframe id="cabinet-frame" title="Кабінет учасника" allow="clipboard-write"></iframe>
     <iframe id="cabinet-frame-euro" class="cab-off" title="Кабінет ЄвроСезону 2026 (архів)" allow="clipboard-write"></iframe>
     <!--UCL-TAB--><iframe id="cabinet-frame-ucl" class="cab-off" title="Кабінет Ліги чемпіонів (STAGE)" allow="clipboard-write"></iframe>
+    <iframe id="cabinet-frame-nl" class="cab-off" title="Кабінет Ліги націй (STAGE)" allow="clipboard-write"></iframe>
     <!--/UCL-TAB-->
   </div>
 </div>
@@ -3003,7 +3011,34 @@ const UCL_LABELS = [['_general', 'General'], ['_kpo', 'Knockout phase'], ['_play
 const UCL = { root: null, stages: [], mods: null, msg: '', sb: null, n: 0,   // n — кількість учасників Турніру (з General)
   lg: [], lgWho: {}, lgSel: '', me: null, memo: {}, reuse: false,   // ліги Турніру (своя перша), імʼя → код, вибрана; memo — відповіді бази цієї вкладки: перемикання ліги малює без нового читання
   guest: false, roots: [], want: new URLSearchParams(location.search).get('root'), seq: 0 };   // roots — усі відкриті Турніри ЛЧ, want — обраний (або test.html?t=ucl&root=ключ)
-const uclLabel = (t) => { for(const [suf, l] of UCL_LABELS) if(t.key.endsWith(suf)) return l; return t.title; };
+const uclLabel = (t) => { for(const [suf, l] of UCL_LABELS) if(t.key.endsWith(suf)) return l; return String(t.title || '').replace(/^.* · /, ''); };
+// Змагання Турніру (tournament_root.competition, SQL 817): кожне — свій чип у ряду турнірів. Поки змагання одне — усе як було. Порожнє → ЛЧ.
+const UCL_COMP = { ucl: 'Ліга чемпіонів', nations_league: 'Ліга націй', euro: 'Євро', wc: 'ЧС', cwc: 'Клубний ЧС' };
+const uclComp = (r) => r && UCL_COMP[r.competition] ? r.competition : 'ucl';
+const uclComps = () => { const a = [...new Set(UCL.roots.map(uclComp))]; return a.length ? a : ['ucl']; };
+const uclCur = () => UCL.root || UCL.roots.find(r => r.key === UCL.want) || UCL.roots[0];
+const uclName = (c) => c === 'ucl' ? TOURNAMENTS.find(t => t.key === 'ucl').title : (UCL.roots.find(r => uclComp(r) === c) || {}).title || UCL_COMP[c];
+function uclChips(){
+  const on = activeTournament.key === 'ucl', cur = uclComp(uclCur()), list = uclComps();
+  return list.map(c => { const a = on && (c === cur || list.length < 2);
+    return `<button data-key="ucl" data-comp="${c}" class="${a ? 'active' : ''}" aria-current="${a}">${escapeHtml(uclName(c))}</button>`; }).join('');
+}
+// Після читання бази чи перемикання: чипи змагань, заголовок сторінки й підпис вкладки в кабінеті
+function uclChipsMark(){
+  const nav = document.getElementById('tournaments'), has = Array.from(nav.querySelectorAll('[data-comp]')), list = uclComps(), cur = uclComp(uclCur()), on = activeTournament.key === 'ucl';
+  if(!has.length) return;                                    // чипа ще немає (Турнір не відкрито)
+  if(has.map(b => b.dataset.comp + b.textContent).join() !== list.map(c => c + uclName(c)).join()) renderTournaments();
+  else has.forEach(b => { const a = on && (b.dataset.comp === cur || list.length < 2); b.classList.toggle('active', a); b.setAttribute('aria-current', a); });
+  if(on) document.getElementById('tournament-title').textContent = uclName(cur);
+  const tab = document.querySelector('.cab-tab[data-tab="ucl"]');
+  const own = list.filter(c => c !== 'nations_league');
+  if(tab && tab.firstChild) tab.firstChild.nodeValue = (own.length > 2 ? 'Турніри' : own.map(c => UCL_COMP[c]).join(' · ') || UCL_COMP.ucl) + ' ';
+}
+document.getElementById('tournaments').addEventListener('click', e => {      // capture: раніше за обробник самого чипа (setTournament)
+  const b = e.target.closest('[data-comp]'), to = b && UCL.roots.find(r => uclComp(r) === b.dataset.comp);
+  if(!to || uclComp(uclCur()) === b.dataset.comp) return;
+  UCL.want = to.key; UCL.root = null; TOURNAMENTS.find(t => t.key === 'ucl').tabs = [];
+}, true);
 const uclIn = (a) => '(' + a.join(',') + ')';
 const uclAdv = (q) => /^who advances:/i.test(q || '');
 // Команди в базі Турніру — англійською (api-sports), а весь BoBet-борд (архів і ЄвроСезон) показує клуби українською й з емблемою
@@ -3021,6 +3056,7 @@ const UCL_UK_RE = new RegExp('(^|[^\\p{L}\\d])(' + Object.keys(UCL_UK).sort((a, 
 const uclUkText = (s) => String(s == null ? '' : s).replace(UCL_UK_RE, (m, pre, club) => pre + uclUk(club));
 function uclCrestSetup(){
   // номери звірено очима за картинкою (23.12.2026): 2003 — НЕ Славія, 781 — НЕ ЛАСК. «Сабах» без емблеми: перевіреного номера немає
+  COUNTRY_ISO['фарери'] = 'fo'; COUNTRY_ISO['гібралтар'] = 'gi';      // решта збірних (SQL 815) у словнику прапорів уже є
   const extra = { 'галатасарай':645, 'олімпіакос':553, 'бодо-глімт':327, 'карабах':556, 'комо':895, 'рома':497, 'ланс':116, 'славія':560,
     'аек':575, 'слован':656, 'ласк':1026, 'вікінг':759 };
   for(const k in extra) if(!CLUB_ID[k]) CLUB_ID[k] = extra[k];
@@ -3085,7 +3121,7 @@ async function uclPrepare(){
   uclCrestSetup();
   try{
     // Турнірів ЛЧ може бути кілька (22.12: другий тестовий; у лютому — тестовий поряд зі справжнім): беремо всі, де є хоч один відкритий етап.
-    const qR = 'tournament_root?select=key,title,sort_order&mode=eq.bobet&order=sort_order.asc,key.asc';
+    const qR = 'tournament_root?select=*&mode=eq.bobet&order=sort_order.asc,key.asc';
     const qS = 'tournaments?select=id,key,title,status,starts_at,is_general,is_public,root_key&mode=eq.bobet&order=key.asc';
     const [allRoots, pubStages, myStages] = await Promise.all([uclGet(qR, true), uclGet(qS, true), UCL_TEST ? uclGet(qS, false) : []]);
     if(stale()) return false;
@@ -3126,7 +3162,7 @@ async function uclPrepare(){
     t.tabs.push({ sheet: 'Rules', kind: 'rules', source: 'ucl-rules' });
   }catch(e){
     if(stale()) return false;
-    UCL.msg = 'Не вдалося завантажити Лігу чемпіонів: ' + e.message;
+    UCL.msg = 'Не вдалося завантажити Турнір: ' + e.message;
   }
   return true;
 }
@@ -3205,16 +3241,18 @@ function uclLgBoards(data){
     : '<div class="ucl-mvp">' + tagged(mvp(data.uclMvp), top) + '</div>');
 }
 
-// Ряд вибору Турніру над «Етапами» — лише у вкладці ЛЧ і лише коли відкритих Турнірів два чи більше (як перемикач у кабінеті ЛЧ).
+// Ряд вибору Турніру над «Етапами» — лише коли відкритих Турнірів одного змагання два чи більше (як перемикач у кабінеті). Інше змагання — свій чип угорі.
 function uclRootsRow(){
   const old = document.getElementById('ucl-roots');
   if(old) old.remove();
   uclLgRow();      // інший турнір або ще не прочитано → ряд «Ліга» зникає
-  if(activeTournament.key !== 'ucl' || UCL.roots.length < 2) return;
-  const cur = (UCL.root || UCL.roots.find(r => r.key === UCL.want) || UCL.roots[0]).key;
+  uclChipsMark();
+  const now = uclCur(), same = UCL.roots.filter(r => uclComp(r) === uclComp(now));
+  if(activeTournament.key !== 'ucl' || same.length < 2) return;
+  const cur = now.key;
   const box = document.createElement('div');
   box.id = 'ucl-roots';
-  box.innerHTML = '<div class="nav-lbl nav-lbl-sub">Турнір ЛЧ</div><nav class="tabs">' + UCL.roots.map(r =>
+  box.innerHTML = '<div class="nav-lbl nav-lbl-sub">Турнір</div><nav class="tabs">' + same.map(r =>
     `<button data-root="${escapeHtml(r.key)}" class="${r.key === cur ? 'active' : ''}" aria-current="${r.key === cur}">${escapeHtml(r.title + (r.pub || /тест/i.test(r.title) ? '' : ' · тест'))}</button>`).join('') + '</nav>';
   box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     if(b.dataset.root === (UCL.root || {}).key) return;
@@ -3230,7 +3268,7 @@ async function uclFetchTab(tab){
   if(!UCL.reuse) UCL.memo = {};
   if(tab.source === 'ucl-lb')      return { rows: await uclLeaderboardRows(), uclMvp: await uclMvpBoard(), uclLg: UCL.lg.length > 0 };
   if(tab.source === 'ucl-stage')   return { rows: await uclStageRows(st) };
-  if(tab.source === 'ucl-bonus'){ const r = await uclBetRows(st); return { rows: r.pairs.length ? r.pairs : r.bonus, pairs: r.pairs, bonus: r.bonus }; }
+  if(tab.source === 'ucl-bonus'){ const r = await uclBetRows(st); return { rows: [r.groups, r.pairs, r.bonus].find(x => x.length) || [], ...r }; }
   if(tab.source === 'ucl-rules')   return { rows: await uclRulesRows() };
   return { rows: [['Невідома вкладка']] };
 }
@@ -3388,9 +3426,10 @@ async function uclStageRows(st){
   return out;
 }
 
-// ПИТАННЯ ЕТАПУ: «Who advances: A vs B» → сітка renderPairWinners (як «winners» у ЛЧ 2025); решта → сітка renderSpecialBets (як buildSpecialRows).
+// ПИТАННЯ ЕТАПУ: «Who advances: A vs B» → сітка renderPairWinners (як «winners» у ЛЧ 2025); «Група A · 1 місце» (SQL 815) → сітка renderGroupPositions
+// (як «Group positions» у Євро 2024); решта → сітка renderSpecialBets (як buildSpecialRows).
 async function uclBetRows(st){
-  const bets = await uclGet('special_bets?select=id,position,question,correct_answer,answer_kind,points_yes,points_no,points_if_correct,points_near,near_window&tournament_id=eq.' + st.id + '&order=position.asc');
+  const bets = await uclGet('special_bets?select=*&tournament_id=eq.' + st.id + '&order=position.asc');
   const people = await uclOrderPeople(await uclGet('participants?select=id,display_name&tournament_id=eq.' + st.id + '&order=display_name.asc'), st.id);
   const ids = bets.map(b => b.id);
   const [answers, points] = ids.length ? await Promise.all([
@@ -3409,8 +3448,18 @@ async function uclBetRows(st){
     return '+' + b.points_if_correct;
   };
 
-  const adv = bets.filter(b => uclAdv(b.question)), rest = bets.filter(b => !uclAdv(b.question));
-  const pairs = [], bonus = [];
+  const adv = bets.filter(b => uclAdv(b.question)), grp = bets.filter(b => b.group_label != null), rest = bets.filter(b => !uclAdv(b.question) && b.group_label == null);
+  const pairs = [], bonus = [], groups = [];
+  if(grp.length){
+    const row = (...a) => a.concat(Array(4 + names.length - a.length).fill(''));
+    groups.push(row('Points', '', '', '', ...people.map(p => grp.reduce((s, b) => s + (pts(b, p) || 0), 0))));
+    [...new Set(grp.map(b => b.group_label))].sort().forEach(g => {
+      groups.push(row('Group ' + g, '', 'Final result', '', ...names));
+      grp.filter(b => b.group_label === g).sort((a, b) => a.group_place - b.group_place).forEach(b =>
+        groups.push(row(uclUk((b.options || [])[b.group_place - 1] || ''), '', uclUk(b.correct_answer || '—'), '', ...people.map(p => uclUk(ans(b, p) || '')))));      // місце ще не відоме → «—»
+      groups.push(row());
+    });
+  }
   if(adv.length){
     const cols = 2 + names.length;
     const sum = Array(cols).fill(''); sum[0] = 'Points';
@@ -3441,7 +3490,7 @@ async function uclBetRows(st){
       bonus.push(rowA, rowB);
     });
   }
-  return { pairs, bonus };
+  return { groups, pairs, bonus };
 }
 
 // RULES: лише те, що підтверджено кодом/базою (Condition | Points як у buildRulesRows): базові очки (score_base), MVP дня (tournament_modules),
@@ -3450,7 +3499,7 @@ async function uclRulesRows(){
   const ids = UCL.stages.map(s => s.id), mods = UCL.mods || {};
   const gws = await uclGet('gameweeks?select=id,tournament_id,style_on,rivals_on&tournament_id=in.' + uclIn(ids));
   const [bets, prices, usedAll, types, styleCfg, pays] = await Promise.all([
-    uclSoft('special_bets?select=tournament_id,question,points_if_correct&tournament_id=in.' + uclIn(ids)),
+    uclSoft('special_bets?select=*&tournament_id=in.' + uclIn(ids)),
     uclSoft('boost_prices?select=boost_code,tournament_id&tournament_id=in.' + uclIn(ids)),
     gws.length ? uclSoft('match_board?select=boost_code&gameweek_id=in.' + uclIn(gws.map(g => g.id))) : [],
     uclGet('boost_types?select=code,title,description,sort_order&order=sort_order.asc'),
@@ -3471,6 +3520,8 @@ async function uclRulesRows(){
   for(const s of UCL.stages){
     const v = [...new Set(bets.filter(b => b.tournament_id === s.id && uclAdv(b.question) && b.points_if_correct != null).map(b => b.points_if_correct))];
     if(v.length === 1) rows.push(['«Хто пройде далі» (' + uclLabel(s) + ') — вгаданий переможець пари', String(v[0])]);
+    const g = [...new Set(bets.filter(b => b.tournament_id === s.id && b.group_label != null).map(b => b.points_if_correct))];
+    if(g.length === 1) rows.push(['Місця в групах (' + uclLabel(s) + ') — команда на своєму точному місці', String(g[0])]);
   }
   // Manager Style: лише якщо в Турнірі є дні з увімкненим стилем і налаштована стеля (дані — з manager_style_config / gameweeks.style_on)
   if(gws.some(g => g.style_on) && styleCfg.length){
@@ -3544,6 +3595,10 @@ function uclMany(content){
   const tab = activeTournament.tabs[activeTabIndex], sid = tab && (UCL.stages.find(s => s.key === tab.stageKey) || {}).id;
   content.querySelectorAll('.gp-summary-name').forEach(e => { const g = uclGone(sid, e.textContent.trim()); if(g) e.insertAdjacentHTML('afterend', '<span class="ucl-gn">' + g.txt + '</span>'); });
   if(UCL.lg.length && !uclLgSplit()) content.querySelectorAll('.gp-summary-name').forEach(e => { e.insertAdjacentHTML('afterend', uclLgTag(e.textContent.trim())); });
+  content.querySelectorAll('.game-teams > img').forEach(i => {      // прапор не лишається сам у кінці рядка: переноситься разом із назвою
+    const n = i.nextElementSibling; if(!n || n.matches('.vs, img')) return;
+    const t = document.createElement('span'); t.className = 'team'; i.before(t); t.append(i, n);
+  });
   const sum = content.querySelector('.gp-summary');
   const cells = sum ? Array.from(sum.querySelectorAll('.gp-summary-cell')) : [];
   let many = false;
@@ -4238,18 +4293,33 @@ let activeTournament = TOURNAMENTS.find(t => t.key === (SQUAD_IS_MAIN ? 'squad' 
 const UCL_TEST = true;
 const UCL_IS_MAIN = true;                         // false — сайт і далі починається зі Squad, у ЛЧ заходять кнопкою
 const UCL_CACHE = 'boorbit-ucl-open';             // що база сказала минулого разу: '1' / '0' — щоб сторінка не «перестрибувала» зі Squad на ЛЧ
+const UCL_COMPS = 'boorbit-ucl-comps';           // які саме змагання відкрито (коди через кому): у вікні кабінету Ліга націй має свою вкладку
+const uclIsNl = (r) => uclComp(r) === 'nations_league';
+const uclPubHas = (nl) => (UCL.pub || (uclMem(UCL_COMPS) || '').split(',')).some(c => c && (c === 'nations_league') === nl);
 const uclMem = (k, v) => { try{ if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){} return null; };
 // Чи є відкритий справжній Турнір Конструктора. Питаємо як гість: саме це бачить кожен. null — не дізнались (мережа, база).
 const uclOpen = (async () => {
   try{
-    const r = await fetch(SB_URL + '/rest/v1/tournaments?select=root_key&mode=eq.bobet&is_public=is.true&status=neq.draft&root_key=neq.euroseason2026&limit=1',
+    const r = await fetch(SB_URL + '/rest/v1/tournaments?select=root_key&mode=eq.bobet&is_public=is.true&status=neq.draft&root_key=neq.euroseason2026',
       { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY } });
     if(!r.ok) return null;
-    const on = (await r.json()).length > 0;
+    const keys = [...new Set((await r.json()).map(x => x.root_key))], on = keys.length > 0;
     uclMem(UCL_CACHE, on ? '1' : '0');
+    const comps = keys.some(k => !/^ucl/.test(k)) ? await uclRootsSoon(keys) : keys.length ? ['ucl'] : [];
+    if(comps){ UCL.pub = comps; uclMem(UCL_COMPS, comps.join()); }
     return on;
   }catch(e){ return null; }
 })();
+// Відкрито ще якесь змагання, крім ЛЧ: чип має зʼявитись одразу, а не після першого заходу у вкладку
+async function uclRootsSoon(keys){
+  try{
+    const r = await fetch(SB_URL + '/rest/v1/tournament_root?select=*&key=in.(' + keys.join(',') + ')&order=sort_order.asc,key.asc', { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY } });
+    if(!r.ok) return null;
+    const open = (await r.json()).map(x => ({ ...x, pub: true })), comps = [...new Set(open.map(uclComp))];
+    if(!UCL.roots.length){ UCL.roots = open; uclChipsMark(); }      // вкладку вже відкрили — там повніший список
+    return comps;
+  }catch(e){ return null; }
+}
 // Те саме, але відповідь є завжди й не пізніше ніж за 1,5 с: свіжа → минула → «ні».
 const uclOpenSoon = () => Promise.race([uclOpen, new Promise(r => setTimeout(r, 1500, null))]).then(v => v === null ? uclMem(UCL_CACHE) === '1' : v);
 function uclStart(start){
@@ -6004,7 +6074,7 @@ function renderTabContent(tab, data){
     return renderRules(data) + (tab.source === 'rules' ? renderEuroRulesExtras() : '');
   }
   // explicit renderers (bypass auto-detect to avoid mis-routing)
-  /*UCL-BOARD*/ if(tab.kind === 'uclBonus') return (data.pairs && data.pairs.length ? uclTeamWrap(renderPairWinners({ rows: data.pairs }) || '') : '') + (data.bonus && data.bonus.length ? renderSpecialBets({ rows: data.bonus }) : '') || '<div class="status-line">Бонусних питань тут ще нема.</div>'; /*/UCL-BOARD*/
+  /*UCL-BOARD*/ if(tab.kind === 'uclBonus') return (data.groups && data.groups.length ? renderGroupPositions({ rows: data.groups }) || '' : '') + (data.pairs && data.pairs.length ? uclTeamWrap(renderPairWinners({ rows: data.pairs }) || '') : '') + (data.bonus && data.bonus.length ? '<div class="ucl-sb">' + renderSpecialBets({ rows: data.bonus }) + '</div>' : '') || '<div class="status-line">Бонусних питань тут ще нема.</div>'; /*/UCL-BOARD*/
   if(tab.kind === 'pairWinners'){ return renderPairWinners(data) || renderGenericTable(data); }
   if(tab.kind === 'special'){ return renderSpecialBets(data) || renderGenericTable(data); }
   if(tab.kind === 'groupPositions'){ return renderGroupPositions(data) || renderGenericTable(data); }
@@ -6902,6 +6972,8 @@ async function checkEuroseasonLive(){
 function renderTournaments(){
   const nav = document.getElementById('tournaments');
   nav.innerHTML = TOURNAMENTS.filter(t => !t.hidden).map(t => {
+    /*UCL-BOARD*/ if(t.key === 'ucl') return uclChips();   // Турніри Конструктора: чип на кожне змагання
+    /*/UCL-BOARD*/
     const live = t.key === 'euroseason2026' && EUROSEASON_LIVE
       ? '<span class="live-badge"><span class="dot"></span>LIVE</span>' : '';
     const cls = [t.key === activeTournament.key ? 'active' : '', live ? 'has-live' : ''].filter(Boolean).join(' ');
@@ -6956,6 +7028,7 @@ async function refreshAll(){
   const FRAMES   = { squad: frame, euro: document.getElementById('cabinet-frame-euro') };
   /*UCL-TAB*/
   FRAMES.ucl = document.getElementById('cabinet-frame-ucl');
+  FRAMES.nl = document.getElementById('cabinet-frame-nl');      // Ліга націй: усе, що нижче сказано про ЛЧ, діє і для неї
   // ── Які вкладки бачить людина і яка з них перша (рішення Богдана 23.12.2026) ──
   // Без входу: Squad · ЄвроСезон, а коли справжню ЛЧ відкрито — ще й вона. Після входу — лише турніри, де людина в складі (адмін сайту — всі).
   // Перша — ЛЧ, якщо справжню відкрито і людина в ній (адмін, гість — теж); інакше Squad, як і було.
@@ -6963,40 +7036,43 @@ async function refreshAll(){
   // тож без цього вкладки лишались «як у гостя» (спіймано наживо 23.12).
   // Не дізнались (збій) — беремо те, що знали про цю людину минулого разу, а не знали — показуємо як гостю:
   // зайва вкладка краща за зниклу. Дані захищає база, тут лише зручність.
-  const TABS_MEM = 'boorbit-cab-tabs';                      // {uid, ucl, squad, euro} — остання відповідь бази
+  const TABS_MEM = 'boorbit-cab-tabs';                      // {uid, ucl, nl, squad, euro} — остання відповідь бази
   const tabOf = t => tabsBox.querySelector('.cab-tab[data-tab="' + t + '"]');
   const tabOn = t => !!t && !tabOf(t).hidden;
-  let mainTab = 'squad', uclPub = uclMem(UCL_CACHE) === '1';
+  let mainTab = 'squad', uclPub = uclPubHas(false), nlPub = uclPubHas(true);
   let picked = null, pickedOn = null;                       // вкладку обрала сама людина — і на якій борді стояв сайт
   let hadLogin = signedIn(), tabsSeq = 0;
   function putTabs(on){
-    for (const t of ['ucl', 'squad', 'euro']) tabOf(t).hidden = !on[t];
-    mainTab = on.ucl && uclPub ? 'ucl' : on.squad ? 'squad' : on.ucl ? 'ucl' : 'euro';
+    for (const t of ['ucl', 'nl', 'squad', 'euro']) tabOf(t).hidden = !on[t];
+    mainTab = on.ucl && uclPub ? 'ucl' : on.nl && nlPub ? 'nl' : ['squad', 'ucl', 'nl'].find(t => on[t]) || 'euro';
     if (overlay.classList.contains('open') && !tabOn(activeTab)) showTab(mainTab);      // відкрита вкладка людині не належить (щойно ввійшла)
   }
-  const guestTabs = () => ({ ucl: uclPub, squad: true, euro: true });
+  const guestTabs = () => ({ ucl: uclPub, nl: nlPub, squad: true, euro: true });
   function knownTabs(){
     const s = uclStoredSession(), uid = s && s.user && s.user.id;
     let m = null; try { m = JSON.parse(uclMem(TABS_MEM)); } catch(e) {}
-    return uid && m && m.uid === uid ? { ...m, ucl: m.ucl && (uclPub || UCL_TEST) } : guestTabs();
+    return uid && m && m.uid === uid ? { ...m, ucl: m.ucl && (uclPub || UCL_TEST), nl: m.nl && (nlPub || UCL_TEST) } : guestTabs();
   }
   async function readTabs(){
     const seq = ++tabsSeq;
-    uclPub = await uclOpenSoon();
+    await uclOpenSoon(); uclPub = uclPubHas(false); nlPub = uclPubHas(true);
     const tok = await uclToken(), s = uclStoredSession(), uid = s && s.user && s.user.id;
     let on = null;
     if (uid && tok) try {
       const H = { apikey: SB_KEY, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' };
-      const [a, b] = await Promise.all([
+      const [a, b, c] = await Promise.all([
         fetch(SB_URL + '/rest/v1/tournaments?select=root_key,mode,status,is_public', { headers: H }),                   // з входом база віддає лише мої турніри
         fetch(SB_URL + '/rest/v1/rpc/is_platform_admin', { method: 'POST', headers: H, body: '{}' }),
+        fetch(SB_URL + '/rest/v1/tournament_root?select=*&competition=eq.nations_league', { headers: H }),              // до SQL 817 колонки немає → 400, Ліги націй теж немає
       ]);
       if (a.ok && b.ok){
-        const my = await a.json(), boss = (await b.json()) === true;
+        const my = await a.json(), boss = (await b.json()) === true, nl = c.ok ? (await c.json()).map(r => r.key) : [];
+        const cup = t => t.mode === 'bobet' && t.root_key && t.root_key !== 'euroseason2026' && t.status !== 'draft' && (t.is_public || UCL_TEST);
         const has = f => boss || my.some(f);
-        on = { ucl: boss ? (uclPub || UCL_TEST) : my.some(t => t.mode === 'bobet' && t.root_key && t.root_key !== 'euroseason2026' && t.status !== 'draft' && (t.is_public || UCL_TEST)),
+        on = { ucl: boss ? (uclPub || UCL_TEST) : my.some(t => cup(t) && !nl.includes(t.root_key)),
+               nl: my.some(t => cup(t) && nl.includes(t.root_key)),            // адміну база віддає всі Турніри Конструктора
                squad: has(t => t.mode === 'squad'), euro: has(t => t.root_key === 'euroseason2026') };
-        if (!on.ucl && !on.squad && !on.euro) on = null;    // ніде не грає (напр. лише PSL) — як гість
+        if (!on.ucl && !on.nl && !on.squad && !on.euro) on = null;    // ніде не грає (напр. лише PSL) — як гість
         else uclMem(TABS_MEM, JSON.stringify({ uid, ...on }));
       }
     } catch(e) {}
@@ -7014,19 +7090,20 @@ async function refreshAll(){
     }
     hadLogin = now; labelBtn(); tabsReady = readTabs();
   });
-  tabsBox.addEventListener('click', e => { const b = e.target.closest('.cab-tab'); if (b){ picked = b.dataset.tab; pickedOn = activeTournament.key; } });
-  // З якої вкладки відкрити: обрана рукою на цій борді → вкладка самої борди (ЛЧ завжди, Squad — коли сайт починається з ЛЧ) → обрана раніше → перша.
+  tabsBox.addEventListener('click', e => { const b = e.target.closest('.cab-tab'); if (b){ picked = b.dataset.tab; pickedOn = boardTab(); } });
+  const boardTab = () => activeTournament.key === 'ucl' && uclIsNl(uclCur()) ? 'nl' : activeTournament.key;
+  // З якої вкладки відкрити: обрана рукою на цій борді → вкладка самої борди (ЛЧ і Ліга націй завжди, Squad — коли сайт починається з ЛЧ) → обрана раніше → перша.
   async function chooseTab(){
     await Promise.race([tabsReady, new Promise(r => setTimeout(r, 2000))]);      // база мовчить — відкриваємо з тим, що знали
-    const b = activeTournament.key, own = b === 'ucl' || (b === 'squad' && mainTab === 'ucl') ? b : null;
+    const b = boardTab(), own = b === 'ucl' || b === 'nl' || (b === 'squad' && mainTab !== 'squad') ? b : null;
     activeTab = [pickedOn === b ? picked : null, own, picked, mainTab].find(tabOn);
   }
-  // Кнопка «Борда» в кабінеті ЛЧ: борда того самого Турніру в цій самій сторінці
+  // Кнопка «Борда» в кабінеті ЛЧ і Ліги націй: борда того самого Турніру в цій самій сторінці
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || !e.data || e.data.bobet !== 'ucl-board') return;
     close();
     const t = TOURNAMENTS.find(x => x.key === 'ucl');
-    if (UCL.want !== e.data.root){ UCL.want = e.data.root; t.tabs = []; }
+    if (UCL.want !== e.data.root){ UCL.want = e.data.root; UCL.root = null; t.tabs = []; }
     setTournament('ucl');
   });
   /*/UCL-TAB*/
@@ -7084,7 +7161,7 @@ async function refreshAll(){
     const f = FRAMES[t];
     if (f.getAttribute('src')) return;
     /*UCL-TAB*/
-    if (t === 'ucl'){ f.setAttribute('src', 'tournament-test.html'); return; }
+    if (t === 'ucl' || t === 'nl'){ f.setAttribute('src', 'tournament-test.html?comp=' + (t === 'nl' ? 'nations_league' : 'ucl')); return; }
     /*/UCL-TAB*/
     const stage = /(^|\/)test\.html$/.test(location.pathname);
     const want = t === 'squad' ? await desiredCabinetSrc() : await bobetCabinetSrc(stage);
