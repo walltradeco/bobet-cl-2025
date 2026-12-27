@@ -179,14 +179,16 @@ function parseMatchLine(line) {
 // Весь текст → { rows (для RPC), errors [{line, text, error}] }
 function buildImport(text) {
   const rows = [];
+  const lines = [];            // рядок у відповіді бази → рядок у полі (порожні й «#» рядки база не бачить)
   const errors = [];
   String(text == null ? '' : text).split(/\r?\n/).forEach((ln, i) => {
     const r = parseMatchLine(ln);
     if (r == null) return;
     if (r.error) { errors.push({ line: i + 1, text: ln.trim(), error: r.error }); return; }
     rows.push(r);
+    lines.push(i + 1);
   });
-  return { rows, errors };
+  return { rows, errors, lines };
 }
 function validRoot(s) { return /^[a-z][a-z0-9_]{1,24}$/.test(String(s == null ? '' : s)); }
 function suggestRoot(code, taken) {
@@ -337,10 +339,10 @@ function plainErr(s, stage) {
   if (f && f[1] === 'prizes.places') return 'Місця в етапі' + st + ': три числа через кому, разом 100';
   if (f && f[1] === 'prizes.general') return /щось одне|число > 0/.test(f[3]) ? 'На General: число, більше за 0' : f[3].charAt(0).toUpperCase() + f[3].slice(1);
   if (f && f[1] === 'date_shift_days') return 'Зсув дат: ціле число днів, від −9999 до 9999';
-  return x.replace(/^(?:params\.)?(?:leagues|prizes)\.[a-z_]+: /, '');
+  return srvText(x.replace(/^(?:params\.)?(?:leagues|prizes)\.[a-z_]+: /, ''), stage);
 }
 // byWeight = false: касу General задано сумою — ваги в базі тоді службові, перевіряти їх нема чого
-function prizeChecks(pz, byWeight) {
+function prizeChecks(pz, byWeight, label) {
   const out = [];
   if (!pz) return out;
   const pools = pz.pools || {};
@@ -352,7 +354,7 @@ function prizeChecks(pz, byWeight) {
   }
   Object.keys(pz.places || {}).forEach((k) => {
     const s = sumOf(pz.places[k]);
-    out.push([near(s, 100), 'Місця «' + k + '»: ' + s + ' %' + (near(s, 100) ? '' : ' (має бути 100)')]);
+    out.push([near(s, 100), 'Місця «' + (label ? label(k) : k) + '»: ' + s + ' %' + (near(s, 100) ? '' : ' (має бути 100)')]);
   });
   return out;
 }
@@ -377,6 +379,256 @@ function idlePrizes(p) {
   if (out.length) out[out.length - 1] += '. Щоб роздати весь фонд, ' + (lgs.length ? 'зрівняй ліги або ' : '') + 'зміни «Місця в етапі» на кроці «Параметри»';
   return out;
 }
+// ── 820: слова замість службових назв, підказки про матчі й склад ──
+const BOOST_LBL = { autopilot: 'Автопілот', btts: 'Обидві заб\'ють', double_predict: 'Double Predict', goal_diff: 'Різниця голів', overtime: 'Overtime', total35: 'Total 3.5+', under25: 'Under 2.5', x2: '2x', x3: '3x' };
+const STATUS_LBL = { draft: 'чернетка', active: 'триває', finished: 'завершено', scheduled: 'ще не зіграно', played: 'зіграно', postponed: 'перенесено', cancelled: 'скасовано' };
+const CODE_LBL = { league: 'Внутрішні чемпіонати', ucl: 'Ліга чемпіонів', uel: 'Ліга Європи', cup: 'Національні кубки', euro: 'Євро', wc: 'ЧС', cwc: 'Клубний ЧС', nations_league: 'Ліга націй' };
+const stLabel = (v) => STATUS_LBL[v] || String(v == null ? '—' : v);
+const dayStr = (iso) => { const m = String(iso == null ? '' : iso).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '.' + m[2] + '.' + m[1] : String(iso == null ? '—' : iso); };
+const numUa = (n) => String(n).replace('.', ',');
+// етапи Турніру → функція «ключ або суфікс → коротка назва»; невідоме лишається як є
+function namesOf(stages) {
+  const m = {};
+  (stages || []).forEach((s) => {
+    const t = String(s.title || '').replace(/^.* · /, '');
+    [s.key, s.suffix].forEach((k) => { if (k && t) m[k] = t; });
+    const cut = String(s.key || '').match(/_([a-z0-9]+)$/);
+    if (cut && t && !m[cut[1]]) m[cut[1]] = t;
+  });
+  return (k) => m[k] || k;
+}
+const BASE_LBL = { fund_uah: 'Фонд', pools: 'Складові призових', stage_weights: 'Ваги етапів', places: 'Відсотки за місця', general: 'Каса General' };
+// позначка «приклад» (prizes.fund_uah, stages.kpo.bonus) → слова
+function phText(k, label) {
+  const f = typeof label === 'function' ? label : (x) => x;
+  const s = String(k == null ? '' : k);
+  let m = s.match(/^prizes\.(\w+)$/);
+  if (m) return BASE_LBL[m[1]] || s;
+  if (s === 'stages.days') return 'Дати ігрових днів';
+  if (s === 'modules' || s.indexOf('modules.') === 0) return 'Модулі';
+  m = s.match(/^stages\.(\w+)\.(\w+)$/);
+  if (m) return (({ bonus: 'Питання Bonus', boosts: 'Ціни й ліміти Boosts', budget: 'Бюджет Boosts', days: 'Дати ігрових днів', styles: 'Manager Style', ties: '«Хто пройде далі»' })[m[2]] || m[2]) + ' — ' + f(m[1]);
+  return s;
+}
+// Текст бази → без ключів, назв функцій і полів; lines: номер рядка у відповіді бази → номер рядка в полі
+function srvText(s, label, lines) {
+  const f = typeof label === 'function' ? label : (x) => x;
+  let x = String(s == null ? '' : s);
+  if (lines) x = x.replace(/^Рядок (\d+):/, (a, n) => 'Рядок ' + (lines[+n - 1] || n) + ':');
+  x = x.replace(/^(?:params\.)?(?:roster(?:\.from)?|prizes(?:\.\w+)?|leagues(?:\.\w+)?|competition|stages|root_key): (.)/, (a, c) => c.toUpperCase());
+  x = x.replace(/змагання «([a-z_]+)»/g, (a, c) => 'змагання «' + (CODE_LBL[c] || c) + '»');
+  x = x.replace(/«([a-z][a-z0-9_]*)»/g, (a, k) => '«' + f(k) + '»');
+  x = x.replace(/Числа Турніру ще «приклад» \((\d+) позначок\) — admin_tournament_confirm_numbers/, 'Числа ще не затверджено (позначок «приклад»: $1). Вкладка «Огляд» → «Затвердити числа»');
+  x = x.replace(/^Невідомі команди \(додай через admin_teams_add\): (.*)$/, 'Немає в базі: $1');
+  x = x.replace(' нема в довіднику competitions', ' база не знає').replace(' вимкнене (competition_set)', ' у базі вимкнене');
+  x = x.replace(' — задай competition', ' — обери змагання у списку нижче').replace(/ — вкажи day або перевір дату/, ' — перевір дату або допиши «день=1»').replace(/ — перевір дату або вкажи day/, ' — перевір дату або допиши «день=N»');
+  x = x.replace(' (scheduled/postponed)', '').replace(' (is_admin)', '').replace(/ лише для is_test \(admin_tournament_set_test[^)]*\)/, ' лише для тестових Турнірів').replace(' (freeze_after_deadline = false)', '');
+  x = x.replace('У Турніру', 'У Турнірі').replace(/ нема /g, ' немає ');
+  return x.replace(/\s+$/, '');
+}
+// Помилка для людини. Англійський текст бази показуємо, але з поясненням, що з ним робити
+function plainFail(msg, label) {
+  const x = String(msg == null ? '' : msg).trim();
+  if (/failed to fetch|networkerror|load failed|network request|err_internet/i.test(x)) return 'Немає звʼязку з базою. Перевір інтернет і спробуй ще раз.';
+  if (/statement timeout|canceling statement|\b57014\b/i.test(x)) return 'База не встигла відповісти. Спробуй ще раз за хвилину.';
+  if (/jwt|invalid token|not authenticated|refresh token/i.test(x)) return 'Вхід застарів. Онови сторінку й увійди знову.';
+  if (!/[а-яіїєґ]/i.test(x)) return 'Не вийшло, і причина не в тобі. Перешли цей рядок у чат із Claude: ' + (x || 'порожня відповідь бази');
+  return srvText(x, label);
+}
+// «70, 30» → 70, 30, 0: місць завжди три, нулі дописуємо самі
+function padPlaces(arr) {
+  if (!arr || arr.length >= 3) return arr;
+  return arr.concat([0, 0, 0]).slice(0, 3);
+}
+// Дата за Києвом ± n днів (година лишається, навіть коли між ними перехід на літній час)
+function shiftKyiv(iso, n) {
+  const ms = Date.parse(iso);
+  if (isNaN(ms) || !+n) return iso;
+  const k = kyivParts(ms), d = new Date(Date.UTC(k.y, k.mo - 1, k.d + (+n)));
+  const r = kyivToIso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), k.h, k.mi);
+  return r.iso || iso;
+}
+// Скільки днів зсуву треба, щоб усі перші дедлайни були попереду (0 — і так попереду)
+function shiftNeed(stages, shift, now) {
+  const first = (stages || []).map((s) => s.first_deadline).filter(Boolean).map((x) => Date.parse(shiftKyiv(x, shift))).sort((a, b) => a - b)[0];
+  return first == null || first > now ? 0 : Math.ceil((now - first) / 86400000 + 0.01);
+}
+// ── Однакові клуби двома написаннями («Фенербахче» і «Fenerbahçe») ──
+const TR = { а: 'a', б: 'b', в: 'v', г: 'g', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'z', з: 'z', и: 'i', і: 'i', ї: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'c', ш: 's', щ: 's', ь: '', ю: 'iu', я: 'ia', '\'': '', 'ʼ': '', '’': '', ø: 'o', ł: 'l', đ: 'd', ß: 'ss', æ: 'e', œ: 'e', ı: 'i' };
+function nameKey(s) {
+  let x = String(s == null ? '' : s).toLowerCase().replace(/[а-яіїєґʼ’'øłđßæœı]/g, (c) => (TR[c] != null ? TR[c] : c));
+  x = x.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  x = x.replace(/\b(?:fc|fk|cf|afc|sc|ac|as|ss|kf|sk)\b/g, ' ').replace(/[^a-z0-9]+/g, '');
+  x = x.replace(/ch|sh|zh|kh|cz|sz|rz/g, (c) => ({ ch: 'c', sh: 's', zh: 'z', kh: 'h', cz: 'c', sz: 's', rz: 'z' })[c]).replace(/ph/g, 'f').replace(/th/g, 't').replace(/w/g, 'v').replace(/[jy]/g, 'i').replace(/q/g, 'k').replace(/c/g, 'k').replace(/x/g, 'ks');
+  return x.replace(/(.)\1+/g, '$1');
+}
+function editDist(a, b) {
+  let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    p = c;
+  }
+  return p[b.length];
+}
+const alike = (a, b) => { const x = nameKey(a), y = nameKey(b), n = Math.max(x.length, y.length); return n ? 1 - editDist(x, y) / n : 0; };
+const isCyr = (s) => /[а-яіїєґ]/i.test(String(s));
+// Той самий клуб? Різні абетки — досить схожого звучання; та сама — лише крапки, пробіли й значки над літерами (Іран ≠ Ірак)
+function sameClub(a, b) {
+  if (String(a).trim().toLowerCase() === String(b).trim().toLowerCase()) return false;
+  const x = nameKey(a), y = nameKey(b);
+  if (x.length < 4 || y.length < 4) return false;
+  return isCyr(a) !== isCyr(b) ? alike(a, b) >= 0.8 : x === y;
+}
+// Підказки до назв, яких немає в базі: до трьох найсхожіших
+function closest(name, all) {
+  return (all || []).map((t) => [t, alike(name, t)]).filter((x) => x[1] >= 0.7).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]);
+}
+function newClubHints(names, all) {
+  const out = [], seen = [];
+  (names || []).forEach((n) => {
+    const same = (all || []).concat(seen).filter((t) => sameClub(n, t));
+    if (same.length) out.push('«' + n + '» схожий на «' + same[0] + '», який уже є. Якщо це той самий клуб, не додавай: пиши назву так, як у базі');
+    seen.push(n);
+  });
+  return out;
+}
+// ── Перевірка списку матчів, якої база не робить ──
+// rows — з buildImport; ctx: days [{day, title, deadline_at}], have — матчі, що вже в етапі, legs [[1, 2]], teams — назви з бази, overtime, night: false — нічні матчі звичні
+function legsOf(days, ties) {
+  if (ties && ties.legs) return ties.legs;
+  const by = {};
+  (days || []).forEach((d) => { const m = String(d.title || '').match(/^(.*?)\s*матч ([12])(.*)$/i); if (m) (by[m[1] + m[3]] = by[m[1] + m[3]] || {})[m[2]] = d.day; });
+  return Object.keys(by).filter((k) => by[k][1] && by[k][2]).map((k) => [by[k][1], by[k][2]]);
+}
+function matchHints(rows, ctx) {
+  const c = ctx || {}, days = (c.days || []).slice().sort((a, b) => a.day - b.day), out = [];
+  const title = (n) => { const d = days.find((x) => x.day === n); return d && d.title ? '«' + d.title + '»' : 'день ' + n; };
+  const dayOf = (r) => {
+    if (r.day) return r.day;
+    const t = Date.parse(r.kickoff), before = days.filter((d) => Date.parse(d.deadline_at) < t);
+    return before.length ? before[before.length - 1].day : null;
+  };
+  const nm = (m) => m.home + ' — ' + m.away, low = (s) => String(s).trim().toLowerCase();
+  const fresh = (rows || []).map((r) => ({ home: r.home, away: r.away, day: dayOf(r), ko: Date.parse(r.kickoff), et: !!(r.et_possible || c.et), fin: !!r.is_final, isNew: true, said: !!r.day }));
+  const all = (c.have || []).filter((m) => m.status !== 'cancelled').map((m) => ({ home: m.home, away: m.away, day: m.day, ko: Date.parse(m.kickoff_at), et: !!m.et_possible, fin: !!m.is_final })).concat(fresh);
+  const touched = (d) => fresh.some((m) => m.day === d);
+  // клуб двічі в один день
+  days.forEach((d) => {
+    if (!touched(d.day)) return;
+    const seen = {};
+    all.filter((m) => m.day === d.day).forEach((m) => [m.home, m.away].forEach((t) => (seen[low(t)] = seen[low(t)] || []).push([t, m])));
+    Object.keys(seen).forEach((k) => { const a = seen[k]; if (a.length > 1 && a.some((x) => x[1].isNew)) out.push(a[0][0] + ' грає двічі, ' + title(d.day) + ': ' + a.map((x) => nm(x[1])).join('; ')); });
+  });
+  // матч-відповідь: та сама пара, господарі навпаки
+  legsOf(days, c.ties).forEach((l) => {
+    const a = all.filter((m) => m.day === l[0]), b = all.filter((m) => m.day === l[1]), said = {};
+    b.forEach((m) => {
+      if (!m.isNew && !touched(l[0])) return;
+      const same = a.find((x) => low(x.home) === low(m.home) && low(x.away) === low(m.away));
+      if (same) { out.push('Матч-відповідь ' + nm(m) + ': господарі ті самі, що й у першому матчі. Поміняй команди місцями'); return; }
+      if (a.some((x) => low(x.home) === low(m.away) && low(x.away) === low(m.home))) return;
+      [m.home, m.away].forEach((t) => {
+        const x = a.find((y) => low(y.home) === low(t) || low(y.away) === low(t));
+        if (x && !said[nm(m)]) { said[nm(m)] = 1; out.push(t + ' у першому матчі грає ' + nm(x) + ', а у відповіді — ' + nm(m) + '. Перевір пару'); }
+      });
+    });
+    if (a.some((m) => m.et && m.isNew)) out.push('У першому матчі пари додаткового часу не буває, а позначка «ET» стоїть (' + title(l[0]) + ')');
+  });
+  // додатковий час: без позначки Overtime не поставити
+  const second = legsOf(days, c.ties).map((l) => l[1]), first = legsOf(days, c.ties).map((l) => l[0]);
+  if (c.overtime !== false) {
+    days.forEach((d) => {
+      const m = all.filter((x) => x.day === d.day);
+      const ko = second.indexOf(d.day) >= 0 || (first.indexOf(d.day) < 0 && (/^(?:1\/\d+|фінал)/i.test(String(d.title || '')) || (c.ties || {}).mode === 'single'));
+      if (touched(d.day) && ko && m.length && !m.some((x) => x.et)) out.push('У жодному матчі немає позначки «ET» (' + title(d.day) + '). Без неї Overtime поставити не можна, і додатковий час не внести');
+    });
+  }
+  // фінал
+  const fins = all.filter((m) => m.fin);
+  if (fins.length > 1 && fins.some((m) => m.isNew)) out.push('Фіналом позначено більше ніж один матч: ' + fins.map(nm).join('; '));
+  days.forEach((d) => {
+    const m = all.filter((x) => x.day === d.day), isF = /^фінал/i.test(String(d.title || ''));
+    if (!touched(d.day)) return;
+    if (isF && m.length && !m.some((x) => x.fin)) out.push('Це день фіналу, а позначки «фінал» немає в жодному матчі. Допиши «; фінал» до потрібного рядка');
+    if (/^фінал$/i.test(String(d.title || '').trim()) && m.length > 1) out.push('У дні «Фінал» матчів ' + m.length + ', а має бути один');
+    if (!isF && days.some((x) => /^фінал/i.test(String(x.title || '')))) m.filter((x) => x.fin && x.isNew).forEach((x) => out.push(nm(x) + ': позначено «фінал», але це ' + title(d.day)));
+  });
+  // час
+  fresh.forEach((m) => {
+    if (isNaN(m.ko)) return;
+    const h = kyivParts(m.ko).h, next = days.find((d) => d.day > m.day && Date.parse(d.deadline_at) < m.ko);
+    if (c.night !== true && h < 11) out.push(nm(m) + ': початок ' + fmtKyiv(m.ko) + ' за Києвом. Перевір годину');
+    if (m.said && next) out.push(nm(m) + ': вказано ' + title(m.day) + ', але матч іде вже після дедлайну наступного дня (' + title(next.day) + ')');
+  });
+  // один клуб двома написаннями
+  const names = [], pairs = {};
+  all.forEach((m) => [m.home, m.away].forEach((t) => { if (!names.some((x) => low(x) === low(t))) names.push(t); }));
+  fresh.forEach((m) => [m.home, m.away].forEach((t) => names.forEach((x) => { if (sameClub(t, x) && !pairs[[t, x].sort().join('|')]) { pairs[[t, x].sort().join('|')] = 1; out.push('«' + t + '» і «' + x + '» — схоже на один клуб двома написаннями. Залиш одне'); } })));
+  return out;
+}
+// ── Передпоказ: про що база не попереджає ── (ліміт Автопілотів більший за кількість днів — не біда: кабінет не дасть купити зайвого)
+function planHints(p) {
+  const x = p || {}, out = [];
+  const no = (x.people || []).filter((q) => !q.email).map((q) => q.name);
+  if (no.length) out.push('Без пошти: ' + no.join(', ') + '. Зайти в кабінет без неї не можна. Пошту впиши тут («Параметри» → «Свій список») або пізніше в кабінеті: Адмінка → «Люди»');
+  return out;
+}
+const poolsText = (o) => Object.keys(o || {}).filter((k) => +o[k] > 0).map((k) => (POOL_LBL[k] || (k === 'leagues' ? 'Ліга проти Ліги' : k)) + ' ' + numUa(o[k]) + ' %').join(' · ');
+const weightsText = (o, label) => Object.keys(o || {}).map((k) => label(k) + ' ' + numUa(Math.round(+o[k] * 1000) / 1000)).join(' · ');
+const placesText = (o, label) => Object.keys(o || {}).map((k) => label(k) + ' ' + (o[k] || []).map(numUa).join(' / ')).join(' · ');
+// ── Що сталося з матчами: словами ──
+function importLines(d, days) {
+  const out = [], title = (n) => { const x = (days || []).find((z) => z.day === +n); return x && x.title ? x.title : 'день ' + n; };
+  const pd = (d || {}).per_day;
+  if (pd && Object.keys(pd).length) out.push('По днях: ' + Object.keys(pd).sort((a, b) => a - b).map((k) => title(k) + ' — ' + pd[k]).join(' · '));
+  const t = (d || {}).ties_plan, r = (d || {}).ties;
+  if (t) out.push('«Хто пройде далі»: ' + (t.mode === 'single' ? 'питання на кожен матч' : 'питання на кожну пару') + ', +' + t.points + ' за правильну відповідь');
+  if (r) out.push('«Хто пройде далі»: створено питань — ' + (+r.created || 0) + (+r.skipped ? ', уже були — ' + r.skipped : ''));
+  return out;
+}
+// ── Журнал словами ──
+const ACT_LBL = { create: 'Створено', edit: 'Змінено чернетку', open: 'Відкрито', hide: 'Сховано', finish: 'Завершено', delete: 'Видалено', settings: 'Налаштування', set_test: 'Тест-режим', test_reset: 'Тест скинуто', confirm_numbers: 'Числа затверджено',
+  unfreeze: 'Розморожено', refreeze: 'Заморожено знову', matches_import: 'Внесено матчі', match_remove: 'Матч прибрано', match_cancel: 'Матч скасовано', match_restore: 'Матч повернуто', match_time: 'Час матчу', result_enter: 'Рахунок внесено', result_fix: 'Рахунок виправлено', result_erase: 'Рахунок стерто',
+  day_move: 'День перенесено', day_modules: 'Модулі дня', day_unconfirm: 'Підтвердження дня знято', boosts_unlock: 'Boosts відкрито знову', bonus_unlock: 'Bonus відкрито знову', bonus_answer: 'Відповідь Bonus', bonus_auto: 'Відповідь Bonus сама', bonus_rule: 'Правило Bonus',
+  fix_day: 'Виправлено прогнози', fix_bonus: 'Виправлено Bonus', extra_give: 'Дано ще час', extra_save: 'Дозаповнено', extra_stop: 'Ще час забрано', peek: 'Переглянуто прогнози', person_add: 'Людину додано', person_remove: 'Людину прибрано', person_exit: 'Людина вийшла', person_return: 'Людина повернулась', person_email: 'Пошту змінено', person_league: 'Переведено в іншу лігу',
+  insert: 'Додано', update: 'Змінено' };
+const ENT_LBL = { boost_prices: 'Ціна Boosts', boost_payouts: 'Виплата Boosts', prize_config: 'Призові', prize_stage_weight: 'Вага етапу', tournament_modules: 'Модулі', tournaments: 'Етап', special_bets: 'Питання Bonus', manager_style_config: 'Manager Style', league_battle: 'Ліга проти Ліги', gameweeks: 'День' };
+const FLD_LBL = { fund_uah: 'фонд', pct_places: 'місця, %', pct_points: 'очки, %', pct_exact: 'точні рахунки, %', pct_rivals: 'Rivals, %', pct_mvp: 'MVP, %', pct_leagues: 'Ліга проти Ліги, %', place1_pct: '1-ше місце, %', place2_pct: '2-ге місце, %', place3_pct: '3-тє місце, %', general_uah: 'General, грн', general_pct: 'General, %', league_split: 'гроші між лігами',
+  price: 'ціна', max_units: 'ліміт', budget: 'бюджет', status: 'стан', title: 'назва', is_public: 'публічний', deadline_at: 'дедлайн', draft_deadline: 'дедлайн Boosts', starts_at: 'початок', kickoff_at: 'початок', unfrozen_until: 'розморожено до', weight: 'вага', points: 'очки', payout: 'виплата', question: 'питання', correct_answer: 'відповідь', text: '', email: 'пошта', league: 'ліга', mode: 'спосіб', phase: 'стан',
+  rivals: 'Rivals', mvp: 'MVP', mvp_points: 'очки за MVP', press: 'Преса', emails: 'Листи', rivals_on: 'Rivals', style_on: 'Manager Style', is_test: 'тестовий', numbers_confirmed: 'числа затверджено', day: 'день', imported: 'матчів', matches_shifted: 'матчів зсунуто', people: 'людей', hours: 'годин', stages: 'етапів', until_at: 'до', left_at: 'вийшов', score: 'рахунок', top_n: 'найкращих', tie: 'нічия', boosts_back: 'Boosts повернуто', open: 'відкрито', options: 'варіанти', max_change: 'ліміт' };
+const PHASE_LBL = { hidden: 'чернетка', open: 'відкрито', finished: 'завершено' };
+function jrVal(k, v, label) {
+  if (v == null || v === '') return '—';
+  if (typeof v === 'boolean') return v ? 'так' : 'ні';
+  if (Array.isArray(v)) return v.every((x) => typeof x !== 'object') ? v.map((x) => label(x)).join(', ') : String(v.length);
+  if (typeof v === 'object') return '';
+  if (k === 'phase') return PHASE_LBL[v] || String(v);
+  if (k === 'status') return stLabel(v);
+  if (/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(String(v))) return fmtKyiv(String(v).replace(' ', 'T'));
+  return typeof v === 'number' ? numUa(v) : String(v);
+}
+// Запис журналу → { what, stage, about, text }: без id і службових назв
+function jrRow(r, label) {
+  const f = typeof label === 'function' ? label : (x) => x, b = r.before || {}, a = r.after || {}, tr = /^(?:insert|update|delete)$/.test(r.action) && ENT_LBL[r.entity];
+  const what = tr ? ENT_LBL[r.entity] + (r.action === 'insert' ? ': додано' : r.action === 'delete' ? ': прибрано' : ': змінено') : (ACT_LBL[r.action] || r.action);
+  let about = r.ref == null ? '' : String(r.ref);
+  if (r.entity === 'boost_prices' || r.entity === 'boost_payouts') about = BOOST_LBL[about] || about;
+  else if (r.entity === 'special_bets' && (a.question || b.question)) about = a.question || b.question;
+  else if (r.action === 'day_move' || r.action === 'day_modules') about = 'день ' + about;
+  else if (/^[0-9a-f]{8}-/.test(about) || r.action === 'create') about = '';
+  if (Array.isArray(a.changes)) return { what, stage: r.stage_key ? f(r.stage_key) : '', about: r.action === 'edit' ? '' : about, text: a.changes.join('; ') };
+  if (r.action === 'finish' || r.action === 'test_reset') return { what, stage: '', about, text: '' };
+  const skip = /(^id$|_id$|_ids$|^created_at$|^updated_at$|^position$|^placeholders$|^template$|^version$|_aligned$|^public$|^kept$|^days_|^duels$|^again$|^stages$|^general_bets$|^per_day$|^ties$|^root_key$|^answer_kind$|^tie$)/;
+  const keys = Object.keys(Object.assign({}, b, a)).filter((k) => (!skip.test(k) || (k === 'tie' && r.entity === 'league_battle')) && !(k === 'question' && about) && (k !== 'title' || r.entity === 'tournaments'));
+  const parts = keys.map((k) => {
+    const o = jrVal(k, b[k], f), n = jrVal(k, a[k], f), l = FLD_LBL[k] === undefined ? '' : FLD_LBL[k];
+    if (FLD_LBL[k] === undefined || (o === n && k in b && k in a) || o === '' || n === '' || (o === '—' && n === '—')) return '';
+    return (l ? l + ': ' : '') + (r.before && k in b && k in a ? o + ' → ' + n : (k in a ? n : o));
+  }).filter(Boolean);
+  if (r.action === 'match_remove' && b.tie) parts.push('разом із питанням «' + b.tie + '»');
+  return { what, stage: r.stage_key ? f(r.stage_key) : '', about, text: parts.slice(0, 8).join('; ') + (parts.length > 8 ? '; …' : '') };
+}
 // </PURE>
 
 // ---------------------------------------------------------------------
@@ -391,7 +643,8 @@ async function rpc(fn, args) {
   if (error) throw new Error(error.message || String(error));
   return data;
 }
-const errText = (e) => (e && e.message) ? e.message : String(e);
+const nameOf = (k) => namesOf(((S.T || {}).info || {}).stages || ((S.W || {}).info || {}).stages || ((S.W || {}).tplSpec || {}).stages)(k);      // ключ етапу → його назва
+const errText = (e) => plainFail((e && e.message) ? e.message : e, nameOf);
 const phaseBadge = (ph) => '<span class="badge ' + esc(ph) + '">' + esc(PHASE[ph] || ph) + '</span>';
 const fmtAny = (v) => (v == null ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v)));
 const listHtml = (arr, cls, max) => {
@@ -411,7 +664,7 @@ function say(id, text, kind) {
 function boostsLine(b) {
   const ks = Object.keys(b || {});
   if (!ks.length) return '—';
-  return ks.map((k) => k + ' ' + (b[k].price != null ? b[k].price : '?') + (b[k].max_units ? ' (макс ' + b[k].max_units + ')' : '')).join(' · ');
+  return ks.map((k) => (BOOST_LBL[k] || k) + ' ' + (b[k].price != null ? b[k].price : '?') + (b[k].max_units ? ' (макс ' + b[k].max_units + ')' : '')).join(' · ');
 }
 function shell(inner) {
   $app.innerHTML =
@@ -584,6 +837,7 @@ async function pickClone() {
   try {
     W.info = await rpc('admin_tournament_info', { p_root: v });
     W.mode = 'clone'; W.cloneFrom = v; W.tpl = null; W.tplSpec = null;
+    W.isTest = !!((S.list || []).find((x) => x.root_key === v) || {}).is_test;      // копія тестового — теж тестова, поки не знімеш позначку
     W.title = (W.info.title || v) + ' (копія)';
     W.root = suggestRoot(v, (S.list || []).map((x) => x.root_key));
     W.modules = Object.assign({ rivals: false, mvp: false, press: false, emails: true }, W.info.modules || {});
@@ -626,7 +880,7 @@ function wizStep2() {
       (W.gen.mode === 'weight' ? '<h3>Ваги етапів (разом 1)</h3>' : '<h3>Ваги етапів</h3><p class="hint">Гроші, що лишились після General, діляться між етапами за цими вагами.</p>') +
       '<div class="grid g3">' + Object.keys(W.weights).filter((k) => W.gen.mode === 'weight' || k !== genSuffix(W)).map((k) =>
       '<label class="f">' + esc(stLbl(W, k)) + inp('weights.' + k, W.weights[k], 'type="number" step="0.05" data-num="1"') + '</label>').join('') + '</div>' +
-      '<h3>Місця в етапі, % (через кому, разом 100)</h3><div class="grid g3">' + Object.keys(W.places).map((k) =>
+      '<h3>Місця в етапі, % (1-ше, 2-ге, 3-тє через кому, разом 100)</h3><div class="grid g3">' + Object.keys(W.places).map((k) =>
       '<label class="f">' + esc(stLbl(W, k)) + inp('places.' + k, W.places[k]) + '</label>').join('') + '</div></div>';
   }
   if (W.mode === 'tpl') {
@@ -668,7 +922,7 @@ function buildParams(W) {
     const cur = { fund_uah: W.fund === '' ? null : +W.fund, pools: {}, stage_weights: {}, places: {} };
     Object.keys(W.pools).forEach((k) => { cur.pools[k] = +W.pools[k]; });
     Object.keys(W.weights).forEach((k) => { cur.stage_weights[k] = +W.weights[k]; });
-    Object.keys(W.places).forEach((k) => { const a = parsePlaces(W.places[k]); cur.places[k] = a || W.places[k]; });
+    Object.keys(W.places).forEach((k) => { const a = padPlaces(parsePlaces(W.places[k])); cur.places[k] = a || W.places[k]; });
     const d = diffPrizes(base.prizes, cur);
     if (W.gen.mode !== 'weight' && !(+W.gen.v > 0)) return { error: 'На General: впиши суму або відсоток, більше за 0' };
     const g = genParams(W.gen, base.prizes.general);
@@ -876,9 +1130,10 @@ function wizStep3() {
   if (W.mode === 'clone') {
     const i = W.info || {};
     return '<div class="card"><h2>Клон: «' + esc(W.cloneFrom) + '» → «' + esc(W.root) + '»</h2>' +
-      '<p>Буде скопійовано ' + (i.stages || []).length + ' етапи, модулі та призові. Матчі, прогнози й бали не копіюються. Склад — як у джерела' + (W.plays ? '' : ', але без тебе: «Я граю в цьому Турнірі» вимкнено') + '.</p>' +
-      '<div class="tbl-wrap"><table><tr><th>Етап</th><th>Днів</th><th>Бюджет</th><th>Перший дедлайн</th></tr>' + (i.stages || []).map((s) =>
-        '<tr><td>' + esc(s.title) + '</td><td>' + s.days + '</td><td>' + s.budget + '</td><td>' + esc(fmtKyiv(s.first_deadline)) + '</td></tr>').join('') + '</table></div>' +
+      '<p>Копіюємо етапи (' + (i.stages || []).length + '), модулі й призові' + (W.isTest ? '. Копія буде тестова' : '') + '. Матчі, прогнози й бали не копіюються. Склад — як у джерела' + (W.plays ? '' : ', але без тебе: «Я граю в цьому Турнірі» вимкнено') + '.</p>' +
+      '<div class="tbl-wrap"><table><tr><th>Етап</th><th>Днів</th><th>Бюджет Boosts</th><th>Перший дедлайн</th></tr>' + (i.stages || []).map((s) =>
+        '<tr><td>' + esc(s.title) + '</td><td>' + s.days + '</td><td>' + s.budget + '</td><td>' + esc(fmtKyiv(shiftKyiv(s.first_deadline, W.shift))) + '</td></tr>').join('') + '</table></div>' +
+      (shiftNeed(i.stages, W.shift, Date.now()) ? '<div class="msg warn">Перший дедлайн копії вже минув, тож відкрити її не вийде. Повернись у «Параметри» й додай до зсуву дат щонайменше ' + shiftNeed(i.stages, W.shift, Date.now()) + ' дн.</div>' : '') +
       '<p class="hint">Дати беруться з джерела' + (+W.shift ? ' + зсув ' + (+W.shift) + ' дн.' : '') + '; змінити окремий день можна після створення (вкладка «Дні»).</p></div>' +
       ((i.leagues || []).length ? '<div class="card"><h2>Ліги</h2><p>' + (W.cloneLg ? i.leagues.map((l) => esc(l.title)).join(', ') + ' — як у джерела, склад ліг за новим жеребом.' : 'Без ліг: усі грають разом.') + '</p></div>' : '') +
       '<div class="row"><button class="btn ghost" data-act="wizBackLeagues">← Ліги</button><button class="btn primary" data-act="wizCreate">Створити чернетку</button></div>' + msgBox('wmsg');
@@ -886,11 +1141,12 @@ function wizStep3() {
   const p = W.preview || {};
   const errs = p.errors || [];
   const byWeight = W.gen.mode === 'weight';
-  const checks = prizeChecks(p.prizes, byWeight);
+  const nameS = (k) => { const x = (p.stages || []).find((z) => z.suffix === k || z.key === k); return x ? stageName(x) : stLbl(W, k); };
+  const checks = prizeChecks(p.prizes, byWeight, nameS);
   const lgs = p.leagues;
-  const warns = (p.warnings || []).concat(idlePrizes(p));
+  const warns = (p.warnings || []).map((x) => srvText(x, nameS)).concat(idlePrizes(p), planHints(p));
   if (errs.length && !(p.stages || []).length) {
-    return '<div class="card errbox"><h2>' + (W.edit ? 'Зберегти' : 'Створити') + ' не можна — виправ</h2>' + listHtml(errs, 'err') +
+    return '<div class="card errbox"><h2>' + (W.edit ? 'Зберегти' : 'Створити') + ' не можна — виправ</h2>' + listHtml(errs.map((x) => plainErr(x, nameS)), 'err') +
       '<p class="hint">Повернись на крок «Параметри», виправ поля й натисни «' + (W.edit ? 'Далі' : 'Передпоказ') + '» ще раз.</p></div>' +
       '<div class="row"><button class="btn ghost" data-act="wizToParams">← Параметри</button></div>';
   }
@@ -899,11 +1155,11 @@ function wizStep3() {
   h += '<div class="card ' + (errs.length ? 'errbox' : '') + '"><h2>' + esc(p.title) + ' <span class="mono dim">' + esc(p.root_key) + '</span></h2>' +
     (errs.length ? '<div class="msg err">' + (W.edit ? 'Зберегти' : 'Створити') + ' не можна — виправ:</div>' + listHtml(errs.map((x) => plainErr(x, (k) => stLbl(W, k))), 'err') : '<div class="msg ok">Помилок нема.</div>') +
     (warns.length ? '<div class="msg warn">Попередження:</div>' + listHtml(warns) : '') +
-    '<p>Змагання: <b>' + esc(p.competition || '—') + '</b> · Модулі: ' + Object.keys(p.modules || {}).map((k) => modLbl(k) + '=' + modVal(p.modules[k])).join(', ') +
+    '<p>Змагання: <b>' + esc(CODE_LBL[p.competition] || p.competition || '—') + '</b> · Модулі: ' + Object.keys(p.modules || {}).map((k) => modLbl(k) + ' — ' + modVal(p.modules[k])).join(', ') +
     ' · Заморозка: ' + (p.freeze_after_deadline ? 'так' : 'ні') + (p.is_test ? ' · <span class="badge test">тест</span>' : '') + '</p>' + (p.exit_mode ? '<p>Хто виходить посеред Турніру: ' + esc(EXIT_LBL[p.exit_mode]) + '</p>' : '') + '</div>';
   if ((p.placeholders || []).length) {
     h += '<div class="card warnbox"><h2>Числа-«приклад» (' + p.placeholders.length + ')</h2><p class="dim">Ці параметри взято як приклад. Турнір не відкриється, поки ти їх не затвердиш («Затвердити числа» на сторінці Турніру); тестовий — відкривається без цього.</p>' +
-      '<p class="mono">' + p.placeholders.map(esc).join('<br>') + '</p></div>';
+      '<p>' + p.placeholders.map((k) => esc(phText(k, nameS))).join('<br>') + '</p></div>';
   }
   (p.stages || []).forEach((s) => {
     h += '<div class="card"><h2>' + esc(s.title) + (s.is_general ? ' <span class="badge">General</span>' : '') + ' <span class="mono dim">' + esc(s.key) + '</span></h2>' +
@@ -911,7 +1167,7 @@ function wizStep3() {
       (s.ties ? ' · пари «хто пройде»: ' + esc(s.ties.mode) + ' (' + s.ties.points + ')' : '') + '</p>' +
       '<p class="dim">Бусти: ' + esc(boostsLine(s.boosts)) + '</p>' +
       ((s.days || []).length ? '<div class="tbl-wrap"><table><tr><th>День</th><th>Назва</th><th>Дата</th><th>Дедлайн (Київ)</th></tr>' + s.days.map((d) =>
-        '<tr><td>' + d.n + '</td><td class="nw">' + esc(d.title) + '</td><td>' + esc(d.date) + '</td><td>' + esc(fmtKyiv(d.deadline_at)) + '</td></tr>').join('') + '</table></div>'
+        '<tr><td>' + d.n + '</td><td class="nw">' + esc(d.title) + '</td><td>' + esc(dayStr(d.date)) + '</td><td>' + esc(fmtKyiv(d.deadline_at)) + '</td></tr>').join('') + '</table></div>'
         : '<p class="dim">Ігрових днів нема (лише бонусні питання).</p>') + rivalsLine(p, s) + '</div>';
   });
   if (lgs) {
@@ -923,7 +1179,7 @@ function wizStep3() {
     h += '<div class="card"><h2>Призові</h2><p>Фонд: <b>' + esc(p.prizes.fund_uah) + '</b> грн</p>' +
       checks.map((c) => '<div class="msg ' + (c[0] ? 'ok' : 'err') + '">' + (c[0] ? '✓ ' : '✗ ') + esc(c[1]) + '</div>').join('') +
       (p.stage_uah ? '<p>Каса місць: ' + (p.stages || []).map((s) => esc(stageName(s)) + ' <b>' + uah(p.stage_uah[s.suffix]) + '</b>').join(' · ') + '</p>' : '') +
-      '<p class="mono dim">складові: ' + esc(JSON.stringify(p.prizes.pools)) + (byWeight ? '<br>ваги: ' + esc(JSON.stringify(p.prizes.stage_weights)) : '') + '<br>місця: ' + esc(JSON.stringify(p.prizes.places)) + '</p></div>';
+      '<p class="dim">Складові: ' + esc(poolsText(p.prizes.pools)) + (byWeight ? '<br>Ваги етапів: ' + esc(weightsText(p.prizes.stage_weights, nameS)) : '') + '<br>За 1 / 2 / 3 місце, %: ' + esc(placesText(p.prizes.places, nameS)) + '</p></div>';
   }
   h += '<div class="card"><h2>Склад (' + (p.people || []).length + ')</h2><div class="tbl-wrap"><table><tr><th>Імʼя</th>' + (lgs ? '<th>Ліга</th>' : '') + '<th>Пошта</th><th>Адмін</th></tr>' + (p.people || []).map((x) =>
     '<tr><td>' + esc(x.name) + '</td>' + (lgs ? '<td>' + esc((lgs.list.find((l) => l.code === x.league) || {}).title || '—') + '</td>' : '') + '<td>' + esc(x.email || '—') + '</td><td>' + (x.is_admin ? '✓' : '') + '</td></tr>').join('') + '</table></div>' +
@@ -955,11 +1211,11 @@ async function wizCreate() {
 function wizStep4() {
   const r = S.W.result || {};
   return '<div class="card"><h2>✅ Чернетку створено: ' + esc(r.root_key) + '</h2>' +
-    '<p>Етапи: ' + (r.stages || []).map((s) => '<span class="mono">' + esc(s.key) + '</span>').join(', ') + '</p>' +
+    '<p>Етапи: ' + (r.stages || []).map((s) => esc(namesOf((S.W.preview || {}).stages || (S.W.info || {}).stages || [])(String(s.key).split('_').pop()))).join(', ') + '</p>' +
     (r.people != null ? '<p>У складі: ' + esc(r.people) + '</p>' : '') +
     ((r.leagues || []).length ? '<p>Ліги: ' + r.leagues.map((l) => esc(l.title) + ' — ' + pplWord(l.people)).join(' · ') + '</p>' : '') +
     (r.is_test ? '<p><span class="badge test">тестовий</span></p>' : '') +
-    ((r.warnings || []).length ? '<div class="msg warn">Попередження:</div>' + listHtml(r.warnings) : '') +
+    ((r.warnings || []).length ? '<div class="msg warn">Попередження:</div>' + listHtml(r.warnings.map((x) => srvText(x, namesOf((S.W.preview || {}).stages || (S.W.info || {}).stages || [])))) : '') +
     '<p class="dim">Турнір схований від учасників. Далі: додай команди й матчі, затверди числа, відкрий.</p>' +
     '<button class="btn primary" data-act="openT" data-root="' + esc(r.root_key) + '">Керувати Турніром →</button></div>';
 }
@@ -1027,11 +1283,12 @@ async function renderTourney() {
 }
 const reasonField = (id, ph) => '<label class="f">Причина (≥ 5 символів)<input id="' + id + '" placeholder="' + esc(ph || 'для журналу') + '"></label>';
 
+const realPlaces = () => { const x = ((((S.T || {}).form || {}).spec || {}).prizes || {}).places; return x && Object.keys(x).length ? placesText(x, nameOf) : ''; };
 function prizeOverview(pz) {
   if (!pz) return '<p class="dim">Призових не налаштовано.</p>';
   const pc = (k) => (pz[k] != null ? pz[k] + '%' : '—');
   return '<p>Фонд: <b>' + esc(pz.fund_uah) + '</b> грн · очки ' + pc('pct_points') + ' · точні рахунки ' + pc('pct_exact') + ' · місця ' + pc('pct_places') +
-    ' · Rivals ' + pc('pct_rivals') + ' · MVP ' + pc('pct_mvp') + ' · 1/2/3 місце: ' + esc(pz.place1_pct) + '/' + esc(pz.place2_pct) + '/' + esc(pz.place3_pct) + '%</p>';
+    ' · Rivals ' + pc('pct_rivals') + ' · MVP ' + pc('pct_mvp') + (realPlaces() ? '</p><p>За 1 / 2 / 3 місце, %: ' + esc(realPlaces()) : ' · 1/2/3 місце: ' + esc(pz.place1_pct) + '/' + esc(pz.place2_pct) + '/' + esc(pz.place3_pct) + '%') + '</p>';
 }
 // 811: після «Відкрити» — лише фонд, листи й преса. У чернетці їх міняє майстер («Змінити»)
 function settingsCard() {
@@ -1059,17 +1316,17 @@ function tabOverview() {
   const ph = (i.meta && i.meta.placeholders) || [];
   let h = '';
   if (ph.length) {
-    h += '<div class="card warnbox"><h2>Числа ще «приклад» (' + ph.length + ')</h2><p class="mono">' + ph.map(esc).join('<br>') + '</p>' +
+    h += '<div class="card warnbox"><h2>Числа ще «приклад» (' + ph.length + ')</h2><p class="mono">' + ph.map((k) => esc(phText(k, nameOf))).join('<br>') + '</p>' +
       '<div class="grid">' + reasonField('r_conf', 'числа звірено з Богданом') + '</div>' +
       '<div class="row" style="margin-top:8px"><button class="btn primary" data-act="confirmNums">Затвердити числа</button></div>' + msgBox('m_conf') + '</div>';
   } else {
     h += '<div class="card"><span class="badge ok">числа затверджено</span></div>';
   }
-  h += '<div class="card"><h2>Етапи</h2><div class="tbl-wrap"><table><tr><th>Етап</th><th>Статус</th><th>Днів</th><th>Бюджет</th><th>Бусти</th><th>Питань</th><th>Учасн.</th><th>Перший дедлайн (Київ)</th></tr>' +
-    (i.stages || []).map((s) => '<tr><td class="nw"><b>' + esc(s.title) + '</b><div class="mono dim">' + esc(s.key) + '</div></td><td>' + esc(s.status) + (s.is_general ? ' · General' : '') + '</td><td>' + s.days +
+  h += '<div class="card"><h2>Етапи</h2><div class="tbl-wrap"><table><tr><th>Етап</th><th>Статус</th><th>Днів</th><th>Бюджет Boosts</th><th>Видів Boosts</th><th>Питань Bonus</th><th>Людей</th><th>Перший дедлайн (Київ)</th></tr>' +
+    (i.stages || []).map((s) => '<tr><td class="nw"><b>' + esc(s.title) + '</b><div class="mono dim">' + esc(s.key) + '</div></td><td>' + esc(stLabel(s.status)) + '</td><td>' + s.days +
       '</td><td>' + s.budget + '</td><td>' + s.boosts + '</td><td>' + s.bonus + '</td><td>' + s.participants + '</td><td>' + esc(fmtKyiv(s.first_deadline)) + '</td></tr>').join('') +
     '</table></div></div>';
-  h += '<div class="card"><h2>Модулі та призові</h2><p>' + Object.keys(i.modules || {}).map((k) => modLbl(k) + ' = <b>' + modVal(i.modules[k]) + '</b>').join(' · ') + '</p>' +
+  h += '<div class="card"><h2>Модулі та призові</h2><p>' + Object.keys(i.modules || {}).map((k) => modLbl(k) + ' — <b>' + modVal(i.modules[k]) + '</b>').join(' · ') + '</p>' +
     (i.exit_mode ? '<p>Хто виходить посеред Турніру: ' + esc(EXIT_LBL[i.exit_mode]) + '</p>' : '') +
     prizeOverview(i.prizes) + '</div>' + settingsCard();
   if ((i.leagues || []).length) {
@@ -1082,20 +1339,22 @@ function tabOverview() {
   h += '<div class="card"><h2>Заморозка</h2><p>Після першого дедлайну очки/бусти/питання ' + (fz.freeze_after_deadline ? '<b>заморожуються</b>' : '<b>не</b> заморожуються') +
     (fz.window_open ? ' · <span class="badge warn">вікно розморозки відкрито до ' + esc(fmtKyiv(fz.unfrozen_until)) + '</span>' : '') + '</p>' +
     '<div class="tbl-wrap"><table><tr><th>Етап</th><th>Перший дедлайн</th><th>Заморожено?</th></tr>' + (fz.stages || []).map((s) =>
-      '<tr><td class="mono">' + esc(s.key) + '</td><td>' + esc(fmtKyiv(s.first_deadline)) + '</td><td>' + (s.is_general ? 'n/a' : (s.frozen ? '❄ так' : 'ні')) + '</td></tr>').join('') + '</table></div>' +
+      '<tr><td>' + esc(nameOf(s.key)) + '</td><td>' + esc(fmtKyiv(s.first_deadline)) + '</td><td>' + (s.is_general ? '—' : (s.frozen ? '❄ так' : 'ні')) + '</td></tr>').join('') + '</table></div>' +
     '<div class="grid" style="margin-top:10px"><label class="f">Слово «РОЗМОРОЗИТИ»<input id="w_unfz" autocomplete="off"></label>' + reasonField('r_unfz') +
     '<label class="f">Годин<input id="h_unfz" type="number" value="2" min="1" max="24"></label></div>' +
     '<div class="row" style="margin-top:8px"><button class="btn danger" data-act="unfreeze">Розморозити</button><button class="btn ghost" data-act="refreeze">Заморозити знову</button></div>' + msgBox('m_fz') + '</div>';
   return h;
 }
 
+async function loadTeams(T) {
+  if (T.teams) return T.teams;
+  const { data, error } = await sb.from('teams').select('name,short_name,league').order('name');
+  if (error) throw new Error(error.message);
+  return (T.teams = data || []);
+}
 async function tabTeams() {
   const T = S.T;
-  if (!T.teams) {
-    const { data, error } = await sb.from('teams').select('name,short_name,league').order('name');
-    if (error) throw new Error(error.message);
-    T.teams = data || [];
-  }
+  await loadTeams(T);
   const q = (T.teamQ || '').toLowerCase();
   const rows = T.teams.filter((x) => !q || (x.name || '').toLowerCase().indexOf(q) >= 0 || (x.short_name || '').toLowerCase().indexOf(q) >= 0).slice(0, 300);
   return '<div class="card"><h2>Додати команди</h2><p class="hint">По одній у рядку: «Назва» або «Назва; Скорочення». Існуючі пропускаються. До 200 за раз.</p>' +
@@ -1112,6 +1371,8 @@ async function tabMatches() {
   if (!T.stage) return '<div class="card"><p>У Турніру нема етапів з матчами.</p></div>';
   const [days, ms] = await Promise.all([rpc('admin_tournament_days', { p_root: T.root }), rpc('admin_tournament_matches', { p_stage: T.stage })]);
   T.days = days; T.ms = ms;
+  if (!T.comps) { const { data } = await sb.from('competitions').select('code,title,enabled'); T.comps = data || []; }
+  await loadTeams(T).catch(() => []);
   const stages = (T.info.stages || []).filter((s) => !s.is_general);
   const sd = days.filter((d) => d.stage_key === T.stage);
   const exDay = sd[0];
@@ -1119,13 +1380,13 @@ async function tabMatches() {
   const o = T.impOpts;
   let h = '<div class="chips">' + stages.map((s) => '<button class="chip ' + (s.key === T.stage ? 'on' : '') + '" data-act="pickStage" data-stage="' + esc(s.key) + '">' + esc(s.title) + '</button>').join('') + '</div>';
   h += '<div class="card"><h2>Вставити список матчів</h2>' +
-    '<p class="hint">По одному в рядку: <span class="mono">Команда А — Команда Б; ' + esc(ex) + '</span>. Час — за Києвом. Додатково через «;»: <span class="mono">день=2</span>, <span class="mono">ET</span> (можливий екстратайм), <span class="mono">фінал</span>, <span class="mono">ліга=ucl</span>. Назви команд — як у вкладці «Команди».</p>' +
+    '<p class="hint">По одному в рядку: <span class="mono">Команда А — Команда Б; ' + esc(ex) + '</span>. Час — за Києвом. Додатково через «;»: <span class="mono">день=2</span>, <span class="mono">ET</span> (можливий екстратайм), <span class="mono">фінал</span>. Назви команд — як у вкладці «Команди».</p>' +
     '<textarea id="impText" placeholder="Real Madrid — Inter; ' + esc(ex) + '">' + esc(T.impText) + '</textarea>' +
     '<div class="grid g3" style="margin-top:10px"><label class="f">Пари «хто пройде далі»<select id="impTies">' +
     [['spec', 'За шаблоном етапу'], ['two_leg', 'Двоматчеві'], ['single', 'Одноматчеві'], ['none', 'Без пар']].map((x) =>
       '<option value="' + x[0] + '"' + (o.ties === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
-    '<label class="f">Змагання (код)<input id="impComp" placeholder="з шаблону" value="' + esc(o.comp) + '"></label>' +
-    '<label class="chk" style="align-self:end"><input type="checkbox" id="impEt"' + (o.et ? ' checked' : '') + '>ET можливий за замовчуванням</label></div>' +
+    '<label class="f">Змагання<select id="impComp"><option value="">як у Турніру</option>' + (T.comps || []).filter((x) => x.enabled).map((x) => '<option value="' + esc(x.code) + '"' + (o.comp === x.code ? ' selected' : '') + '>' + esc(CODE_LBL[x.code] || x.title) + '</option>').join('') + '</select></label>' +
+    '<label class="chk" style="align-self:end"><input type="checkbox" id="impEt"' + (o.et ? ' checked' : '') + '><span>Додатковий час можливий у всіх матчах списку <span class="hint">(те саме, що «ET» у кожному рядку)</span></span></label></div>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="impCheck">Перевірити</button><button class="btn primary" data-act="impGo">Внести</button></div>' +
     msgBox('m_imp') + '<div id="impRes">' + impResultHtml() + '</div></div>';
   // таблиця днів і матчів
@@ -1136,13 +1397,21 @@ async function tabMatches() {
     const dm = ms.filter((m) => m.day === d.day);
     h += '<h3>День ' + d.day + ': ' + esc(d.title) + ' <span class="dim">· дедлайн ' + esc(fmtKyiv(d.deadline_at)) + ' · матчів ' + d.matches + '</span></h3>';
     if (!dm.length) { h += '<p class="msg warn">Матчі ще не внесено</p>'; return; }
-    h += '<div class="tbl-wrap"><table><tr><th>#</th><th>Матч</th><th>Початок (Київ)</th><th>Прапори</th><th>Статус</th>' + (canRm ? '<th></th>' : '') + '</tr>' + dm.map((m) =>
+    h += '<div class="tbl-wrap"><table><tr><th>#</th><th>Матч</th><th>Початок (Київ)</th><th>Позначки</th><th>Стан</th>' + (canRm ? '<th></th>' : '') + '</tr>' + dm.map((m) =>
       '<tr><td>' + m.position + '</td><td class="nw">' + esc(m.home) + ' — ' + esc(m.away) + '</td><td>' + esc(fmtKyiv(m.kickoff_at)) + '</td><td>' +
-      (m.et_possible ? 'ET ' : '') + (m.is_final ? 'фінал ' : '') + '</td><td>' + esc(m.status) + (m.home_score != null ? ' ' + m.home_score + ':' + m.away_score : '') + '</td>' +
+      (m.et_possible ? 'ET ' : '') + (m.is_final ? 'фінал ' : '') + '</td><td>' + esc(stLabel(m.status)) + (m.home_score != null ? ' ' + m.home_score + ':' + m.away_score : '') + '</td>' +
       (canRm ? '<td>' + (T.rm === m.match_id ? '<span class="row"><button class="btn sm danger" data-act="rmGo" data-id="' + esc(m.match_id) + '">Так, прибрати</button><button class="btn sm ghost" data-act="rmNo">Ні</button></span>'
         : '<button class="btn sm ghost" data-act="rmAsk" data-id="' + esc(m.match_id) + '">Прибрати</button>') + '</td>' : '') + '</tr>').join('') + '</table></div>';
   });
   return h + '</div>';
+}
+// Клубу немає в базі: що схоже є і де додати
+function unknownHtml(errs) {
+  const m = (errs || []).map((x) => String(x).match(/^Невідомі команди[^:]*: (.*)$/)).filter(Boolean)[0];
+  if (!m) return '';
+  const all = (S.T.teams || []).map((t) => t.name), names = m[1].split(', ');
+  const near3 = names.map((n) => [n, closest(n, all)]).filter((x) => x[1].length).map((x) => '«' + x[0] + '» — можливо, ' + x[1].map((y) => '«' + y + '»').join(' або '));
+  return (near3.length ? '<p class="hint">' + near3.map(esc).join('<br>') + '</p>' : '') + '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="toTeams" data-names="' + esc(names.join('\n')) + '">Додати нові команди</button></div>';
 }
 function impResultHtml() {
   const r = S.T.imp;
@@ -1153,14 +1422,14 @@ function impResultHtml() {
   const d = r.data;
   if (d) {
     h += '<div class="msg ' + (d.ok === false || (d.errors || []).length ? 'err' : 'ok') + '">' +
-      (d.dry_run ? 'Перевірка (нічого не записано): ' : 'Внесено: ') + (d.ok === false || (d.errors || []).length ? 'є помилки' : 'без помилок') +
-      (d.rows != null ? ' · рядків ' + d.rows : '') + (d.imported != null ? ' · внесено ' + d.imported : '') + '</div>';
-    if ((d.errors || []).length) h += '<div class="msg err">Помилки:</div>' + listHtml(d.errors);
-    if ((d.warnings || []).length) h += '<div class="msg warn">Попередження:</div>' + listHtml(d.warnings);
-    if ((d.notes || []).length) h += listHtml(d.notes);
-    if (d.per_day) h += '<p class="mono dim">по днях: ' + esc(fmtAny(d.per_day)) + '</p>';
-    if (d.ties_plan) h += '<p class="mono dim">пари (план): ' + esc(fmtAny(d.ties_plan)) + '</p>';
-    if (d.ties) h += '<p class="mono dim">пари: ' + esc(fmtAny(d.ties)) + '</p>';
+      (d.dry_run ? 'Перевірено, ще нічого не записано: ' : 'Внесено: ') + (d.ok === false || (d.errors || []).length ? 'є помилки' : 'без помилок') +
+      (d.rows != null ? ' · правильних рядків ' + d.rows : '') + (d.imported != null ? ' · внесено ' + d.imported : '') + '</div>';
+    const w = (d.warnings || []).map((x) => srvText(x, nameOf, r.lines)).concat(r.hints || []);
+    if ((d.errors || []).length) h += '<div class="msg err">Виправ:</div>' + listHtml(d.errors.map((x) => srvText(x, nameOf, r.lines)), 'err', 40) + unknownHtml(d.errors);
+    if (w.length) h += '<div class="msg warn">' + (d.dry_run ? 'Перевір:' : 'Зверни увагу:') + '</div>' + listHtml(w, '', 40);
+    if (r.ask) h += '<div class="row" style="margin-top:8px"><button class="btn danger" data-act="impForce">Усе правильно, внести</button><span class="hint">або виправ список і натисни «Внести» ще раз</span></div>';
+    if ((d.notes || []).length) h += listHtml(d.notes.map((x) => srvText(x, nameOf)));
+    h += importLines(d, S.T.days.filter((x) => x.stage_key === S.T.stage)).map((x) => '<p class="dim">' + esc(x) + '</p>').join('');
   }
   return h;
 }
@@ -1169,14 +1438,14 @@ async function tabDays() {
   const T = S.T;
   T.days = await rpc('admin_tournament_days', { p_root: T.root });
   const mv = T.mv;
-  let h = '<div class="card"><h2>Ігрові дні</h2>' + (T.days.length ? '<div class="tbl-wrap"><table><tr><th>Етап</th><th>День</th><th>Назва</th><th>Дедлайн (Київ)</th><th>Матчів</th><th>Вікно матчів</th><th>Питань</th><th>Нотатка</th><th></th></tr>' +
-    T.days.map((d, i) => '<tr><td class="mono">' + esc(d.stage_key) + '</td><td>' + d.day + '</td><td class="nw">' + esc(d.title) + '</td><td>' + esc(fmtKyiv(d.deadline_at)) + '</td><td>' + d.matches +
+  let h = '<div class="card"><h2>Ігрові дні</h2>' + (T.days.length ? '<div class="tbl-wrap"><table><tr><th>Етап</th><th>День</th><th>Назва</th><th>Дедлайн (Київ)</th><th>Матчів</th><th>Перший і останній матч</th><th>Питань Bonus</th><th>Нотатка</th><th></th></tr>' +
+    T.days.map((d, i) => '<tr><td>' + esc(nameOf(d.stage_key)) + '</td><td>' + d.day + '</td><td class="nw">' + esc(d.title) + '</td><td>' + esc(fmtKyiv(d.deadline_at)) + '</td><td>' + d.matches +
       '</td><td>' + (d.matches ? esc(fmtKyiv(d.first_kickoff)) + ' – ' + esc(fmtKyiv(d.last_kickoff)) : '<span class="badge warn">порожній</span>') + '</td><td>' + d.bonus + '</td><td class="nw">' + esc(d.deadline_note || '') +
       '</td><td><button class="btn sm" data-act="mvPick" data-i="' + i + '">Перенести</button></td></tr>').join('') + '</table></div>' : '<p class="dim">Днів нема.</p>') + '</div>';
   if (mv) {
     const d = T.days[mv.i];
-    h += '<div class="card"><h2>Перенести день ' + d.day + ' · ' + esc(d.stage_key) + '</h2>' +
-      '<p>Тепер: дедлайн <b>' + esc(fmtKyiv(d.deadline_at)) + '</b>. Сервер сам вирівняє нотатку дня, питання з цим дедлайном, а для першого дня — старт/дедлайн етапу.</p>' +
+    h += '<div class="card"><h2>Перенести «' + esc(d.title) + '» · ' + esc(nameOf(d.stage_key)) + '</h2>' +
+      '<p>Тепер: дедлайн <b>' + esc(fmtKyiv(d.deadline_at)) + '</b>' + (d.first_kickoff ? ', перший матч <b>' + esc(fmtKyiv(d.first_kickoff)) : '') + '</b>. Питання Bonus із цим дедлайном перенесуться самі. Якщо це перший день етапу, разом із ним перенесеться й дедлайн Boosts.</p>' +
       '<div class="grid"><label class="f">Новий дедлайн (Київ)<input id="mvDl" placeholder="17.02.2027 21:59"></label>' + reasonField('mvReason', 'UEFA перенесла матч') + '</div>' +
       '<label class="chk"><input type="checkbox" id="mvShift">Зсунути матчі дня на ту саму різницю (інакше всі матчі мають бути пізніше нового дедлайну)</label>' +
       '<div class="row"><button class="btn primary" data-act="mvGo">Перенести</button><button class="btn ghost" data-act="mvCancel">Скасувати</button></div>' + msgBox('m_mv') + '</div>';
@@ -1184,18 +1453,19 @@ async function tabDays() {
   return h;
 }
 
+const noMail = () => planHints({ people: ((S.T || {}).form || {}).people || [] }).map((x) => x.replace('впиши тут («Параметри» → «Свій список») або пізніше в кабінеті: Адмінка', 'впиши через «✏️ Змінити» або в кабінеті: Адмінка'));
 function tabCycle() {
   const T = S.T;
   const c = T.chk;
   const ph = c.phase;
   let h = '<div class="card"><h2>Стан: ' + phaseBadge(ph) + (c.is_test ? ' <span class="badge test">тест</span>' : '') + '</h2>' +
-    '<p>Відкрито: ' + esc(fmtKyiv(c.opened_at)) + ' · завершено: ' + esc(fmtKyiv(c.finished_at)) + ' · публічний: ' + (c.is_public ? 'так' : 'ні') + ' · даних гри: ' + (T.entry.play_data || 0) + '</p>' +
+    '<p>Відкрито: ' + esc(fmtKyiv(c.opened_at)) + ' · завершено: ' + esc(fmtKyiv(c.finished_at)) + ' · публічний: ' + (c.is_public ? 'так' : 'ні') + ' · записів гри: ' + (T.entry.play_data || 0) + '</p>' +
     '<div class="tbl-wrap"><table><tr><th>Етап</th><th>Статус</th><th>Публічний</th></tr>' + (c.stages || []).map((s) =>
-      '<tr><td class="mono">' + esc(s.key) + '</td><td>' + esc(s.status) + '</td><td>' + (s.is_public ? 'так' : 'ні') + '</td></tr>').join('') + '</table></div></div>';
+      '<tr><td>' + esc(nameOf(s.key)) + '</td><td>' + esc(stLabel(s.status)) + '</td><td>' + (s.is_public ? 'так' : 'ні') + '</td></tr>').join('') + '</table></div></div>';
   if (ph === 'hidden') {
     h += '<div class="card ' + (c.can_open ? '' : 'warnbox') + '"><h2>Відкрити Турнір</h2>' +
-      ((c.open_blockers || []).length ? '<div class="msg err">Заважає відкрити:</div>' + listHtml(c.open_blockers) : '<div class="msg ok">Блокерів нема.</div>') +
-      ((c.open_warnings || []).length ? '<div class="msg warn">Попередження:</div>' + listHtml(c.open_warnings) : '') +
+      ((c.open_blockers || []).length ? '<div class="msg err">Заважає відкрити:</div>' + listHtml(c.open_blockers.map((x) => srvText(x, nameOf))) : '<div class="msg ok">Нічого не заважає.</div>') +
+      ((c.open_warnings || []).length || noMail().length ? '<div class="msg warn">Попередження:</div>' + listHtml((c.open_warnings || []).map((x) => srvText(x, nameOf)).concat(noMail())) : '') +
       '<p class="hint">«Відкрити» робить усі етапи активними разом (порожні теж)' + (c.is_test ? '; тестовий Турнір публічним не стає.' : ' і показує Турнір усім.') + '</p>' +
       '<div class="grid">' + reasonField('r_open') + '</div><div class="row" style="margin-top:8px"><button class="btn primary" data-act="cyc" data-op="open"' + (c.can_open ? '' : ' disabled') + '>Відкрити</button></div>' + msgBox('m_open') + '</div>';
     h += '<div class="card"><h2>Тест-режим</h2><p class="hint">Тестовий Турнір ніколи не публічний і його можна скинути. Міняти можна лише поки Турнір не відкривався.</p>' +
@@ -1204,7 +1474,7 @@ function tabCycle() {
   if (ph === 'open') {
     h += '<div class="card"><h2>Сховати назад</h2><p class="hint">Можливо лише поки нема даних гри (прогнозів, балів).</p><div class="grid">' + reasonField('r_hide') + '</div>' +
       '<div class="row" style="margin-top:8px"><button class="btn" data-act="cyc" data-op="hide">Сховати</button></div>' + msgBox('m_hide') + '</div>';
-    h += '<div class="card"><h2>Завершити Турнір</h2>' + ((c.finish_blockers || []).length ? '<div class="msg err">Заважає завершити:</div>' + listHtml(c.finish_blockers) : '<div class="msg ok">Можна завершувати.</div>') +
+    h += '<div class="card"><h2>Завершити Турнір</h2>' + ((c.finish_blockers || []).length ? '<div class="msg err">Заважає завершити:</div>' + listHtml(c.finish_blockers.map((x) => srvText(x, nameOf))) : '<div class="msg ok">Можна завершувати.</div>') +
       '<div class="grid"><label class="f">Слово «ЗАВЕРШИТИ»<input id="w_fin" autocomplete="off"></label>' + reasonField('r_fin') + '</div>' +
       '<div class="row" style="margin-top:8px"><button class="btn danger" data-act="cyc" data-op="finish"' + (c.can_finish ? '' : ' disabled') + '>Завершити</button></div>' + msgBox('m_fin') + '</div>';
   }
@@ -1225,15 +1495,11 @@ async function tabJournal() {
     const { data } = await sb.from('profiles').select('id,display_name');
     (data || []).forEach((x) => { names[x.id] = x.display_name; });
   } catch (e) { /* імен не видно — покажемо короткий id */ }
-  const who = (id) => (id ? (names[id] || String(id).slice(0, 8)) : '—');
-  const j = (v) => {
-    if (v == null) return '';
-    const t = JSON.stringify(v);
-    return t.length > 170 ? '<span title="' + esc(t) + '">' + esc(t.slice(0, 170)) + '…</span>' : esc(t);
-  };
-  return '<div class="card"><h2>Журнал змін (останні 100)</h2>' + (T.journal.length ? '<div class="tbl-wrap"><table><tr><th>Час (Київ)</th><th>Дія</th><th>Етап</th><th>Обʼєкт</th><th>Хто</th><th>Причина</th><th>Було → стало</th></tr>' +
-    T.journal.map((r) => '<tr><td>' + esc(fmtKyiv(r.created_at)) + '</td><td>' + esc(r.action) + '</td><td class="mono">' + esc(r.stage_key || '') + '</td><td>' + esc((r.entity || '') + (r.ref ? ' ' + r.ref : '')) +
-      '</td><td>' + esc(who(r.actor)) + '</td><td class="nw">' + esc(r.reason || '') + '</td><td class="nw mono">' + j(r.before) + (r.after != null ? ' → ' + j(r.after) : '') + '</td></tr>').join('') + '</table></div>' : '<p class="dim">Записів нема.</p>') + '</div>';
+  const who = (id) => (id ? (names[id] || 'невідомо') : 'автомат');
+  const cell = (t) => (t.length > 220 ? '<span title="' + esc(t) + '">' + esc(t.slice(0, 220)) + '…</span>' : esc(t));
+  return '<div class="card"><h2>Журнал змін (останні 100)</h2>' + (T.journal.length ? '<div class="tbl-wrap"><table><tr><th>Час (Київ)</th><th>Що сталося</th><th>Етап</th><th>Про кого чи що</th><th>Хто</th><th>Причина</th><th>Було → стало</th></tr>' +
+    T.journal.map((r) => [r, jrRow(r, nameOf)]).map(([r, w]) => '<tr><td>' + esc(fmtKyiv(r.created_at)) + '</td><td>' + esc(w.what) + '</td><td>' + esc(w.stage) + '</td><td class="nw">' + cell(w.about) +
+      '</td><td>' + esc(who(r.actor)) + '</td><td class="nw">' + esc(r.reason || '') + '</td><td class="nw">' + cell(w.text) + '</td></tr>').join('') + '</table></div>' : '<p class="dim">Записів нема.</p>') + '</div>';
 }
 
 // ---------------------------------------------------------------------
@@ -1261,7 +1527,7 @@ async function cycleOp(op, btn) {
     await afterAction({ open: 'Турнір відкрито.', hide: 'Турнір схований.', finish: 'Турнір завершено.', reset: 'Тест скинуто.', test: 'Тест-режим змінено.' }[op]);
   } catch (e) { btn.disabled = false; say(box, errText(e), 'err'); }
 }
-async function importRun(dry) {
+async function importRun(dry, force) {
   const T = S.T;
   T.impText = document.getElementById('impText').value;
   const tiesSel = val('impTies');
@@ -1275,10 +1541,26 @@ async function importRun(dry) {
   else if (tiesSel === 'single') opts.ties = { mode: 'single' };
   if (T.impOpts.comp) opts.competition = T.impOpts.comp;
   if (T.impOpts.et) opts.default_et_possible = true;
+  const sig = JSON.stringify([T.stage, b.rows, tiesSel, T.impOpts.comp, T.impOpts.et]);
+  const btns = document.querySelectorAll('[data-act^="imp"]');
+  btns.forEach((x) => { x.disabled = true; });            // друге натискання внесло б список двічі
   say('m_imp', dry ? 'Перевіряю…' : 'Вношу…');
   try {
+    const fs = ((T.form || {}).spec || {}).stages || [], sp = fs.find((x) => T.stage === T.root + '_' + x.key) || {}, cc = T.impOpts.comp || (T.info || {}).competition || ((T.form || {}).spec || {}).competition;
+    const hints = matchHints(b.rows, { days: (T.days || []).filter((x) => x.stage_key === T.stage), have: T.ms, ties: sp.ties, et: T.impOpts.et, overtime: sp.boosts ? !!sp.boosts.overtime : undefined, night: cc === 'wc' || cc === 'cwc' });
+    if (!dry && !(force && T.impSig === sig)) {            // спершу перевірка: є про що спитати — питаємо, нічого не записавши
+      const t = await rpc('admin_matches_import', { p_stage: T.stage, p_matches: b.rows, p_options: Object.assign({}, opts, { dry_run: true }) });
+      const bad = t.ok === false || (t.errors || []).length;
+      if (bad || (t.warnings || []).length || hints.length) {
+        T.imp = { data: t, hints, lines: b.lines, ask: !bad }; T.impSig = bad ? '' : sig;
+        say('m_imp', bad ? 'Ще нічого не записано: виправ список' : 'Ще нічого не записано: є що перевірити', bad ? 'err' : 'warn');
+        document.getElementById('impRes').innerHTML = impResultHtml();
+        return;
+      }
+    }
     const d = await rpc('admin_matches_import', { p_stage: T.stage, p_matches: b.rows, p_options: opts });
-    T.imp = { data: d };
+    T.impSig = '';
+    T.imp = { data: d, hints: dry ? hints : [], lines: b.lines };
     say('m_imp', '');
     if (!dry) { T.impText = ''; S.flash = 'Матчі внесено: ' + (d.imported != null ? d.imported : b.rows.length) + '.'; await loadTourney(); await renderTourney(); return; }
     document.getElementById('impRes').innerHTML = impResultHtml();
@@ -1286,7 +1568,7 @@ async function importRun(dry) {
     T.imp = { fatal: errText(e) };
     say('m_imp', '');
     document.getElementById('impRes').innerHTML = impResultHtml();
-  }
+  } finally { btns.forEach((x) => { x.disabled = false; }); }
 }
 
 // ---------------------------------------------------------------------
@@ -1331,6 +1613,8 @@ document.addEventListener('click', async (ev) => {
       const lines = document.getElementById('teamsText').value.split(/\r?\n/).map((x) => x.trim()).filter((x) => x && x.charAt(0) !== '#');
       const arr = lines.map((ln) => { const p = ln.split(';').map((x) => x.trim()); return p[1] ? { name: p[0], short: p[1] } : p[0]; });
       if (!arr.length) return say('m_teams', 'Список порожній', 'err');
+      const twins = newClubHints(arr.map((x) => x.name || x), (await loadTeams(T)).map((x) => x.name)), tsig = JSON.stringify(arr);
+      if (twins.length && T.teamSig !== tsig) { T.teamSig = tsig; return say('m_teams', twins.map((x) => '• ' + x + '.').join('\n') + '\nЯкщо це різні клуби, натисни «Додати» ще раз.', 'warn'); }
       el.disabled = true;
       try {
         const r = await rpc('admin_teams_add', { p_teams: arr });
@@ -1365,6 +1649,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'pickStage') { T.stage = el.dataset.stage; T.imp = null; return renderTourney(); }
     if (a === 'impCheck') return importRun(true);
     if (a === 'impGo') return importRun(false);
+    if (a === 'impForce') return importRun(false, true);
+    if (a === 'toTeams') { T.impText = document.getElementById('impText').value; T.teamsText = el.dataset.names; return go('#/t/' + encodeURIComponent(T.root) + '/teams'); }
     if (a === 'cyc') return cycleOp(el.dataset.op, el);
     if (a === 'mvPick') { T.mv = { i: +el.dataset.i }; return renderTourney(); }
     if (a === 'mvCancel') { T.mv = null; return renderTourney(); }

@@ -148,7 +148,7 @@ main{padding:18px 0 80px}
   font-family:var(--t-font-mono);font-size:24px;font-weight:700;text-align:center;-moz-appearance:textfield;appearance:textfield}
 .sc::-webkit-outer-spin-button,.sc::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .sc:focus{outline:none;border-color:var(--t-accent);box-shadow:var(--t-ring)}
-.sc[aria-invalid]{border-color:var(--t-danger)}
+.sc[aria-invalid],.txt[aria-invalid]{border-color:var(--t-danger)}
 .sc-bad{margin:10px 0 0;font-size:14px;color:var(--t-danger);text-align:center}
 .sc:disabled{background:var(--t-card);color:var(--t-text-2);border-color:var(--t-border-subtle)}
 .sc-h{grid-area:sch}.sc-a{grid-area:sca}
@@ -512,7 +512,7 @@ html:has(#mbg){overflow:hidden;scrollbar-gutter:stable}   /* під відкри
     <img class="t-hero-art" src="assets/themes/ucl-trophy.webp" width="511" height="420" alt="" aria-hidden="true" decoding="async">
     <div class="wrap">
       <div>
-        <div class="id-eyebrow">BoBet</div>
+        <div class="id-eyebrow" id="root-name">BoBet</div>
         <h1 class="id-title">Champions League</h1>
       </div>
       <div class="id-user">
@@ -698,6 +698,9 @@ const dayWords = (t) => String(t ?? '')
   .replace(/у цьому вікенді/gi, 'цього ігрового дня')
   .replace(/(у|в) вікенді/gi, (m, a) => (a === a.toUpperCase() ? 'В' : 'в') + ' ігровому дні')
   .replace(/вікендів/gi, 'ігрових днів')
+  .replace(/вікендах/gi, 'ігрових днях').replace(/вікендам(?!и)/gi, 'ігровим дням').replace(/вікендами/gi, 'ігровими днями')
+  .replace(/юнітів/gi, 'штук').replace(/юніт(?![а-яіїєґ])/gi, 'буст')
+  .replace(/Обрав один — Автопілот не спрацює[^\n]*/, 'Обрав один — додай другий або зніми Автопілот, інакше день не підтвердиться.')
   .replace(/вікенд(а|у)(?![а-яіїєґ])/gi, 'ігрового дня')
   .replace(/вікенді(?![а-яіїєґ])/gi, 'ігровому дні')
   .replace(/вікенд(?![а-яіїєґ])/gi, 'ігровий день')
@@ -907,6 +910,7 @@ function renderRoots(){
   $('roots').innerHTML = S.roots.map(r =>
     `<button class="chip" data-root="${esc(r.key)}" aria-current="${r === S.root}">${esc(r.title)}</button>`).join('');
   $('roots').querySelectorAll('button').forEach(b => { b.onclick = () => setRoot(b.dataset.root); });
+  centerActive($('roots'));
   put();
 }
 
@@ -917,6 +921,7 @@ async function setRoot(key, pick = {}){
   S.adm = newAdm();
   $('btn-board').href = BOARD_PAGE + '?t=ucl&root=' + encodeURIComponent(r.key);   // Борда відкриває ТОЙ САМИЙ Турнір
   document.title = r.title + ' · BoBet (STAGE)';
+  $('root-name').textContent = S.roots.length > 1 ? r.title : 'BoBet';      // 27.12: без назви на телефоні не видно, який Турнір відкрито
   renderRoots();
   await setStage((S.stages.find(s => s.key === pick.stage) || await defaultStage()).key, pick.tab);
 }
@@ -1381,7 +1386,7 @@ async function loadGameweek(gwId){
   const gw = S.gameweeks.find(g => g.gameweek_id === gwId) || S.gw;
   const rOn = dayRivals(gw), sOn = dayStyle(gw), none = Promise.resolve({ data: [] });
   const me = S.me.participant_id;
-  const [mb, cf, st, rp, rs, sbd, sop, sst, mvb] = await needAll([
+  const [mb, cf, st, rp, rs, sbd, sop, sst, mvb, rpl] = await needAll([
     sb.from('match_board').select('*').eq('gameweek_id', gwId),
     sb.from('confirmation_board').select('*').eq('gameweek_id', gwId),
     sb.from('my_boost_stock').select('*').eq('participant_id', me),
@@ -1395,7 +1400,9 @@ async function loadGameweek(gwId){
     sOn ? sb.from('style_board').select('*').eq('tournament_id', S.stage.id).eq('participant_id', me) : none,
     // MVP дня (664): RLS показує нагороди лише відкритого дня; поки день не закрито — порожньо.
     S.hasMvp ? sb.from('mvp_board').select('*').eq('gameweek_id', gwId) : none,
+    rOn ? sb.from('participants').select('id,display_name,left_at').eq('tournament_id', S.stage.id) : none,
   ]);
+  S.rivalPool = rpl.data || [];
   S.mvpRows = mvb.data || [];
   S.rivalPairs = rp.data || [];
   S.myRivalsStage = rs.data || [];
@@ -1474,7 +1481,9 @@ const BOOST_COLORS = {
 const boostColor = (c) => BOOST_COLORS[c] || '#9fb0e6';
 const typeOf = (c) => S.boostTypes.find(x => x.code === c) || { code: c, title: c, description: '' };
 const priceOf = (c) => { const p = S.prices.find(x => x.boost_code === c); return p ? p.price : 0; };
-const maxUnitsOf = (c) => { const p = S.prices.find(x => x.boost_code === c); return p && p.max_units != null ? p.max_units : null; };
+const maxUnitsOf = (c) => { const p = S.prices.find(x => x.boost_code === c), m = p && p.max_units != null ? p.max_units : null;
+  const d = c === 'autopilot' ? S.gameweeks.filter(boostDayPossible).length : 0;      // на день — лише один, тож більше, ніж днів із бустами, купувати марно
+  return d ? Math.min(d, m ?? d) : m; };
 function payoutOf(code){
   const rows = S.payouts.filter(x => x.boost_code === code);
   const r = rows.find(x => x.tournament_id === S.stage.id) || rows.find(x => x.tournament_id == null);
@@ -1547,6 +1556,18 @@ function boostLeftover(){
 // 21.12 (правка Богдана, за зразком планувальника Squad): попередження ЗАЗДАЛЕГІДЬ, що всі бусти мають бути витрачені до останнього «бустового»
 // дня етапу. 📅 — лишилось ≤3 ігрових днів із бустами (рахуючи цей), а в запасі ще є; ⚠️ — місць на матчах уже НЕ вистачає на все (частина згорить);
 // 🏁 — це останній день, кабінет не підтвердить без бустів. Лише підказка: сам замок на останньому дні — boostLeftover()/todo().
+// 820: Автопілот — один на ігровий день. left — у запасі після цього дня; later — наступних днів, куди його ще можна поставити; today — сьогодні можна, але не поставлено.
+function apPlan(){
+  const units = S.stock.filter(u => u.boost_code === 'autopilot'), last = lastBoostGw(), set = S.ap.picks.length === 2;
+  if (!S.gw || !last || S.extra || S.gw.number > last) return { left: 0, later: 0, today: false };
+  const taken = new Set(units.filter(u => u !== S.ap.unit).flatMap(u => u.autopilot_candidates || []).map(id => mmOf(id).gw));
+  const left = units.filter(u => u.status === 'in_stock' || u === S.ap.unit).length - (set ? 1 : 0);
+  const room = (g) => { const ms = gwMatches(g); return !ms.length || ms.filter(([id]) => boostSlotOk(id)).length >= 2; };      // пар ще немає — день буде
+  const later = S.gameweeks.filter(g => g.number > S.gw.number && g.number <= last && boostDayPossible(g) && room(g) && !taken.has(g.gameweek_id)).length;
+  const free = S.matches.filter(m => boostSlotOk(m.match_id) && (S.ap.picks.includes(m.match_id) || !(S.myPred[m.match_id] || {}).boost)).length;
+  return { left, later, today: !set && !!S.ap.unit && free >= 2 };
+}
+const apBurnText = (n) => `${n > 1 ? `Автопілоти ×${n} згорять` : 'Один Автопілот згорить'}: на ігровий день працює лише один, а днів для нього більше не лишилось.`;
 function boostPlan(){
   if (!S.prices.length || !S.gw || !S.stage || S.stage.is_general) return null;
   const last = lastBoostGw();
@@ -1555,22 +1576,25 @@ function boostPlan(){
   const used = boostUsedNow();
   const left = {};                       // скільки юнітів кожного коду ще лишається ПІСЛЯ того, що вже розкладено на цьому дні
   for (const code of Object.keys(free)) { const k = free[code].length - (used[code] || 0); if (k > 0) left[code] = k; }
-  const apLeft = (S.ap.unit && S.ap.unit.status === 'in_stock' && S.ap.picks.length < 2) ? 1 : 0;
+  const ap = apPlan(), apLeft = ap.left;
   const total = Object.values(left).reduce((a, b) => a + b, 0) + apLeft;
   if (!total) return null;
   // Місця: вільні матчі сьогодні + усі матчі наступних бустових днів до кінця етапу (Overtime — лише матчі з можливим ET).
   const todaySlots = S.matches.filter(m => boostSlotOk(m.match_id) && !(S.myPred[m.match_id] || {}).boost && !S.ap.picks.includes(m.match_id));
-  let totCap = todaySlots.length, etCap = todaySlots.filter(m => mmOf(m.match_id).et).length, apDays = todaySlots.length >= 2 ? 1 : 0, daysLeft = 1, unknown = false;
+  let totCap = todaySlots.length, etCap = todaySlots.filter(m => mmOf(m.match_id).et).length, daysLeft = 1, unknown = false;
   for (const g of S.gameweeks.filter(x => x.number > S.gw.number && x.number <= last)) {
     if (!boostDayPossible(g)) continue;
     const sl = gwMatches(g).filter(([id]) => boostSlotOk(id));
     if (!sl.length) { daysLeft++; unknown = true; continue; }   // пари ще невідомі: день буде, але скільки в ньому місць — не знаємо
-    daysLeft++; totCap += sl.length; etCap += sl.filter(([, m]) => m.et).length; if (sl.length >= 2) apDays++;
+    daysLeft++; totCap += sl.length; etCap += sl.filter(([, m]) => m.et).length;
   }
   const nonAp = total - apLeft;
-  const burn = !unknown && ((left.overtime || 0) > etCap || nonAp > totCap || apLeft > apDays);
-  const items = Object.entries(left).map(([c, k]) => `${typeOf(c).title} ×${k}`).concat(apLeft ? ['Автопілот ×1'] : []).join(', ');
-  if (S.gw.number === last) return boostLeftover() > 0 ? { kind: 'last', html: `🏁 <b>Останній день із бустами — використай усі.</b> Без цього кабінет не дасть підтвердити. У запасі: <b>${esc(items)}</b>.` } : null;
+  const burn = !unknown && ((left.overtime || 0) > etCap || nonAp > totCap);
+  const apLost = apLeft - ap.later - (ap.today ? 1 : 0);
+  const items = Object.entries(left).map(([c, k]) => `${typeOf(c).title} ×${k}`).concat(apLeft ? ['Автопілот ×' + apLeft] : []).join(', ');
+  if (S.gw.number === last) return boostLeftover() > 0 ? { kind: 'last', html: `🏁 <b>Останній день із бустами — використай усі.</b> Без цього кабінет не дасть підтвердити. У запасі: <b>${esc(items)}</b>.${apLost > 0 ? ' ' + apBurnText(apLost) : ''}` } : apLost > 0 ? { kind: 'burn', html: `⚠️ ${apBurnText(apLost)}` } : null;
+  if (apLost > 0) return { kind: 'burn', html: `⚠️ <b>${apLost > 1 ? `Автопілоти ×${apLost} згорять` : 'Один Автопілот згорить'}.</b> На один ігровий день працює лише один, у запасі їх ${apLeft}, а днів для них ${ap.later + (ap.today ? 1 : 0) ? `лишилось ${ap.later + (ap.today ? 1 : 0)}` : 'не лишилось'}.` };
+  if (apLeft && ap.today && apLeft > ap.later) return { kind: 'burn', html: `⚠️ <b>Постав Автопілот сьогодні.</b> У запасі їх ${apLeft}, на один ігровий день працює лише один, а після цього дня для них ${ap.later ? `лишиться ${plur(ap.later, 'день', 'дні', 'днів')}` : 'днів не лишиться'}. Не поставиш зараз — один згорить.` };
   if (burn) return { kind: 'burn', html: `⚠️ <b>Усе не вмістиш.</b> У запасі: <b>${esc(items)}</b>, а місць на матчах до кінця етапу менше — частина згорить. Став якомога більше вже зараз; на останньому дні етапу без усіх бустів підтвердити не вийде.` };
   if (daysLeft <= 3) return { kind: 'soon', html: `📅 <b>До кінця етапу ${plur(daysLeft, 'ігровий день', 'ігрові дні', 'ігрових днів')} із бустами (з цим).</b> У запасі ще: <b>${esc(items)}</b>. Усі бусти мають бути використані — на останньому дні кабінет не підтвердить без них, тож розкладай уже зараз.` };
   return null;
@@ -1626,7 +1650,8 @@ function todo(){
   const dpGap = liveMatches().filter(m => { const p = S.myPred[m.match_id]; return p && p.boost === 'double_predict' && (p.home2 == null || p.away2 == null); }).length;
   if (dpGap) gaps.push(`другий рахунок для Double Predict${dpGap > 1 ? ` ×${dpGap}` : ''}`);
   for (const m of liveMatches().filter(scoreOff)) gaps.push(`виправити рахунок ${m.home_team} — ${m.away_team} (від 0 до ${MAX_SCORE})`);
-  if (dayRivals(S.gw) && !S.rivalPairs.some(r => r.chooser_id === S.me.participant_id)) gaps.push('суперник у Rivals');
+  if (dayRivals(S.gw) && rivalNames().length && !S.rivalPairs.some(r => r.chooser_id === S.me.participant_id)) gaps.push('суперник у Rivals');
+  if (S.ap.unit && S.ap.picks.length === 1) gaps.push('другий матч для Автопілота (або зніми його)');
   if (dayStyle(S.gw) && !S.styleOptions.some(o => o.is_current)) gaps.push('тренерський стиль');
   const left = boostLeftover();
   if (left) gaps.push(`використати всі бусти (${left} у запасі)`);
@@ -2016,7 +2041,8 @@ function setBoost(id, code){
   // Матч з буста не може бути кандидатом Автопілота.
   if (code) {
     const i = S.ap.picks.indexOf(id);
-    if (i >= 0) { S.ap.picks.splice(i, 1); apStore(); }
+    if (i >= 0) { S.ap.picks.splice(i, 1); apStore(); const m = S.matches.find(x => x.match_id === id);
+      flash('', `${m.home_team} — ${m.away_team} більше не кандидат Автопілота: на матчі може бути лише один буст. ${S.ap.picks.length ? 'Обери Автопілоту інший матч або зніми його.' : 'Автопілот знято.'}`); }
   }
   collectScores();               // пише чернетку разом із бустом
   renderBoostPickers();
@@ -2038,7 +2064,7 @@ function renderApBar(){
       <div>
         <b style="color:var(--bc)">Автопілот</b>
         <div class="mech-note" style="margin:3px 0 0">Обери два матчі — система сама подвоїть той, де вийде більше очок.${
-          S.ap.count > 1 ? ` На один ігровий день працює лише <b>один</b> Автопілот — у тебе куплено ${S.ap.count}.` : ''}</div>
+          S.ap.count > 1 ? ` На один ігровий день працює лише <b>один</b> Автопілот. У тебе куплено ${S.ap.count}, тож це різні ігрові дні.` : ''}</div>
       </div>
       <div class="big" aria-label="обрано матчів">${n}/2</div>
     </div>
@@ -2083,6 +2109,9 @@ function paintApTargets(){
         const on = S.ap.picks.includes(m.match_id);
         host.innerHTML = `<button type="button" class="bchip${on ? ' on' : ''}" style="--bc:${boostColor('autopilot')}" aria-pressed="${on}">${on ? '✓ Кандидат Автопілота' : 'Обрати кандидатом Автопілота'}</button>`;
         host.firstElementChild.onclick = () => toggleApPick(m.match_id, true);
+      } else if (S.ap.picks.includes(m.match_id) && !S.ap.frozen) {      // 27.12: вибір закрито — на картці видно, що матч кандидат, і зняти його можна тут же
+        host.innerHTML = `<span class="bchip static" style="--bc:${boostColor('autopilot')}">Кандидат Автопілота</span> <button type="button" class="bchip" style="--bc:var(--t-text-3)" aria-label="Зняти з кандидатів Автопілота: ${esc(m.home_team)} — ${esc(m.away_team)}">зняти</button>`;
+        host.lastElementChild.onclick = () => toggleApPick(m.match_id);
       } else {
         host.innerHTML = '';
       }
@@ -2119,6 +2148,8 @@ function duelTotals(){
 
 // Повтор суперника (805) — правило Squad, як на сервері (_rival_repeat_ok): R днів із Rivals в етапі, N суперників у своїй лізі,
 // D = max(0, R − N) повторів на етап, одного — не більше ceil(R / N) разів. R ≤ N → кожного лише раз.
+// Кого можна обрати: усі, хто грає в етапі (своя ліга). Той самий набір, що на сервері: _rival_repeat_ok і _cnstr_confirm_gaps (820). Нікого → суперник не потрібен.
+const rivalNames = () => (S.rivalPool || []).filter(p => p.id !== S.me.participant_id && !p.left_at && lgOf(p.display_name) === lgOf(S.me.display_name)).map(p => p.display_name).sort((a, b) => a.localeCompare(b, 'uk'));
 function rivalRule(R, N, used, pick){
   const D = Math.max(0, R - N), max = N ? Math.max(1, Math.ceil(R / N)) : 1;
   const left = Math.max(0, D - Object.values(used).reduce((a, d) => a + d.length - 1, 0));
@@ -2150,7 +2181,7 @@ function renderRivalBox(open){
   const rivalGot = (S.myRivalsStage || []).reduce((a, r) => a + (r.points || 0), 0);
   const usedGw = {};
   S.myRivalsStage.filter(r => r.gameweek_id !== S.gw.gameweek_id).sort((a, b) => a.gameweek_number - b.gameweek_number).forEach(r => { (usedGw[r.rival_name] = usedGw[r.rival_name] || []).push(r.gameweek_number); });
-  const candidates = (S.checks || []).filter(c => c.participant_id !== S.me.participant_id && lgOf(c.display_name) === lgOf(S.me.display_name)).map(c => c.display_name);      // суперник — лише зі своєї ліги (697)
+  const candidates = rivalNames();      // суперник — лише зі своєї ліги (697)
   const rule = rivalRule(rivalDays, candidates.length, usedGw, myPick && myPick.rival_name);
 
   let inner = `<div class="mech-h"><b>⚔️ Rivals · дуель ігрового дня</b>
@@ -2166,6 +2197,8 @@ function renderRivalBox(open){
       ? `<div class="opts"><button class="opt on" disabled>${esc(myPick.rival_name)}</button></div>`
       : `<p class="dim" style="margin:0">Суперника на цей день ти не обрав.</p>`;
     inner += `<div class="mech-line">${esc(why)}</div>`;
+  } else if (!candidates.length) {
+    inner += `<p class="dim" style="margin:0">Обирати поки нема кого: ${lgOn() ? 'у твоїй лізі' : 'у складі'} більше нікого. День можна підтвердити й без суперника.</p>`;
   } else {
     const chips = candidates.map(n => {
       const isMine = myPick && myPick.rival_name === n;
@@ -2355,14 +2388,15 @@ function reviewAndSave(){
       <span class="s">${p.home}:${p.away}${p.boost === 'double_predict' && p.home2 != null ? ` / ${p.home2}:${p.away2}` : ''}</span></div>`;
   }).join('');
 
-  if (dayRivals(S.gw)) {
+  if (dayRivals(S.gw) && rivalNames().length) {
     const r = S.rivalPairs.find(x => x.chooser_id === S.me.participant_id);
     body += `<div class="rev-line" style="margin-top:12px"><span>⚔️ Суперник</span><span class="s">${r ? esc(r.rival_name) : '—'}</span></div>`;
   }
   // На відміну від суперника, стиль ФІКСУЄТЬСЯ цим підтвердженням — тут остання нагода передумати.
   const stl = (S.styleOptions || []).find(o => o.is_current);
   if (stl) body += `<div class="rev-line"><span>👔 Стиль</span><span class="s">${esc(stl.title)}</span></div>`;
-  if (apPicks.length === 1) body += `<div class="msg err" style="margin:12px 0 0">Автопілот обрано лише на один матч — йому потрібні два. Якщо підтвердиш так, Автопілот не спрацює, а юніт лишиться вільним для іншого дня.</div>`;
+  const apW = apPlan(), apGone = apW.left - apW.later;      // після підтвердження сьогодні вже нічого не поставиш
+  if (apGone > 0) body += `<div class="msg err" style="margin:12px 0 0">${esc(apBurnText(apGone))}${apW.today ? ' Постав його зараз, поки день не підтверджено.' : ''}</div>`;
   const apNoScore = apPicks.filter(id => !filled.some(m => m.match_id === id));
   if (apNoScore.length) body += `<div class="msg err" style="margin:12px 0 0">Кандидат Автопілота без прогнозу — подвоювати буде нічого.</div>`;
 
@@ -2416,6 +2450,14 @@ function reviewAndSave(){
 //  BONUS (у т.ч. «Хто пройде далі» в KPO — звичайні питання типу choice)
 // =====================================================================
 // Відповіді в додатковий час (695): вибір лишається на екрані, а в базу йде однією кнопкою після перевірки — кожна зміна стає записом для всіх.
+const numBad = (v) => v !== '' && !/^\d{1,3}$/.test(v);
+function numCheck(f){
+  const bad = numBad(f.value.trim()), n = f.nextElementSibling, has = n && n.classList.contains('num-bad');
+  if (bad) f.setAttribute('aria-invalid', 'true'); else f.removeAttribute('aria-invalid');
+  if (bad && !has) f.insertAdjacentHTML('afterend', '<div class="res no num-bad" role="alert">Потрібне ціле число від 0 до 999, без коми й мінуса.</div>');
+  if (!bad && has) n.remove();
+  return !bad;
+}
 function bonusExtraBind(list){
   const v = $('view'), idOf = (q) => q['питання_id'], norm = (x) => String(x ?? '').trim(), eq = (a, b) => norm(a).toLowerCase() === norm(b).toLowerCase();
   const changed = () => list.filter(q => norm(S.xAns[idOf(q)]) && !eq(S.xAns[idOf(q)], q['моя_відповідь']));
@@ -2432,7 +2474,7 @@ function bonusExtraBind(list){
       paint();
     }; });
     const f = v.querySelector(`[data-num="${id}"],[data-txt="${id}"]`);
-    if (f) f.oninput = () => { if (f.dataset.num) f.value = f.value.replace(/[^\d]/g, ''); S.xAns[id] = f.value; paint(); };
+    if (f) f.oninput = () => { S.xAns[id] = !f.dataset.num || numCheck(f) ? f.value : ''; paint(); };
   }
   paint();
   $('bx-save').onclick = () => {
@@ -2620,7 +2662,7 @@ async function viewBonus(){
   const answerNow = (q) => {
     const id = q['питання_id'];
     const f = $('view').querySelector(`[data-num="${id}"], [data-txt="${id}"]`);
-    return String(f ? f.value : (q['моя_відповідь'] || '')).trim();
+    return f && f.dataset.num && numBad(f.value.trim()) ? '' : String(f ? f.value : (q['моя_відповідь'] || '')).trim();
   };
   const refreshBonusConfirm = () => {
     const miss = openQ.filter(q => !answerNow(q)).length;
@@ -2666,10 +2708,10 @@ async function viewBonus(){
   });
   $('view').querySelectorAll('[data-num]').forEach(inp => {
     if (!mineToo(inp)) return;
-    inp.oninput = () => { inp.value = inp.value.replace(/[^\d]/g, ''); refreshBonusConfirm(); };
+    inp.oninput = () => { numCheck(inp); refreshBonusConfirm(); };
     inp.onblur = async () => {
       const bet = inp.dataset.num, val = inp.value.trim(), q = S.bonus.find(x => x['питання_id'] === bet);
-      if (!val || (q && String(q['моя_відповідь'] || '') === val)) return;
+      if (!val || numBad(val) || (q && String(q['моя_відповідь'] || '') === val)) return;
       await save(bet, val, q);
     };
   });
@@ -2823,16 +2865,16 @@ function drawDraft(host, ds, stock){
       const items = Object.entries(state).filter(([, q]) => q > 0);
       const body = items.map(([c, q]) => `<div class="rev-line"><span>${esc(typeOf(c).title)} × ${q}</span><span class="s">${priceOf(c) * q}</span></div>`).join('')
         + `<div class="rev-line" style="border:none;margin-top:8px"><span><b>Разом</b></span><span class="s">${spent()} з ${budget}</span></div>`;
-      showModal('Підтвердити Boosts', body + `<p style="margin:12px 0 0;color:var(--t-danger)">Це остаточно. Після підтвердження змінити Boosts не можна — тільки через адміна.</p>`, 'Так, фіксую', async () => {
+      showModal('Підтвердити Boosts', body + (state.autopilot > 1 ? `<div class="msg" style="margin:12px 0 0">Автопілот × ${state.autopilot} — це ${plur(state.autopilot, 'різний ігровий день', 'різні ігрові дні', 'різних ігрових днів')}: на один день працює лише один.</div>` : '') + `<p style="margin:12px 0 0;color:var(--t-danger)">Це остаточно. Після підтвердження змінити Boosts не можна — тільки через адміна.</p>`, 'Так, фіксую', async () => {
         const { error } = await sb.rpc('submit_draft', { p_tournament: S.stage.id, p_items: items.map(([code, qty]) => ({ code, qty })) });
         if (error) throw error;
-        const { data: msg, error: e2 } = await sb.rpc('confirm_draft', { p_tournament: S.stage.id });   // друга дія — власне замок (45)
+        const { error: e2 } = await sb.rpc('confirm_draft', { p_tournament: S.stage.id });   // друга дія — власне замок (45)
         if (e2) throw e2;
         if (S.stageDots) S.stageDots.boosts_todo = false;
         S.draftConfirmed = true;
         closeModal();
         await go('boosts');
-        flash('ok', msg || 'Boosts зафіксовано.');
+        flash('ok', `Boosts зафіксовано: ${plur(items.reduce((a, [, q]) => a + q, 0), 'буст', 'бусти', 'бустів')} за ${spent()} з ${budget}. Розкладеш їх по матчах, коли робитимеш прогнози.`);
       });
     };
   }
@@ -3818,6 +3860,7 @@ async function admPeopleHtml(){
   return (P.lock ? `<div class="msg">${esc(P.lock)}.</div>` : '') + `<div class="card"><div class="adm-day-h"><h2>Склад: ${plur(n, 'людина', 'людини', 'людей')}</h2>
       ${P.lock ? '' : '<button type="button" class="btn sm" id="pp-add">Додати людину</button>'}</div>
     <p class="dim" style="margin:0;font-size:14.5px">Заходили в кабінет: ${been} з ${n}.${off.length ? ` Не грають: ${off.length}.` : ''}</p>${
+      act.some(p => !p.email) ? `<p class="award" style="margin:10px 0 0;font-size:14.5px">Без пошти: ${act.filter(p => !p.email).map(p => esc(p.name)).join(', ')}. У кабінет без неї не зайти, і в «Підтвердили … з …» таких не рахуємо. Впиши її кнопкою «Змінити пошту».</p>` : ''}${
       quiet.length ? `<p class="award" style="margin:10px 0 0;font-size:14.5px" id="pp-quiet">Пропускають дні поспіль: ${quiet.map(p => `${esc(p.name)} (${p.missed})`).join(', ')}.</p>` : ''}${!lg ? '' : `
     <p style="margin:10px 0 0;font-size:14.5px">${lg.map(l => `<b>${esc(l.title)}</b> — ${l.people}`).join(' · ')}</p>
     ${P.lock ? '' : `<p class="note-p" style="margin-top:6px">${esc(P.league_lock || 'Перевести людину в іншу лігу можна до першого внесеного рахунку')}.</p>`}`}</div>${
@@ -3864,7 +3907,7 @@ function admPHtml(p, P){
   }
   return `<details class="bq fold" data-fold="${p.id}"${S.adm.open.has(p.id) ? ' open' : ''}><summary><span class="q">${esc(p.name)}${p.admin ? ' <span class="faint">· адмін</span>' : ''}</span>
       <span class="mini">${L ? `<span class="faint">не грає з ${dayMon(L.at)}</span>` : longGone(p) ? `<span class="todo">пропуск ${times(p.missed)} поспіль</span>`
-        : `<span class="${p.seen_at ? 'faint' : 'todo'}">${esc(admPSeen(p))}</span>`}</span></summary><div class="fold-in">
+        : `<span class="${p.seen_at && p.email ? 'faint' : 'todo'}">${p.email ? esc(admPSeen(p)) : 'без пошти'}</span>`}</span></summary><div class="fold-in">
     ${L ? `<div class="adm-line"><b>Не грає з ${esc(fmtWhen(L.at))}.</b> ${L.mode === 'keep' ? 'Місце з набраними очками лишається.' : 'Без місця: решта рахується без цієї людини.'}${L.reason ? ` Причина: ${esc(L.reason)}.` : ''}</div>${
       w && L.block ? `<div class="adm-line">Повернути поки не можна. ${esc(L.block)}.</div>` : ''}` : ''}
     ${longGone(p) ? `<div class="msg" style="margin:10px 0 0">Пропуск ${times(p.missed)} поспіль. Напиши людині або виведи її з Турніру.</div>` : ''}
@@ -3949,6 +3992,7 @@ function admPFix(p, d){
     // Скільки буста є на цей день: вільні в наборі + ті, що вже стоять на матчах цього дня (Автопілот — рівно на два матчі).
     const room = {}; for (const s of F.stock) room[s.code] = s.free * (s.code === 'autopilot' ? 2 : 1);
     for (const m of F.matches) if (m.boost) room[m.boost] = (room[m.boost] || 0) + 1;
+    if (room.autopilot) room.autopilot = 2;                                // на день — лише один Автопілот (820)
     const codes = boostOrder(Object.keys(room).filter(c => room[c] > 0)), late = !countdown(F.deadline_at), st = F.style;
     const boostSel = (m) => codes.length && (m.boosts || m.boost) ? `<select class="txt" data-k="boost" aria-label="Буст на матч ${esc(m.match)}"><option value="">Без буста</option>${codes.filter(c => c !== 'overtime' || m.et_possible || m.boost === c).map(c =>
       `<option value="${c}"${m.boost === c ? ' selected' : ''}>${esc(typeOf(c).title)}</option>`).join('')}</select>` : '';
@@ -3984,7 +4028,7 @@ function admPFix(p, d){
         r.list.push({ match_id: m.match_id, home: now.h, away: now.a, home2: now.h2, away2: now.a2, boost, was: m.was || '' });
         r.lines.push(wasNow(m.match, m.was, scoreText(now)));
       }
-      for (const c of Object.keys(used)) if (used[c] > (room[c] || 0)) r.gaps.push(`${typeOf(c).title}: у наборі на цей день є лише ${c === 'autopilot' ? (room[c] || 0) / 2 : room[c] || 0}, зніми зайвий`);
+      for (const c of Object.keys(used)) if (used[c] > (room[c] || 0)) r.gaps.push(c === 'autopilot' ? 'на один день — лише один Автопілот (два матчі), зніми зайвий' : `${typeOf(c).title}: у наборі на цей день є лише ${room[c] || 0}, зніми зайвий`);
       if (used.autopilot && used.autopilot % 2) r.gaps.push('Автопілот ставиться рівно на два матчі');
       if (st && $('fx-style').value && $('fx-style').value !== (st.code || '')) { r.style = $('fx-style').value; r.lines.push(wasNow('Стиль', (st.options.find(o => o.code === st.code) || {}).title, st.options.find(o => o.code === r.style).title, 'style')); }
       if ($('fx-ok') && $('fx-ok').checked) { r.ok = true; r.lines.push('День зарахується підтвердженим'); if (none.length) r.gaps.push(`щоб зарахувати день, внеси прогноз на кожен матч (бракує: ${none.length})`); }
