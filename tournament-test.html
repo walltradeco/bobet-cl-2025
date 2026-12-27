@@ -371,8 +371,8 @@ details.bex > div{margin-top:8px;font-size:13.5px;color:var(--t-text-2);white-sp
 .adm-form label:first-child{margin-top:0}
 .adm-form .txt{max-width:none;margin-top:6px}
 .adm-form textarea.txt{height:auto;min-height:76px;padding:11px 14px;line-height:1.4;resize:vertical;font-family:inherit}
-.adm-form .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
-.adm-form .two,.adm-form [data-for]{margin-top:14px}
+.adm-form .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end;column-rule:none}
+.adm-form .two,.adm-form [data-for],.adm-form div[data-rp]{margin-top:14px}
 .adm-form .two label{margin-top:0}
 .adm-form .opts{margin-top:6px}
 .adm-form .ck{display:flex;align-items:center;gap:10px;min-height:44px}
@@ -3584,7 +3584,7 @@ async function admBonusHtml(){
       ${P.add_block ? '' : '<button type="button" class="btn sm" id="q-add">Додати питання</button>'}</div>
     <p class="dim" style="margin:0;font-size:14.5px">${esc(P.lock || [ready.length ? `Підказка готова, можна вносити: ${ready.length}` : '', wait.length > ready.length ? `чекають відповіді: ${wait.length - ready.length}` : '',
       !wait.length && qs.some(q => !q.answer) ? 'учасники ще відповідають' : ''].filter(Boolean).map((x, i) => i ? x : cap(x)).join('; ') || 'Усе внесено')}.</p>
-    ${[qs.some(q => q.tie) ? '«Хто пройде далі» вноситься саме, щойно пару зіграно. Те, що внесеш або скасуєш вручну, автоматика не змінює.' : '', P.add_block && !P.lock ? cap(P.add_block) + '.' : '']
+    ${[qs.some(q => q.tie || q.rule) ? `${[qs.some(q => q.tie) ? '«Хто пройде далі»' : '', qs.some(q => q.rule) ? 'питання з позначкою «вносить система»' : ''].filter(Boolean).join(' і ')}: відповідь зʼявляється сама, щойно стає остаточною. Те, що внесеш або скасуєш вручну, автоматика не змінює.` : '', P.add_block && !P.lock ? cap(P.add_block) + '.' : '']
       .filter(Boolean).map(x => `<p class="note-p">${esc(x)}</p>`).join('')}
     ${n ? `<div class="cap" style="margin:14px 0 8px">Зафіксували всі питання · ${done} з ${n}</div><div class="checks">${[...P.people].sort((a, b) => left(a) - left(b)).map(p => { const l = left(p), u = qs.filter(q => !q.saved.includes(p)).length;
       return `<span class="chk ${l ? (u < qs.length ? 'part' : 'no') : 'yes'}"><b aria-hidden="true">${l ? '○' : '✓'}</b>${esc(p)}${l ? ` <span class="tiny">${u ? 'лишилось ' + u : 'не зафіксовано'}</span>` : ''}</span>`; }).join('')}</div>` : ''}</div>`;
@@ -3608,16 +3608,21 @@ function admQHtml(q, P){
     : `<input class="txt" data-an="${q.id}" ${q.kind === 'number' ? 'inputmode="numeric"' : ''} value="${esc(pick[0] || '')}" placeholder="${q.kind === 'number' ? 'число' : 'відповідь'}" aria-label="Правильна відповідь" ${dis}>`;
   const saved = q.saved.filter(p => !q.locked.includes(p)), none = P.people.filter(p => !q.locked.includes(p) && !q.saved.includes(p));
   return `<details class="bq fold" data-fold="${q.id}"${A.open.has(q.id) || P.questions.length === 1 ? ' open' : ''}><summary><span class="q">${esc(q.question)}</span><span class="mini">${mini}</span></summary><div class="fold-in">
-    <div class="meta">${esc(admKind(q))}${q.block ? '' : ` · відповіді приймали до ${esc(fmtDeadline(q.deadline_at))}`}</div>
+    <div class="meta">${esc(admKind(q))}${q.rule ? ' · відповідь вносить система' : ''}${q.block ? '' : ` · відповіді приймали до ${esc(fmtDeadline(q.deadline_at))}`}</div>
     ${q.answer ? `<div class="adm-line">Правильна відповідь: <b>${esc(q.answer)}</b> — ${auto ? 'внеслась сама' : 'внесено вручну' + (q.who ? ': ' + esc(q.who) : '')}${q.marked_at ? ', ' + esc(fmtWhen(q.marked_at)) : ''}. Влучили: ${q.hits}.</div>` : ''}
     ${q.source === 'held' ? '<div class="adm-line">Відповідь скасовано вручну, тож сама вона вже не внесеться.</div>' : ''}
     ${q.hint ? `<div class="adm-line">Підказка${q.hint.final ? '' : ', поки не остаточна'}: ${hint && hint.join(' / ') !== q.answer ? `<b>${esc(hint.join(' / '))}</b> · ` : ''}${esc(q.hint.note)}</div>` : ''}
+    ${q.rule ? `<div class="adm-line">Формула: ${esc(admRule(q.rule, P))}.${q.rule.problem ? ` <b>Не працює: ${esc(q.rule.problem)}. Зміни питання або внеси відповідь сам.</b>` : ''}</div>` : ''}
     ${q.block ? `<div class="adm-line">${esc(cap(q.block))}.</div>` : control}
     <div class="adm-acts">${q.block ? '' : `<button type="button" class="btn primary" data-aset="${q.id}" disabled>${q.answer ? 'Змінити' : 'Внести'}</button>${q.answer ? `<button type="button" class="btn ghost" data-aclr="${q.id}">Скасувати відповідь</button>` : ''}`}
       ${q.tie || P.lock || q.kind === 'text' ? '' : `<button type="button" class="btn ghost" data-qed="${q.id}">Змінити питання</button>${q.rules_block ? '' : `<button type="button" class="btn ghost" data-qdel="${q.id}">Видалити</button>`}`}</div>
     <div class="adm-people">${[['Зафіксували', q.locked], ['Відповіли, але не зафіксували', saved], ['Без відповіді', none]].filter(x => x[1].length)
       .map(([l, a]) => `<div>${l} · ${a.length}: ${a.map(esc).join(', ')}</div>`).join('') || '<div>У складі ще нікого немає.</div>'}</div></div></details>`;
 }
+
+// Формула словами: «від N» → число, клуби — через тире
+const admRule = (r, P) => { const p = r.params || {}, t = (r.title || ((P.rules || []).find(x => x.code === r.kind) || {}).title || r.kind).replace('від N', 'від ' + (p.n || 'N'));
+  return t + (p.a ? ': ' + [p.a, p.b].filter(Boolean).join(' — ') : ''); };
 
 const admQ = (id) => S.adm.bonus.questions.find(q => q.id === id);
 const admQLine = (q, val) => `<div class="rev-line adm"><div>${esc(q.question)}</div><div class="s">${val}</div></div>`;
@@ -3673,14 +3678,15 @@ function admAnswerClear(q){
   $('adm-why').focus();
 }
 
-// Нове питання або правка. Коли на питання вже відповіли чи минув перший дедлайн етапу, відкритий лише текст.
+// Нове питання або правка. Коли на питання вже відповіли чи минув перший дедлайн етапу, відкриті лише текст і формула (812).
 function admQForm(q){
   const P = S.adm.bonus, lock = q && (q.rules_block || (q.touched ? `на питання вже відповіли (людей: ${q.touched})` : null)), dis = lock ? 'disabled' : '';
-  let kind = q ? q.kind : 'yesno';
+  let kind = q ? q.kind : 'yesno', rule = q && q.rule ? q.rule.kind : '';
+  const rules = P.rules || [], rOf = () => rules.find(x => x.code === rule && x.answer_kind === kind), rp = (q && q.rule && q.rule.params) || {};
   const num = (id, l, v) => `<label>${l}<input class="txt" id="${id}" inputmode="numeric" maxlength="2" value="${esc(v ?? '')}" ${dis}></label>`;
   showModal(q ? 'Змінити питання' : 'Нове питання', admPlace(null) + `<div class="adm-form">
     ${!q && P.confirmed ? `<div class="msg err" style="margin:0 0 14px">Bonus уже зафіксували: ${P.confirmed}. Після додавання їм доведеться відповісти на нове питання й зафіксувати ще раз.</div>` : ''}
-    ${lock ? `<div class="msg" style="margin:0 0 14px">Можна поправити лише текст: ${esc(lock)}.</div>` : ''}
+    ${lock ? `<div class="msg" style="margin:0 0 14px">Можна поправити текст${rules.length ? ' і те, хто вносить відповідь' : ''}: ${esc(lock)}.</div>` : ''}
     <label>Питання<textarea class="txt" id="qf-q" maxlength="200" rows="2">${esc(q ? q.question : '')}</textarea></label>
     <div class="f">Вид відповіді<div class="opts" role="group" aria-label="Вид відповіді">${[['yesno', 'YES / NO'], ['choice', 'Вибір зі списку'], ['number', 'Число']].map(([k, l]) =>
       `<button type="button" class="opt" data-kind="${k}" ${dis}>${l}</button>`).join('')}</div></div>
@@ -3688,10 +3694,23 @@ function admQForm(q){
     <div data-for="choice"><label>Варіанти, кожен з нового рядка (від 2 до 24)<textarea class="txt" id="qf-o" rows="5" ${dis}>${esc(q && q.options ? q.options.join('\n') : '')}</textarea></label>${num('qf-c', 'Очки за правильну відповідь', q && q.kind === 'choice' ? q.points : 3)}</div>
     <div data-for="number">${num('qf-p', 'Очки за точне число', q && q.kind === 'number' ? q.points : 3)}<div class="two">${num('qf-r', 'Очки за «майже»', q && q.kind === 'number' ? q.near : 1)}${num('qf-w', 'Помилка не більше ніж на', q && q.kind === 'number' ? q.window : 1)}</div>
       <p class="note-p">Без очок за «майже» рахується лише точне число.</p></div>
+    ${rules.length ? `<div class="f" id="qf-rule"><label for="qf-r-kind">Хто вносить правильну відповідь</label><select class="txt" id="qf-r-kind"></select>
+      <div data-rp="n"><label>Від скількох голів<input class="txt" id="qf-rn" inputmode="numeric" maxlength="2" value="${esc(rp.n ?? '')}"></label></div>
+      <div data-rp="a" class="two"><label><span id="qf-ra-l">Клуб</span><input class="txt" id="qf-ra" list="qf-clubs" autocomplete="off" value="${esc(rp.a ?? '')}"></label>
+        <label data-rp="b">Другий клуб<input class="txt" id="qf-rb" list="qf-clubs" autocomplete="off" value="${esc(rp.b ?? '')}"></label></div>
+      <datalist id="qf-clubs">${(P.clubs || []).map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+      <p class="note-p" id="qf-r-note"></p></div>` : ''}
     ${q ? admReasonField('Чому змінюєш питання?') : `<p class="note-p">Відповіді приймаємо до ${esc(fmtDeadline(P.first_deadline))}.</p>`}</div>`, q ? 'Зберегти' : 'Додати', async () => {
     const val = (id) => $(id).value.trim();
     const body = { question: val('qf-q'), kind, ...(kind === 'yesno' ? { points: val('qf-y'), points_no: val('qf-n') } : kind === 'choice' ? { points: val('qf-c'), options: $('qf-o').value.split('\n') }
       : { points: val('qf-p'), near: val('qf-r'), window: val('qf-w') }) };
+    if (rules.length) {
+      const c = rOf(), params = {};
+      if (c) c.params.forEach(k => { params[k] = val({ n: 'qf-rn', a: 'qf-ra', b: 'qf-rb' }[k]); });
+      body.rule = c ? { kind: c.code, params } : null;
+      // клуби у формулі змінили, а варіанти лишились старі — нові складе база
+      if (c && c.auto && body.options && (!lock || !q) && [params.a, params.b].filter(Boolean).join('|') !== [rp.a, rp.b].filter(Boolean).join('|') && $('qf-o').value === autoOpts) body.options = [];
+    }
     if (q) {
       await admRpc('admin_bonus_question_edit', { p_bet: q.id, p_q: body, p_reason: admReason(), p_was: q.question });
       return admBonusDone('Питання змінено.');
@@ -3701,10 +3720,21 @@ function admQForm(q){
     await admBonusDone('Питання додано.' + (r.again ? ` Зафіксувати ще раз мають: ${r.again}.` : ''));
   }, 'Закрити');
   const host = $('modal-host'), paint = () => {
+    if (rules.length) {
+      const c = rOf(), sel = $('qf-r-kind');
+      sel.innerHTML = `<option value="">Вношу сам</option><optgroup label="Вносить система">${rules.filter(x => x.answer_kind === kind).map(x => `<option value="${x.code}">${esc(x.title)}</option>`).join('')}</optgroup>`;
+      sel.value = c ? c.code : '';
+      host.querySelectorAll('[data-rp]').forEach(d => { d.hidden = !c || !c.params.includes(d.dataset.rp); if (d.classList.contains('two')) d.style.display = d.hidden ? 'none' : ''; });
+      $('qf-ra-l').textContent = c && c.params.includes('b') ? 'Перший клуб' : 'Клуб';
+      $('qf-r-note').textContent = !c ? 'Правильну відповідь впишеш у цьому ж розділі, коли все зіграно.'
+        : `${c.about} ${c.auto && !lock ? 'Варіанти відповіді можна лишити порожніми, система складе їх сама. ' : c.code === 'country_most_qf' && (P.countries || []).length ? `Країни клубів цього Турніру: ${P.countries.join(', ')}. ` : ''}${['any_match_goaldiff', 'any_match_total', 'et_count', 'lost_first_advanced', 'more_goals'].includes(c.code) ? `Рахує матчі ${S.stage.is_general ? 'всього Турніру' : 'лише цього етапу'}. ` : ''}Свою відповідь зможеш внести завжди.`;
+    }
     host.querySelectorAll('[data-kind]').forEach(b => { b.classList.toggle('on', b.dataset.kind === kind); b.setAttribute('aria-pressed', String(b.dataset.kind === kind)); });
     host.querySelectorAll('[data-for]').forEach(d => { d.hidden = d.dataset.for !== kind; if (d.classList.contains('two')) d.style.display = d.hidden ? 'none' : ''; });
   };
   host.querySelectorAll('[data-kind]').forEach(b => { b.onclick = () => { kind = b.dataset.kind; paint(); }; });
+  const autoOpts = $('qf-o').value;
+  if (rules.length) $('qf-r-kind').onchange = (e) => { rule = e.target.value; paint(); };
   host.querySelectorAll('input[inputmode="numeric"]').forEach(i => { i.oninput = () => { i.value = i.value.replace(/[^\d]/g, ''); }; });
   paint(); $('qf-q').focus({ preventScroll: true }); host.querySelector('.modal').scrollTop = 0;
 }
@@ -4159,7 +4189,7 @@ function admPBack(p){
 // ── журнал ──
 const LOG_MAIN = ['day_unconfirm', 'boosts_unlock', 'match_cancel', 'match_restore', 'match_time', 'peek', 'person_add', 'person_remove', 'person_email', 'person_league', 'person_exit', 'person_return',
   'fix_day', 'fix_bonus', 'bonus_unlock', 'extra_give', 'extra_stop', 'extra_save',
-  'result_enter', 'result_fix', 'result_erase', 'bonus_answer', 'bonus_fix', 'bonus_erase', 'bonus_auto', 'bonus_auto_off', 'day_move', 'open', 'hide', 'finish', 'test_reset'];
+  'result_enter', 'result_fix', 'result_erase', 'bonus_answer', 'bonus_fix', 'bonus_erase', 'bonus_auto', 'bonus_auto_off', 'bonus_rule', 'day_move', 'open', 'hide', 'finish', 'test_reset'];
 // Питання Bonus пише в журнал сама база (618): показуємо додані, видалені й змінені; пари з матчів і зсув дедлайну разом із днем — лише в повному журналі
 const LOG_Q = { answer_kind: 'вид', points_if_correct: 'очки', points_no: 'очки за NO', points_near: 'очки за «майже»', near_window: 'допуск', options: 'варіанти' };
 const logQ = (j) => j.entity === 'special_bets' && (j.action === 'update' ? ['question', ...Object.keys(LOG_Q)].some(k => k in (j.after || {}))
@@ -4180,6 +4210,8 @@ function admLogText(j){
     case 'bonus_erase':  return `Bonus, відповідь скасовано: ${esc(j.ref)} — було ${esc(b.text)}`;
     case 'bonus_auto':   return `Bonus, відповідь ${b.text ? `змінилась: ${esc(j.ref)} — було ${esc(b.text)}, стало` : `внеслась: ${esc(j.ref)} —`} <b>${esc(a.text)}</b>${a.note ? ` <span class="faint">(${esc(a.note)})</span>` : ''}`;
     case 'bonus_auto_off': return `Bonus, відповідь знялась: ${esc(j.ref)} — була ${esc(b.text)}${a.note ? ` <span class="faint">(${esc(a.note)})</span>` : ''}`;
+    case 'bonus_rule': { const f = (x) => admRule({ title: x.text, params: x }, {});
+      return a.text ? `Bonus, відповідь вносить система: ${esc(j.ref)} — ${b.text ? `було «${esc(f(b))}», стало ` : ''}«${esc(f(a))}»` : `Bonus, відповідь знову вносить адмін: ${esc(j.ref)} — була формула «${esc(f(b))}»`; }
     case 'day_unconfirm': return `Підтвердження знято: <b>${esc(j.ref)}</b>${where}${b.open ? (a.open ? '' : '; прогнози дня були відкриті й знову закрились') : ''}`;
     case 'boosts_unlock': return `Boosts дозволено переобрати: <b>${esc(j.ref)}</b>`;
     case 'match_cancel':  return `Матч скасовано: <b>${esc(j.ref)}</b>${where}${a.boosts_back ? `; бустів повернуто в запас: ${esc(a.boosts_back)}` : ''}`;

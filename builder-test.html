@@ -50,6 +50,7 @@
   td.nw{white-space:normal;min-width:180px}
   .msg{margin-top:8px;font-size:14px;white-space:pre-wrap;word-break:break-word}
   .msg.err{color:var(--down)} .msg.ok{color:var(--up)} .msg.warn{color:var(--gold)}
+  details.card summary{cursor:pointer;font-weight:600} input:disabled{opacity:.6}
   ul.l{margin:6px 0;padding-left:20px} ul.l li{margin:3px 0}
   .mono{font-family:var(--mono);font-size:13px}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -95,7 +96,8 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON);
 // ---- Чисті функції (без DOM і мережі): перевіряються tools/check_builder_render.py ----
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Модулі: булеві — «так/ні», числові (664: mvp_points — очки за MVP) — як є.
-const MOD_LBL = { rivals: 'rivals', mvp: 'mvp', mvp_points: 'очки за MVP', press: 'press', emails: 'emails' };
+const MOD_LBL = { rivals: 'Rivals', mvp: 'MVP', mvp_points: 'очки за MVP', press: 'Преса', emails: 'Листи' };
+const POOL_LBL = { places: 'Місця', points: 'Очки', exact: 'Точні рахунки', mvp: 'MVP', rivals: 'Rivals' };
 const modLbl = (k) => MOD_LBL[k] || k;
 const modVal = (v) => typeof v === 'number' ? String(v) : (v ? 'так' : 'ні');
 
@@ -197,7 +199,7 @@ function suggestRoot(code, taken) {
 function parseRoster(text) {
   const people = [];
   const errors = [];
-  const seen = {};
+  const seen = {}, mails = {};
   String(text == null ? '' : text).split(/\r?\n/).forEach((ln, i) => {
     const t = ln.trim();
     if (!t || t.charAt(0) === '#') return;
@@ -208,11 +210,15 @@ function parseRoster(text) {
     seen[key] = 1;
     const email = parts[1] && parts[1].indexOf('@') > 0 ? parts[1] : null;
     if (parts[1] && !email) errors.push('Рядок ' + (i + 1) + ': пошта «' + parts[1] + '» без @');
+    if (email && mails[email.toLowerCase()]) { errors.push('Рядок ' + (i + 1) + ': пошта «' + email + '» вже є в «' + mails[email.toLowerCase()] + '»'); return; }
+    if (email) mails[email.toLowerCase()] = parts[0];
     const adm = parts.slice(1).some((x) => /^(?:адмін|admin|a)$/i.test(x));
     people.push({ name: parts[0], email: email, is_admin: adm });
   });
   return { people, errors };
 }
+// 811: склад чернетки → рядки поля «Свій список» (порожня пошта лишає своє місце, інакше «адмін» прочитався б як пошта)
+const rosterLines = (people) => (people || []).map((p) => p.name + (p.email || p.is_admin ? '; ' + (p.email || '') : '') + (p.is_admin ? '; адмін' : '')).join('\n');
 function parsePlaces(text) {
   const arr = String(text == null ? '' : text).split(/[,\s]+/).filter((x) => x !== '').map(Number);
   if (!arr.length || arr.some((n) => !isFinite(n) || n < 0)) return null;
@@ -238,7 +244,10 @@ function diffPrizes(base, cur) {
 // Сума General: «за вагою», у гривнях або відсотком фонду (SQL 801). undefined — нічого не змінено
 function genParams(gen, base) {
   if (!gen || gen.mode === 'weight') return base ? null : undefined;
-  return gen.mode === 'uah' ? { uah: +gen.v } : { pct: +gen.v };
+  const other = gen.mode === 'uah' ? 'pct' : 'uah';
+  const o = { [gen.mode]: +gen.v };
+  if (base && base[other] != null) o[other] = null;      // база зливає вглиб: без null лишились би й гривні, і відсоток
+  return o;
 }
 // ── Ліги (SQL 801) ──
 // n = 0 — Турнір без ліг. map: імʼя → код ліги, кого вже поставлено (решту кладе жереб); pins — кого жереб не чіпає.
@@ -318,9 +327,16 @@ function pplWord(n) {
 }
 const uah = (n) => String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0грн';       // нерозривні пробіли: сума не рветься між рядками
 // Службові префікси бази («leagues.titles: …») адмінові ні до чого
-function plainErr(s) {
+function plainErr(s, stage) {
   const x = String(s == null ? '' : s);
   if (/params\.leagues: невідомий параметр/.test(x)) return 'База ще не знає ліг: спершу треба залити SQL ліг (697, 698, 699, 801, 802)';
+  const f = x.match(/^(?:params\.)?(prizes\.(?:fund_uah|pools|stage_weights|places|general)|date_shift_days)(?:\.(\w+))?: (.*)$/), st = f && f[2] ? ' «' + (typeof stage === 'function' ? stage(f[2]) : f[2]) + '»' : '';
+  if (f && f[1] === 'prizes.fund_uah') return 'Фонд: число, більше за 0';
+  if (f && f[1] === 'prizes.pools') return f[2] ? 'Складова «' + ({ places: 'Місця', points: 'Очки', exact: 'Точні рахунки', mvp: 'MVP', rivals: 'Rivals' }[f[2]] || f[2]) + '»: 0 або більше' : 'Складові призових: ' + f[3];
+  if (f && f[1] === 'prizes.stage_weights') return f[2] ? 'Вага етапу' + st + ': число, більше за 0' : 'Ваги етапів: ' + f[3];
+  if (f && f[1] === 'prizes.places') return 'Місця в етапі' + st + ': три числа через кому, разом 100';
+  if (f && f[1] === 'prizes.general') return /щось одне|число > 0/.test(f[3]) ? 'На General: число, більше за 0' : f[3].charAt(0).toUpperCase() + f[3].slice(1);
+  if (f && f[1] === 'date_shift_days') return 'Зсув дат: ціле число днів, від −9999 до 9999';
   return x.replace(/^(?:params\.)?(?:leagues|prizes)\.[a-z_]+: /, '');
 }
 // byWeight = false: касу General задано сумою — ваги в базі тоді службові, перевіряти їх нема чого
@@ -338,6 +354,27 @@ function prizeChecks(pz, byWeight) {
     const s = sumOf(pz.places[k]);
     out.push([near(s, 100), 'Місця «' + k + '»: ' + s + ' %' + (near(s, 100) ? '' : ' (має бути 100)')]);
   });
+  return out;
+}
+// Гроші за місце, якого ніхто не посяде (у лізі 1–2 людини, а платять за три місця), не дістаються нікому — кажемо це ще до створення
+function idlePrizes(p) {
+  const x = p || {}, pz = x.prizes || {}, kasa = x.stage_uah, all = (x.people || []).length, lgs = (x.leagues || {}).list || [], out = [];
+  if (!kasa || !all) return out;
+  const one = (who, n, stages, money) => {
+    const parts = [], lost = {};
+    stages.forEach((s) => {
+      const pl = (pz.places || {})[s.suffix] || pz.places_default || [];
+      let pct = 0;
+      pl.forEach((v, i) => { if (i >= n && +v > 0) { pct += +v; lost[i] = 1; } });
+      if (pct && +money(s) > 0) parts.push(String(s.title || s.suffix).replace(/^.* · /, '') + ' — ' + uah(money(s) * pct / 100));
+    });
+    const names = ['1-ше', '2-ге', '3-тє'].filter((_, i) => lost[i]);
+    if (parts.length) out.push(who + ' — ' + pplWord(n) + ', а призових місць більше: гроші за ' + names.join(' і ') + (names.length > 1 ? ' місця' : ' місце') + ' не отримає ніхто (' + parts.join(', ') + ')');
+  };
+  const st = x.stages || [];
+  lgs.forEach((l) => { if (l.people > 0 && l.stage_uah) one('У лізі «' + l.title + '»', l.people, st.filter((s) => !s.is_general), (s) => l.stage_uah[s.suffix]); });
+  one('У Турнірі', all, lgs.length ? st.filter((s) => s.is_general) : st, (s) => kasa[s.suffix]);
+  if (out.length) out[out.length - 1] += '. Щоб роздати весь фонд, ' + (lgs.length ? 'зрівняй ліги або ' : '') + 'зміни «Місця в етапі» на кроці «Параметри»';
   return out;
 }
 // </PURE>
@@ -412,6 +449,7 @@ window.addEventListener('hashchange', () => { if (S.me) route(); });
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'new') return openWizard();
+  if (parts[0] === 'edit' && parts[1]) return openEdit(decodeURIComponent(parts[1]));
   if (parts[0] === 't' && parts[1]) return openTournament(decodeURIComponent(parts[1]), parts[2] || 'overview');
   return viewList();
 }
@@ -421,18 +459,24 @@ function route() {
 // ---------------------------------------------------------------------
 async function viewList() {
   shell('<p class="dim">Завантажую…</p>');
-  try { S.list = await rpc('admin_tournament_list'); }
+  let gone = [];
+  try { [S.list, gone] = await Promise.all([rpc('admin_tournament_list'), rpc('admin_tournament_deleted').catch(() => [])]); }
   catch (e) { shell('<div class="card errbox"><h2>Не вдалося завантажити</h2><div class="msg err">' + esc(errText(e)) + '</div></div>'); return; }
   const cards = S.list.map((t) =>
     '<div class="card"><div class="spread"><div><h2 style="margin:0">' + esc(t.title) + ' ' + phaseBadge(t.phase) +
     (t.is_test ? ' <span class="badge test">тест</span>' : '') + '</h2>' +
     '<div class="mono dim">' + esc(t.root_key) + (t.template_code ? ' · шаблон ' + esc(t.template_code) + ' v' + esc(t.template_version) : '') + '</div></div>' +
-    '<button class="btn primary" data-act="openT" data-root="' + esc(t.root_key) + '">Керувати</button></div>' +
+    '<div class="row">' + (t.phase === 'hidden' && !t.play_data ? '<button class="btn" data-act="editT" data-root="' + esc(t.root_key) + '">Змінити</button>' : '') +
+    '<button class="btn primary" data-act="openT" data-root="' + esc(t.root_key) + '">Керувати</button></div></div>' +
     '<p>Етапів <b>' + t.stages + '</b> · днів <b>' + t.days + '</b> · матчів <b>' + t.matches + '</b> · учасників <b>' + t.participants + '</b> · ' +
     (t.numbers_confirmed ? '<span class="badge ok">числа затверджено</span>' : '<span class="badge warn">числа — приклад</span>') + '</p></div>').join('');
+  const flash = S.flash;
+  S.flash = '';
   shell('<div class="spread" style="margin-bottom:12px"><h2 style="margin:0">Турніри Конструктора</h2>' +
-    '<button class="btn primary" data-act="newT">＋ Новий Турнір</button></div>' +
+    '<button class="btn primary" data-act="newT">＋ Новий Турнір</button></div>' + (flash ? '<div class="msg ok" style="margin:0 0 12px">' + esc(flash) + '</div>' : '') +
     (cards || '<div class="card"><p>Турнірів ще нема. Натисни «＋ Новий Турнір» — майстер проведе від шаблону до чернетки.</p></div>') +
+    (gone.length ? '<details class="card"><summary>Видалені Турніри (' + gone.length + ')</summary><div class="tbl-wrap"><table><tr><th>Коли (Київ)</th><th>Турнір</th><th>Хто</th><th>Причина</th></tr>' + gone.map((x) =>
+      '<tr><td>' + esc(fmtKyiv(x.at)) + '</td><td class="nw">' + esc(x.title) + ' <span class="mono dim">' + esc(x.root_key) + '</span></td><td>' + esc(x.who || '—') + '</td><td class="nw">' + esc(x.reason) + '</td></tr>').join('') + '</table></div></details>' : '') +
     '<p class="hint">ЄвроСезон і Squad у цьому списку не показуються — вони створені до Конструктора.</p>');
 }
 
@@ -441,7 +485,8 @@ async function viewList() {
 // ---------------------------------------------------------------------
 const newSeed = () => String(100000 + Math.floor(Math.random() * 900000));
 function newW() {
-  return { step: 1, mode: 'tpl', tpl: null, tplSpec: null, cloneFrom: null, root: '', title: '', shift: 0, isTest: false, freeze: true,
+  return { step: 1, mode: 'tpl', edit: null, tpl: null,          // edit: форма чернетки, яку змінюємо (811); null — створюємо новий
+           tplSpec: null, cloneFrom: null, root: '', title: '', shift: 0, isTest: false, freeze: true,
            modules: { rivals: false, mvp: false, press: false, emails: true }, fund: '', pools: {}, weights: {}, places: {},
            rosterMode: 'copy', rosterFrom: 'euroseason2026', rosterText: '', plays: true, lg: lgNew(null, newSeed()), gen: { mode: 'weight', v: '' }, cloneLg: true, preview: null, info: null, result: null };
 }
@@ -455,6 +500,7 @@ async function openWizard() {
   renderWizard();
 }
 function stepsBar(n) {
+  if (S.W.edit) return '<div class="steps">' + ['1 Параметри', '2 Ліги', '3 Що зміниться'].map((t, i) => '<span class="step ' + (i + 2 === n ? 'on' : '') + '">' + t + '</span>').join('') + '</div>';
   return '<div class="steps">' + ['1 Шаблон', '2 Параметри', '3 Ліги', '4 Передпоказ', '5 Готово'].map((t, i) =>
     '<span class="step ' + (i + 1 === n ? 'on' : '') + '">' + t + '</span>').join('') + '</div>';
 }
@@ -481,29 +527,55 @@ function wizStep1() {
     '<div class="row"><select id="cloneSel" style="max-width:420px"><option value="">— обери Турнір —</option>' + cl + '</select>' +
     '<button class="btn" data-act="pickClone">Клонувати цей</button></div></div>';
 }
+// Поля майстра з паспорта: шаблону (новий Турнір) або чернетки («Змінити»)
+function fillFromSpec(W, sp) {
+  W.mode = 'tpl'; W.tplSpec = sp; W.cloneFrom = null;
+  W.title = sp.title || '';
+  W.modules = Object.assign({ rivals: false, mvp: false, press: false, emails: true }, sp.modules || {});
+  W.freeze = sp.freeze_after_deadline !== false;
+  W.exit = W.exit0 = sp.exit_mode || 'out';
+  const pr = sp.prizes || {};
+  W.fund = pr.fund_uah != null ? pr.fund_uah : '';
+  W.pools = Object.assign({}, pr.pools || {});
+  W.weights = Object.assign({}, pr.stage_weights || {});
+  W.places = {};
+  Object.keys(pr.places || {}).forEach((k) => { W.places[k] = pr.places[k].join(', '); });
+  W.rosterFrom = (sp.roster && sp.roster.from) || 'euroseason2026';
+  W.lg = lgNew(sp.leagues, newSeed());
+  W.gen = pr.general ? (pr.general.uah != null ? { mode: 'uah', v: pr.general.uah } : { mode: 'pct', v: pr.general.pct }) : { mode: 'weight', v: '' };
+  W.step = 2;
+}
 async function pickTemplate(code) {
   const W = S.W;
   try {
     const t = await rpc('admin_template_get', { p_code: code });
-    const sp = t.spec || {};
-    W.mode = 'tpl'; W.tpl = code; W.tplSpec = sp; W.cloneFrom = null;
-    W.title = sp.title || t.title || '';
+    fillFromSpec(W, t.spec || {});
+    W.tpl = code;
+    W.title = W.title || t.title || '';
     W.root = suggestRoot(code, (S.list || []).map((x) => x.root_key));
-    W.modules = Object.assign({ rivals: false, mvp: false, press: false, emails: true }, sp.modules || {});
-    W.freeze = sp.freeze_after_deadline !== false;
-    W.exit = W.exit0 = sp.exit_mode || 'out';
-    const pr = sp.prizes || {};
-    W.fund = pr.fund_uah != null ? pr.fund_uah : '';
-    W.pools = Object.assign({}, pr.pools || {});
-    W.weights = Object.assign({}, pr.stage_weights || {});
-    W.places = {};
-    Object.keys(pr.places || {}).forEach((k) => { W.places[k] = pr.places[k].join(', '); });
-    W.rosterFrom = (sp.roster && sp.roster.from) || 'euroseason2026';
-    W.lg = lgNew(sp.leagues, newSeed());
-    W.gen = pr.general ? (pr.general.uah != null ? { mode: 'uah', v: pr.general.uah } : { mode: 'pct', v: pr.general.pct }) : { mode: 'weight', v: '' };
-    W.step = 2;
     renderWizard();
   } catch (e) { alert(errText(e)); }
+}
+// 811: «Змінити» — той самий майстер, поля заповнені тим, що зараз у чернетці. Матчі, дні й питання він не чіпає
+async function openEdit(root) {
+  const back = '<button class="btn" data-act="openT" data-root="' + esc(root) + '">← До Турніру</button>';
+  shell('<p class="dim">Завантажую чернетку…</p>');
+  try {
+    const [f, list] = await Promise.all([rpc('admin_tournament_edit_form', { p_root: root }), rpc('admin_tournament_list')]);
+    S.list = list;
+    if (f.edit_block) { shell('<div class="card warnbox"><h2>Змінити не можна</h2><p>' + esc(f.edit_block) + '.</p>' + back + '</div>'); return; }
+    const W = S.W = newW();
+    fillFromSpec(W, f.spec || {});
+    W.edit = f;
+    W.root = root;
+    W.isTest = !!f.is_test;
+    W.freeze = !!f.freeze_after_deadline;
+    W.plays = !!f.plays;
+    W.rosterMode = 'list';
+    W.rosterText = rosterLines(f.people);
+    (f.people || []).forEach((p) => { if (p.league) W.lg.map[p.name] = p.league; });
+    renderWizard();
+  } catch (e) { shell('<div class="card errbox"><h2>Не вдалося відкрити чернетку</h2><div class="msg err">' + esc(errText(e)) + '</div>' + back + '</div>'); }
 }
 async function pickClone() {
   const W = S.W;
@@ -525,13 +597,18 @@ async function pickClone() {
 // 810: хто виходить посеред Турніру — типовий режим (для окремої людини адмін може обрати інший у кабінеті, «Люди»)
 const EXIT_LBL = { out: 'вибуває: рядок унизу без місця, призи — наступним', keep: 'лишається на місці з набраними очками' };
 const genSuffix = (W) => (((W.tplSpec || {}).stages || []).find((s) => s.is_general) || {}).key;       // у шаблоні суфікс етапу зветься key
+const stLbl = (W, k) => { const x = ((W.tplSpec || {}).stages || []).find((z) => z.key === k); return x ? stageName(x) : k; };
 const inp = (path, val, extra) => '<input data-w="' + path + '" value="' + esc(val) + '" ' + (extra || '') + '>';
 function wizStep2() {
   const W = S.W;
-  let h = '<div class="card"><h2>Параметри: ' + esc(W.mode === 'clone' ? 'клон «' + W.cloneFrom + '»' : W.tpl) + '</h2><div class="grid">' +
-    '<label class="f">Ключ Турніру' + inp('root', W.root, 'autocapitalize="off" spellcheck="false"') + '<span class="hint">латиниця, цифри, _ ; починається з літери; 2–25 символів. Не зміниш після створення.</span></label>' +
+  const E = W.edit;
+  let h = '<div class="card"><h2>' + esc(E ? 'Змінити чернетку: «' + W.tplSpec.title + '»' : 'Параметри: ' + (W.mode === 'clone' ? 'клон «' + W.cloneFrom + '»' : W.tpl)) + '</h2>' +
+    (E ? '<p class="hint">Матчі, ігрові дні, ціни Boosts і питання Bonus лишаються, як є: їх міняють у вкладках «Матчі» й «Дні» та в Адмінці.</p>' : '') + '<div class="grid">' +
+    '<label class="f">Ключ Турніру' + (E ? '<input value="' + esc(W.root) + '" disabled><span class="hint">ключ не міняється</span>'
+      : inp('root', W.root, 'autocapitalize="off" spellcheck="false"') + '<span class="hint">латиниця, цифри, _ ; починається з літери; 2–25 символів. Не зміниш після створення.</span>') + '</label>' +
     '<label class="f">Назва' + inp('title', W.title) + '</label>' +
-    '<label class="f">Зсув дат, днів' + inp('shift', W.shift, 'type="number" data-num="1"') + '<span class="hint">усі дати шаблону зсуваються на N днів (для репетиції — велике число, напр. 3650)</span></label></div>' +
+    '<label class="f">Зсув дат, днів' + (E && E.matches ? '<input value="0" disabled><span class="hint">матчі вже внесено — перенось окремі дні у вкладці «Дні»</span>'
+      : inp('shift', W.shift, 'type="number" data-num="1"') + '<span class="hint">' + (E ? 'усі дати чернетки зсунуться на N днів; 0 — не чіпати' : 'усі дати шаблону зсуваються на N днів (для репетиції — велике число, напр. 3650)') + '</span>') + '</label></div>' +
     '<label class="chk"><input type="checkbox" data-w="isTest"' + (W.isTest ? ' checked' : '') + '><span>Тестовий Турнір <span class="hint">(ніколи не публічний; можна скинути одним кліком)</span></span></label>' +
     '<label class="chk"><input type="checkbox" data-w="freeze"' + (W.freeze ? ' checked' : '') + '><span>Заморожувати очки/бусти/питання після першого дедлайну</span></label>' +
     '<label class="f" style="margin-top:12px">Хто виходить посеред Турніру<select data-w="exit">' + Object.keys(EXIT_LBL).map((k) => '<option value="' + k + '"' + (W.exit === k ? ' selected' : '') + '>' + EXIT_LBL[k] + '</option>').join('') + '</select>' +
@@ -545,15 +622,15 @@ function wizStep2() {
         '<option value="' + o[0] + '"' + (W.gen.mode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' +
       (W.gen.mode === 'weight' ? '' : '<label class="f">' + (W.gen.mode === 'uah' ? 'На General, грн' : 'На General, % усього фонду') + inp('gen.v', W.gen.v, 'type="number" min="0" data-num="1"') + '</label>') + '</div>' +
       '<h3>Складові, % (разом має бути 100)</h3><div class="grid g3">' + Object.keys(W.pools).map((k) =>
-      '<label class="f">' + esc(k) + inp('pools.' + k, W.pools[k], 'type="number" data-num="1"') + '</label>').join('') + '</div>' +
+      '<label class="f">' + esc(POOL_LBL[k] || k) + inp('pools.' + k, W.pools[k], 'type="number" data-num="1"') + '</label>').join('') + '</div>' +
       (W.gen.mode === 'weight' ? '<h3>Ваги етапів (разом 1)</h3>' : '<h3>Ваги етапів</h3><p class="hint">Гроші, що лишились після General, діляться між етапами за цими вагами.</p>') +
       '<div class="grid g3">' + Object.keys(W.weights).filter((k) => W.gen.mode === 'weight' || k !== genSuffix(W)).map((k) =>
-      '<label class="f">' + esc(k) + inp('weights.' + k, W.weights[k], 'type="number" step="0.05" data-num="1"') + '</label>').join('') + '</div>' +
+      '<label class="f">' + esc(stLbl(W, k)) + inp('weights.' + k, W.weights[k], 'type="number" step="0.05" data-num="1"') + '</label>').join('') + '</div>' +
       '<h3>Місця в етапі, % (через кому, разом 100)</h3><div class="grid g3">' + Object.keys(W.places).map((k) =>
-      '<label class="f">' + esc(k) + inp('places.' + k, W.places[k]) + '</label>').join('') + '</div></div>';
+      '<label class="f">' + esc(stLbl(W, k)) + inp('places.' + k, W.places[k]) + '</label>').join('') + '</div></div>';
   }
   if (W.mode === 'tpl') {
-    const roots = [{ root_key: 'euroseason2026', title: 'ЄвроСезон 2026' }].concat((S.list || []));
+    const roots = [{ root_key: 'euroseason2026', title: 'ЄвроСезон 2026' }].concat((S.list || []).filter((r) => !W.edit || r.root_key !== W.root));
     h += '<div class="card"><h2>Склад</h2>' +
       '<label class="chk"><input type="radio" name="rm" data-w="rosterMode" value="copy"' + (W.rosterMode === 'copy' ? ' checked' : '') + '>Скопіювати склад Турніру ' +
       '<select data-w="rosterFrom" style="max-width:260px;margin-left:6px">' + roots.map((r) =>
@@ -562,7 +639,7 @@ function wizStep2() {
       (W.rosterMode === 'list' ? '<textarea data-w="rosterText" placeholder="Імʼя; email; адмін&#10;Бо; bo@example.com; адмін&#10;Саня; sanya@example.com">' + esc(W.rosterText) + '</textarea>' +
         '<p class="hint">По одному в рядку: «Імʼя; пошта; адмін».</p>' : '') + playsBox(W) + '</div>';
   } else h += '<div class="card"><h2>Склад</h2><p class="hint">Береться з Турніру, який копіюєш.</p>' + playsBox(W) + '</div>';
-  h += '<div class="row"><button class="btn ghost" data-act="wizBack">← Шаблон</button><button class="btn primary" data-act="wizToLeagues">Далі: ліги →</button></div>' + msgBox('wmsg');
+  h += '<div class="row">' + (E ? '<button class="btn ghost" data-act="openT" data-root="' + esc(W.root) + '">← Не міняти</button>' : '<button class="btn ghost" data-act="wizBack">← Шаблон</button>') + '<button class="btn primary" data-act="wizToLeagues">Далі: ліги →</button></div>' + msgBox('wmsg');
   return h;
 }
 // 695: адмін сайту керує Турніром і тоді, коли сам не грає. Увімкнено — ти у складі (як завжди); вимкнено — тебе у складі немає.
@@ -580,13 +657,13 @@ function readRoster(W) {
 function buildParams(W) {
   const par = {};
   const base = W.tplSpec || {};
-  if (W.title && W.title !== (base.title || '')) par.title = W.title;
+  if ((W.title || W.edit) && W.title !== (base.title || '')) par.title = W.title;
   if (+W.shift) par.date_shift_days = +W.shift;
   par.modules = Object.assign({}, W.modules);
-  if (W.isTest) par.is_test = true;
+  if (W.isTest || W.edit) par.is_test = !!W.isTest;
   par.freeze_after_deadline = !!W.freeze;
   if (W.exit !== W.exit0) par.exit_mode = W.exit;      // як у шаблоні — параметра немає, база діє й без 810
-  if (!W.plays) par.creator_plays = false;      // увімкнено — параметра немає, база діє як до 695
+  if (!W.plays || W.edit) par.creator_plays = !!W.plays;      // увімкнено — параметра немає, база діє як до 695
   if (W.mode === 'tpl' && base.prizes) {
     const cur = { fund_uah: W.fund === '' ? null : +W.fund, pools: {}, stage_weights: {}, places: {} };
     Object.keys(W.pools).forEach((k) => { cur.pools[k] = +W.pools[k]; });
@@ -598,16 +675,18 @@ function buildParams(W) {
     if (g !== undefined) d.general = g;
     if (Object.keys(d).length) par.prizes = d;
   }
-  const lg = W.mode === 'tpl' ? lgParams(W.lg, base.leagues, W.modules) : ((W.info || {}).leagues && !W.cloneLg ? null : undefined);
+  const srcLg = (W.info || {}).leagues || [];      // копія: хто в якій лізі, вирішує новий жереб, навіть якщо в джерелі ставили вручну
+  const lg = W.mode === 'tpl' ? lgParams(W.lg, base.leagues, W.modules) : (!srcLg.length ? undefined : W.cloneLg ? { split: 'draw' } : null);
   if (lg !== undefined) par.leagues = lg;
   if (W.mode === 'tpl') { const r = readRoster(W); if (r.error) return { error: r.error }; par.roster = r.roster; }
   return { params: par };
 }
-const askPreview = (W, params) => rpc('admin_tournament_preview', { p_template: W.tpl, p_root: W.root, p_params: params });
+const askPreview = (W, params) => (W.edit ? rpc('admin_tournament_update', { p_root: W.root, p_params: params, p_dry: true, p_rev: W.edit.rev })
+  : rpc('admin_tournament_preview', { p_template: W.tpl, p_root: W.root, p_params: params }));
 async function wizToLeagues() {
   const W = S.W;
-  if (!validRoot(W.root)) return say('wmsg', 'Ключ Турніру: латиниця/цифри/_, з літери, 2–25 символів', 'err');
-  if ((S.list || []).some((t) => t.root_key === W.root)) return say('wmsg', 'Турнір з ключем «' + W.root + '» уже є', 'err');
+  if (!W.edit && !validRoot(W.root)) return say('wmsg', 'Ключ Турніру: латиниця/цифри/_, з літери, 2–25 символів', 'err');
+  if (!W.edit && (S.list || []).some((t) => t.root_key === W.root)) return say('wmsg', 'Турнір з ключем «' + W.root + '» уже є', 'err');
   const b = buildParams(W);
   if (b.error) return say('wmsg', b.error, 'err');
   if (W.mode === 'clone') { W.step = 3; return renderWizard(); }
@@ -621,7 +700,7 @@ async function wizToLeagues() {
       if ((p0.people || []).length) lgKeep(W.lg, p0.people);
     }
     const p = await askPreview(W, buildParams(W).params);
-    if (!(p.stages || []).length) return say('wmsg', 'Виправ:\n' + (p.errors || []).map((x) => '• ' + plainErr(x)).join('\n'), 'err');
+    if (!(p.stages || []).length) return say('wmsg', 'Виправ:\n' + (p.errors || []).map((x) => '• ' + plainErr(x, (k) => stLbl(W, k))).join('\n'), 'err');
     if (oldBase(W.gen, p)) return say('wmsg', OLD_BASE, 'err');
     W.preview = p;
     W.step = 3;
@@ -660,7 +739,7 @@ const stageName = (s) => String(s.title || '').replace(/^.* · /, '');       // 
 const lgT = (i) => String(S.W.lg.titles[i] || '').trim() || LG_TITLES[i];
 function wizLeagues() {
   const W = S.W;
-  const nav = '<div class="row"><button class="btn ghost" data-act="wizToParams">← Параметри</button><button class="btn primary" data-act="wizPreview">' + (W.mode === 'clone' ? 'Далі →' : 'Передпоказ →') + '</button></div>' + msgBox('wmsg');
+  const nav = '<div class="row"><button class="btn ghost" data-act="wizToParams">← Параметри</button><button class="btn primary" data-act="wizPreview">' + (W.mode === 'clone' ? 'Далі →' : W.edit ? 'Що зміниться →' : 'Передпоказ →') + '</button></div>' + msgBox('wmsg');
   if (W.mode === 'clone') {
     const src = (W.info || {}).leagues;
     return '<div class="card"><h2>Ліги</h2>' + (src
@@ -711,14 +790,14 @@ function lgPaint() {
   const ae = document.activeElement;             // перемальовуємо — фокус лишається на тій самій кнопці
   const fc = W.lgFocus || (d.contains(ae) ? { name: ae.dataset.name || ae.dataset.lgsel, act: ae.dataset.act || 'sel' } : null);
   W.lgFocus = null;
-  d.innerHTML = (manual ? '<p class="hint">Постав кожного в лігу. Перевести можна будь-коли до створення.</p>'
+  d.innerHTML = (manual ? '<p class="hint">Постав кожного в лігу. Перевести можна будь-коли до «Відкрити».</p>'
     : '<div class="row"><button class="btn sm" data-act="lgDraw">🎲 Кинути ще раз</button><span class="dim">жереб № ' + esc(L.seed) + '</span>' +
       (pins ? '<button class="btn sm ghost" data-act="lgUnpin">Відкріпити всіх (' + pins + ')</button>' : '') + '</div>' +
       '<p class="hint">' + (L.n > 2 ? 'Перевести людину — вибери їй іншу лігу в списку' : 'Стрілка переводить людину') + ', решта лишається на місцях. 📌 — цю людину наступний жереб не чіпатиме.</p>') +
     (g.none.length ? '<div class="lg-col none"><h3>Ще без ліги <span class="badge warn">' + pplWord(g.none.length) + '</span></h3><ul>' + g.none.map((x) => '<li class="lg-p"><span class="n">' + esc(x.name) + '</span><span class="lg-to">' +
       LG_CODES.slice(0, L.n).map((c, k) => '<button class="btn sm" data-act="lgMove" data-name="' + esc(x.name) + '" data-v="' + c + '">' + esc(lgT(k)) + '</button>').join('') + '</span></li>').join('') + '</ul></div>' : '') +
     '<div class="lg-cols' + (L.n > 2 ? ' wide' : '') + '">' + g.list.map((ps, i) => '<div class="lg-col"><h3>' + esc(lgT(i)) + ' <span class="badge">' + pplWord(ps.length) + '</span></h3><ul>' + ps.map((x) => lgRow(x, i, manual)).join('') + '</ul></div>').join('') + '</div>' +
-    ((p.warnings || []).filter((x) => /^(?:Ліги нерівні|У лізі )/.test(x)).map((x) => '<div class="msg warn">' + esc(x) + '</div>').join('')) +
+    ((p.warnings || []).filter((x) => /^(?:Ліги нерівні|У лізі )/.test(x)).concat(g.none.length ? [] : idlePrizes(p)).map((x) => '<div class="msg warn">' + esc(x) + '</div>').join('')) +
     (g.none.length ? '' : (p.errors || []).filter((x) => /^У лізі /.test(x)).map((x) => '<div class="msg err">' + esc(x) + '</div>').join('')) + '<div class="msg err">' + esc(W.lgErr || '') + '</div>';
   document.getElementById('lgMoney').innerHTML = lgMoney(p);
   const a = document.getElementById('lgAdv');
@@ -809,14 +888,17 @@ function wizStep3() {
   const byWeight = W.gen.mode === 'weight';
   const checks = prizeChecks(p.prizes, byWeight);
   const lgs = p.leagues;
+  const warns = (p.warnings || []).concat(idlePrizes(p));
   if (errs.length && !(p.stages || []).length) {
-    return '<div class="card errbox"><h2>Створити не можна — виправ</h2>' + listHtml(errs, 'err') +
-      '<p class="hint">Повернись на крок «Параметри», виправ поля й натисни «Передпоказ» ще раз.</p></div>' +
+    return '<div class="card errbox"><h2>' + (W.edit ? 'Зберегти' : 'Створити') + ' не можна — виправ</h2>' + listHtml(errs, 'err') +
+      '<p class="hint">Повернись на крок «Параметри», виправ поля й натисни «' + (W.edit ? 'Далі' : 'Передпоказ') + '» ще раз.</p></div>' +
       '<div class="row"><button class="btn ghost" data-act="wizToParams">← Параметри</button></div>';
   }
-  let h = '<div class="card ' + (errs.length ? 'errbox' : '') + '"><h2>' + esc(p.title) + ' <span class="mono dim">' + esc(p.root_key) + '</span></h2>' +
-    (errs.length ? '<div class="msg err">Створити не можна — виправ:</div>' + listHtml(errs.map(plainErr), 'err') : '<div class="msg ok">Помилок нема.</div>') +
-    ((p.warnings || []).length ? '<div class="msg warn">Попередження:</div>' + listHtml(p.warnings) : '') +
+  const ch = p.changes || [];
+  let h = W.edit ? '<div class="card' + (ch.length ? '' : ' warnbox') + '"><h2>Що зміниться</h2>' + (ch.length ? listHtml(ch, '', 40) : '<p>Нічого: усі поля такі самі, як у чернетці.</p>') + '</div>' : '';
+  h += '<div class="card ' + (errs.length ? 'errbox' : '') + '"><h2>' + esc(p.title) + ' <span class="mono dim">' + esc(p.root_key) + '</span></h2>' +
+    (errs.length ? '<div class="msg err">' + (W.edit ? 'Зберегти' : 'Створити') + ' не можна — виправ:</div>' + listHtml(errs.map((x) => plainErr(x, (k) => stLbl(W, k))), 'err') : '<div class="msg ok">Помилок нема.</div>') +
+    (warns.length ? '<div class="msg warn">Попередження:</div>' + listHtml(warns) : '') +
     '<p>Змагання: <b>' + esc(p.competition || '—') + '</b> · Модулі: ' + Object.keys(p.modules || {}).map((k) => modLbl(k) + '=' + modVal(p.modules[k])).join(', ') +
     ' · Заморозка: ' + (p.freeze_after_deadline ? 'так' : 'ні') + (p.is_test ? ' · <span class="badge test">тест</span>' : '') + '</p>' + (p.exit_mode ? '<p>Хто виходить посеред Турніру: ' + esc(EXIT_LBL[p.exit_mode]) + '</p>' : '') + '</div>';
   if ((p.placeholders || []).length) {
@@ -848,19 +930,27 @@ function wizStep3() {
     (W.plays ? '' : '<p>Тебе у складі немає: «Я граю в цьому Турнірі» вимкнено. Керувати Турніром ти зможеш.</p>') +
     '<p class="hint">Не той склад? «← Параметри» → «Свій список» або «Я граю в цьому Турнірі».</p></div>';
   h += '<div class="row"><button class="btn ghost" data-act="wizToParams">← Параметри</button><button class="btn ghost" data-act="wizBackLeagues">← Ліги</button>' +
-    '<button class="btn primary" data-act="wizCreate"' + (errs.length ? ' disabled' : '') + '>Створити чернетку</button></div>' + msgBox('wmsg');
+    '<button class="btn primary" data-act="wizCreate"' + (errs.length || (W.edit && !ch.length) ? ' disabled' : '') + '>' + (W.edit ? 'Зберегти зміни' : 'Створити чернетку') + '</button></div>' + msgBox('wmsg');
   return h;
 }
 async function wizCreate() {
   const W = S.W;
-  say('wmsg', 'Створюю…');
+  const btn = document.querySelector('[data-act="wizCreate"]');
+  if (btn) btn.disabled = true;                 // друге натискання створило б або змінило б двічі
+  say('wmsg', W.edit ? 'Зберігаю…' : 'Створюю…');
   try {
+    if (W.edit) {
+      const r = await rpc('admin_tournament_update', { p_root: W.root, p_params: W.params, p_dry: false, p_rev: W.edit.rev });
+      S.flash = 'Чернетку змінено. ' + (r.changes || []).join(' · ');
+      S.T = null;
+      return go('#/t/' + encodeURIComponent(W.root));
+    }
     W.result = W.mode === 'clone'
       ? await rpc('admin_tournament_clone', { p_root_from: W.cloneFrom, p_root_new: W.root, p_params: W.params })
       : await rpc('admin_tournament_create', { p_template: W.tpl, p_root: W.root, p_params: W.params });
     W.step = 5;
     renderWizard();
-  } catch (e) { say('wmsg', errText(e), 'err'); }
+  } catch (e) { if (btn) btn.disabled = false; say('wmsg', errText(e), 'err'); }
 }
 function wizStep4() {
   const r = S.W.result || {};
@@ -907,9 +997,11 @@ async function openTournament(root, tab) {
 }
 async function loadTourney() {
   const T = S.T;
-  const [info, chk, fz, list] = await Promise.all([
+  const [info, chk, fz, list, form] = await Promise.all([
     rpc('admin_tournament_info', { p_root: T.root }), rpc('admin_tournament_open_check', { p_root: T.root }),
-    rpc('admin_tournament_freeze_state', { p_root: T.root }), rpc('admin_tournament_list')]);
+    rpc('admin_tournament_freeze_state', { p_root: T.root }), rpc('admin_tournament_list'),
+    rpc('admin_tournament_edit_form', { p_root: T.root }).catch(() => null)]);      // база ще без 811 — сторінка працює, лише без «Змінити»
+  T.form = form;
   T.info = info; T.chk = chk; T.fz = fz; T.entry = (list || []).find((x) => x.root_key === T.root) || {};
   const play = (info.stages || []).filter((s) => !s.is_general);
   if (!T.stage || !play.some((s) => s.key === T.stage)) T.stage = play.length ? play[0].key : null;
@@ -927,7 +1019,8 @@ async function renderTourney() {
     else body = tabOverview();
   } catch (er) { body = '<div class="card errbox"><div class="msg err">' + esc(errText(er)) + '</div></div>'; }
   shell('<div class="spread"><div><h2 style="margin:0 0 4px">' + esc(T.info.title) + ' ' + phaseBadge(e.phase || T.chk.phase) +
-    (T.chk.is_test ? ' <span class="badge test">тест</span>' : '') + '</h2><div class="mono dim">' + esc(T.root) + '</div></div></div>' +
+    (T.chk.is_test ? ' <span class="badge test">тест</span>' : '') + '</h2><div class="mono dim">' + esc(T.root) + '</div></div>' +
+    (T.form && !T.form.edit_block ? '<button class="btn" data-act="editT" data-root="' + esc(T.root) + '">✏️ Змінити</button>' : '') + '</div>' +
     (S.flash ? '<div class="msg ok">' + esc(S.flash) + '</div>' : '') +
     '<div class="tabs" style="margin-top:12px">' + TTABS.map((t) => '<button class="tab ' + (T.tab === t[0] ? 'on' : '') + '" data-act="tab" data-tab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' + body);
   S.flash = '';
@@ -939,6 +1032,26 @@ function prizeOverview(pz) {
   const pc = (k) => (pz[k] != null ? pz[k] + '%' : '—');
   return '<p>Фонд: <b>' + esc(pz.fund_uah) + '</b> грн · очки ' + pc('pct_points') + ' · точні рахунки ' + pc('pct_exact') + ' · місця ' + pc('pct_places') +
     ' · Rivals ' + pc('pct_rivals') + ' · MVP ' + pc('pct_mvp') + ' · 1/2/3 місце: ' + esc(pz.place1_pct) + '/' + esc(pz.place2_pct) + '/' + esc(pz.place3_pct) + '%</p>';
+}
+// 811: після «Відкрити» — лише фонд, листи й преса. У чернетці їх міняє майстер («Змінити»)
+function settingsCard() {
+  const T = S.T, i = T.info, m = i.modules || {};
+  if (!T.form || T.form.phase !== 'open') return '';
+  return '<div class="card"><h2>Фонд, листи, преса</h2><div class="grid">' +
+    (i.prizes ? '<label class="f">Фонд, грн<input id="s_fund" type="number" min="1" value="' + esc(+i.prizes.fund_uah) + '"><span class="hint">Каси всіх етапів перерахуються від нової суми, і зіграних теж.</span></label>' : '') +
+    reasonField('r_set', 'чому міняємо') + '</div>' +
+    '<label class="chk"><input type="checkbox" id="s_emails"' + (m.emails ? ' checked' : '') + '><span>Листи <span class="hint">Увімкнеш зараз — підуть із наступного дня. Про вже відкриті й зіграні дні листів не буде.</span></span></label>' +
+    '<label class="chk"><input type="checkbox" id="s_press"' + (m.press ? ' checked' : '') + '><span>Преса <span class="hint">Увімкнеш зараз — питання будуть про наступні дні, не про зіграні.</span></span></label>' +
+    '<div class="row" style="margin-top:8px"><button class="btn primary" data-act="setSave">Зберегти</button></div>' + msgBox('m_set') + '</div>';
+}
+function deleteCard() {
+  const f = S.T.form;
+  if (!f || f.delete_block) return '';
+  const pd = S.T.entry.play_data || 0;
+  return '<div class="card errbox"><h2>Видалити Турнір</h2><p>Зникне все: етапи, дні, матчі (' + f.matches + '), склад (' + (f.people || []).length + '), призи' + (pd ? ' і вся гра — прогнози, Boosts, очки' : '') + '. Повернути не можна.</p>' +
+    '<p class="hint">У списку «Видалені Турніри» лишиться запис: хто, коли й чому.</p>' +
+    '<div class="grid"><label class="f">Слово «ВИДАЛИТИ»<input id="w_del" autocomplete="off"></label>' + reasonField('r_del') + '</div>' +
+    '<div class="row" style="margin-top:8px"><button class="btn danger" data-act="cyc" data-op="delete">Видалити назавжди</button></div>' + msgBox('m_del') + '</div>';
 }
 function tabOverview() {
   const T = S.T;
@@ -958,7 +1071,7 @@ function tabOverview() {
     '</table></div></div>';
   h += '<div class="card"><h2>Модулі та призові</h2><p>' + Object.keys(i.modules || {}).map((k) => modLbl(k) + ' = <b>' + modVal(i.modules[k]) + '</b>').join(' · ') + '</p>' +
     (i.exit_mode ? '<p>Хто виходить посеред Турніру: ' + esc(EXIT_LBL[i.exit_mode]) + '</p>' : '') +
-    prizeOverview(i.prizes) + '</div>';
+    prizeOverview(i.prizes) + '</div>' + settingsCard();
   if ((i.leagues || []).length) {
     const aw = i.awards || {}, pz = i.prizes || {};
     h += '<div class="card"><h2>Ліги</h2><div class="tbl-wrap"><table><tr><th>Ліга</th><th>Людей</th><th>Частка каси етапу</th></tr>' + i.leagues.map((l) =>
@@ -1016,15 +1129,18 @@ async function tabMatches() {
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="impCheck">Перевірити</button><button class="btn primary" data-act="impGo">Внести</button></div>' +
     msgBox('m_imp') + '<div id="impRes">' + impResultHtml() + '</div></div>';
   // таблиця днів і матчів
-  h += '<div class="card"><h2>Дні й матчі етапу</h2>';
+  const canRm = T.form && !T.form.edit_block;            // 811: лише в чернетці; після «Відкрити» матч скасовують в Адмінці
+  h += '<div class="card"><h2>Дні й матчі етапу</h2>' + (canRm && ms.length ? '<p class="hint">Разом із матчем зникає і його питання «Хто пройде далі», якщо воно є.</p>' : '') + msgBox('m_rm');
   if (!sd.length) h += '<p class="dim">У етапу нема ігрових днів.</p>';
   sd.forEach((d) => {
     const dm = ms.filter((m) => m.day === d.day);
     h += '<h3>День ' + d.day + ': ' + esc(d.title) + ' <span class="dim">· дедлайн ' + esc(fmtKyiv(d.deadline_at)) + ' · матчів ' + d.matches + '</span></h3>';
     if (!dm.length) { h += '<p class="msg warn">Матчі ще не внесено</p>'; return; }
-    h += '<div class="tbl-wrap"><table><tr><th>#</th><th>Матч</th><th>Початок (Київ)</th><th>Прапори</th><th>Статус</th></tr>' + dm.map((m) =>
+    h += '<div class="tbl-wrap"><table><tr><th>#</th><th>Матч</th><th>Початок (Київ)</th><th>Прапори</th><th>Статус</th>' + (canRm ? '<th></th>' : '') + '</tr>' + dm.map((m) =>
       '<tr><td>' + m.position + '</td><td class="nw">' + esc(m.home) + ' — ' + esc(m.away) + '</td><td>' + esc(fmtKyiv(m.kickoff_at)) + '</td><td>' +
-      (m.et_possible ? 'ET ' : '') + (m.is_final ? 'фінал ' : '') + '</td><td>' + esc(m.status) + (m.home_score != null ? ' ' + m.home_score + ':' + m.away_score : '') + '</td></tr>').join('') + '</table></div>';
+      (m.et_possible ? 'ET ' : '') + (m.is_final ? 'фінал ' : '') + '</td><td>' + esc(m.status) + (m.home_score != null ? ' ' + m.home_score + ':' + m.away_score : '') + '</td>' +
+      (canRm ? '<td>' + (T.rm === m.match_id ? '<span class="row"><button class="btn sm danger" data-act="rmGo" data-id="' + esc(m.match_id) + '">Так, прибрати</button><button class="btn sm ghost" data-act="rmNo">Ні</button></span>'
+        : '<button class="btn sm ghost" data-act="rmAsk" data-id="' + esc(m.match_id) + '">Прибрати</button>') + '</td>' : '') + '</tr>').join('') + '</table></div>';
   });
   return h + '</div>';
 }
@@ -1098,7 +1214,7 @@ function tabCycle() {
       '<div class="grid"><label class="f">Слово «СКИНУТИ»<input id="w_rst" autocomplete="off"></label>' + reasonField('r_rst') + '</div>' +
       '<div class="row" style="margin-top:8px"><button class="btn danger" data-act="cyc" data-op="reset">Скинути</button></div>' + msgBox('m_rst') + '</div>';
   }
-  return h;
+  return h + deleteCard();
 }
 
 async function tabJournal() {
@@ -1124,18 +1240,24 @@ async function tabJournal() {
 //  Дії сторінки Турніру
 // ---------------------------------------------------------------------
 const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+const alertBar = (t) => { S.flash = t; };
 async function afterAction(text) { S.flash = text; await loadTourney(); await renderTourney(); }
 async function cycleOp(op, btn) {
   const T = S.T;
-  const box = { open: 'm_open', hide: 'm_hide', finish: 'm_fin', reset: 'm_rst', test: 'm_test' }[op];
-  const reason = { open: 'r_open', hide: 'r_hide', finish: 'r_fin', reset: 'r_rst' }[op];
+  const box = { open: 'm_open', hide: 'm_hide', finish: 'm_fin', reset: 'm_rst', test: 'm_test', delete: 'm_del' }[op];
+  const reason = { open: 'r_open', hide: 'r_hide', finish: 'r_fin', reset: 'r_rst', delete: 'r_del' }[op];
   btn.disabled = true;
   try {
     if (op === 'open') await rpc('admin_tournament_open', { p_root: T.root, p_reason: val(reason) });
     else if (op === 'hide') await rpc('admin_tournament_hide', { p_root: T.root, p_reason: val(reason) });
     else if (op === 'finish') await rpc('admin_tournament_finish', { p_root: T.root, p_confirm: val('w_fin'), p_reason: val(reason) });
     else if (op === 'reset') await rpc('admin_tournament_test_reset', { p_root: T.root, p_confirm: val('w_rst'), p_reason: val(reason) });
-    else if (op === 'test') await rpc('admin_tournament_set_test', { p_root: T.root, p_test: !T.chk.is_test });
+    else if (op === 'delete') {
+      const r = await rpc('admin_tournament_delete', { p_root: T.root, p_confirm: val('w_del'), p_reason: val(reason) });
+      S.T = null;
+      alertBar('Турнір «' + r.title + '» видалено.');
+      return go('#/');
+    } else if (op === 'test') await rpc('admin_tournament_set_test', { p_root: T.root, p_test: !T.chk.is_test });
     await afterAction({ open: 'Турнір відкрито.', hide: 'Турнір схований.', finish: 'Турнір завершено.', reset: 'Тест скинуто.', test: 'Тест-режим змінено.' }[op]);
   } catch (e) { btn.disabled = false; say(box, errText(e), 'err'); }
 }
@@ -1216,6 +1338,28 @@ document.addEventListener('click', async (ev) => {
         S.flash = 'Додано: ' + ((r.added || []).length) + (r.skipped && r.skipped.length ? ' · пропущено (вже є): ' + r.skipped.length : '') + '.';
         await renderTourney();
       } catch (e) { el.disabled = false; say('m_teams', errText(e), 'err'); }
+      return;
+    }
+    if (a === 'editT') return go('#/edit/' + encodeURIComponent(el.dataset.root));
+    if (a === 'setSave') {
+      const i = T.info, prm = { emails: document.getElementById('s_emails').checked, press: document.getElementById('s_press').checked };
+      if (i.prizes) { if (!(+val('s_fund') > 0)) return say('m_set', 'Фонд — число, більше за 0', 'err'); prm.fund_uah = +val('s_fund'); }
+      el.disabled = true;
+      try {
+        const r = await rpc('admin_tournament_settings', { p_root: T.root, p_params: prm, p_reason: val('r_set') });
+        if (!(r.changes || []).length) { el.disabled = false; return say('m_set', 'Змін немає: усе вже так і є.', 'warn'); }
+        await afterAction(r.changes.join(' · '));
+      } catch (e) { el.disabled = false; say('m_set', errText(e), 'err'); }
+      return;
+    }
+    if (a === 'rmAsk' || a === 'rmNo') { T.rm = a === 'rmAsk' ? el.dataset.id : null; await renderTourney(); const f = document.querySelector('[data-act="rmGo"]'); if (f) f.focus({ preventScroll: true }); return; }
+    if (a === 'rmGo') {
+      el.disabled = true;
+      try {
+        const r = await rpc('admin_match_remove', { p_match: el.dataset.id });
+        T.rm = null; T.imp = null;
+        await afterAction('Матч «' + r.match + '» прибрано' + (r.tie ? ' разом із питанням «' + r.tie + '»' : '') + '.');
+      } catch (e) { el.disabled = false; say('m_rm', errText(e), 'err'); }
       return;
     }
     if (a === 'pickStage') { T.stage = el.dataset.stage; T.imp = null; return renderTourney(); }
