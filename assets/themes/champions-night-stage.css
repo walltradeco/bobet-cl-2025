@@ -1,5 +1,7 @@
 /* =====================================================================
-   Champions Night v1.1 — тема кабінету Ліги чемпіонів (04.12.2026)
+   Champions Night v2 «Ніч фіналу» — тема кабінету Ліги чемпіонів (04.12.2026; v2 — 30.12.2026, вибір Богдана)
+   v2: шапка — стадіон під прожекторами (assets/themes/ucl-night.webp, робить bobet/scratchpad/cabinet_designs/build_art.py),
+   світла вибрана кнопка, великий час дедлайну, зірка між рахунками, без моноширинного шрифту. Розташування не мінялось.
    Джерело: bobet/docs/design/champions-night-v1.1/ (tokens.css + README).
    ЗАСТОСОВУЄТЬСЯ ЛИШЕ в межах [data-tournament-theme="champions-night"]
    (кабінет tournament-test.html). НЕ чіпає :root, assets/common/tokens.css,
@@ -53,7 +55,7 @@
   --t-warning:var(--cl-warning);
 
   --t-font-ui:Inter,Geist,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-  --t-font-mono:"Geist Mono","SFMono-Regular",Consolas,ui-monospace,monospace;
+  --t-font-mono:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;   /* v2: цифри — тим самим шрифтом (tabular-nums ставить сторінка) */
 
   --t-radius-sm:.5rem; --t-radius-md:.75rem; --t-radius-lg:.875rem;
   --t-shadow-active:0 0 0 1px rgba(100,140,255,.3),0 10px 28px rgba(24,62,161,.22);
@@ -80,25 +82,44 @@
 [data-tournament-theme="champions-night"] .t-atmosphere i:nth-child(2){width:45vw;height:45vw;left:-22vw;top:18vh;background:radial-gradient(circle,rgba(87,47,175,.12),transparent 68%)}
 [data-tournament-theme="champions-night"] .t-atmosphere i:nth-child(3){width:36vw;height:36vw;left:33vw;bottom:-28vw;background:radial-gradient(circle,rgba(30,73,189,.11),transparent 68%)}
 
-/* ── Шапка-ідентичність: орбіти + трофей ЛЧ (assets/themes/ucl-trophy.webp) ── */
+/* ── Шапка «Ніч фіналу»: стадіон картинкою, зверху темна вуаль під назвою, кубок — окремою картинкою сторінки ── */
 [data-tournament-theme="champions-night"] .t-identity{
-  position:relative;overflow:hidden;
-  border-bottom:1px solid var(--t-border);
-  background:linear-gradient(105deg,rgba(10,21,58,.96),rgba(17,42,105,.83),rgba(31,65,143,.65));
+  position:relative;overflow:hidden;display:flex;align-items:flex-end;min-height:clamp(178px,17vw,214px);
+  background:linear-gradient(90deg,rgba(5,12,42,.88) 0,rgba(5,12,42,.55) 34%,transparent 54%),url(ucl-night.webp) center bottom/cover no-repeat,#0b1c54;
+  box-shadow:0 1px 0 #5f86ff,0 18px 60px -10px rgba(60,104,255,.45);
 }
-[data-tournament-theme="champions-night"] .t-identity::after{
-  content:'';position:absolute;inset:0;pointer-events:none;
-  background:repeating-radial-gradient(ellipse at 60% 32%,transparent 0 45px,rgba(112,150,255,.07) 46px 47px,transparent 48px 82px);
-}
-/* Трофей ЛЧ у шапці: картинка з прозорим фоном (tools/make_ucl_header_art.py), центр-право, під текстом і кнопками */
-[data-tournament-theme="champions-night"] .t-identity{min-height:clamp(150px,17vw,200px);display:flex;align-items:flex-end}
 [data-tournament-theme="champions-night"] .t-identity .wrap{width:100%}
 [data-tournament-theme="champions-night"] .t-hero-art{position:absolute;z-index:1;top:0;bottom:0;left:50%;height:100%;width:auto;max-width:none;
-  opacity:.95;pointer-events:none;user-select:none}
+  filter:drop-shadow(0 0 26px rgba(130,170,255,.55));pointer-events:none;user-select:none}
+[data-tournament-theme="champions-night"] .id-eyebrow{font-size:14px;letter-spacing:.02em;text-transform:none;color:#c4d3ff}
+[data-tournament-theme="champions-night"] .id-title{font-size:clamp(34px,5vw,56px);letter-spacing:-.035em;line-height:1}
+[data-tournament-theme="champions-night"] .id-user{background:rgba(6,14,48,.78);border-radius:14px;padding:7px 9px}
+[data-tournament-theme="champions-night"] .id-user .btn{background:rgba(6,14,48,.62);border-color:#4c6cc9}
+[data-tournament-theme="champions-night"] .stage-badge{background:rgba(6,14,48,.62)}
 @media (max-width:760px){
-  /* на телефоні картинка тихіша й тримається правого краю, щоб не заважати заголовку й кнопці «вийти» */
-  [data-tournament-theme="champions-night"] .t-hero-art{left:auto;right:-26px;opacity:.5}
+  /* на телефоні стадіон і кубок угорі, назва й кнопки — під ними на темному */
+  [data-tournament-theme="champions-night"] .t-identity{min-height:262px;
+    background:linear-gradient(0deg,rgba(5,12,42,.94) 0,rgba(5,12,42,.6) 46%,transparent 74%),url(ucl-night.webp) 28% bottom/cover no-repeat,#0b1c54}   /* 28 % — у кадрі ліворуч прожектор */
+  [data-tournament-theme="champions-night"] .t-hero-art{left:auto;right:-6px;top:4px;bottom:auto;height:132px}
+  [data-tournament-theme="champions-night"] .id-user{background:none;padding:0}
 }
+
+/* ── Картки й кнопки ── */
+[data-tournament-theme="champions-night"] :is(.cap,.nav-cap){font-size:14px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--t-text-2)}
+[data-tournament-theme="champions-night"] .chip[aria-current="true"]{background:#e9efff;border-color:#e9efff;color:#0d1f57;box-shadow:0 0 0 2px rgba(110,150,255,.4)}   /* сяйво більше за 3 px ряд, що гортається, обрізає */
+[data-tournament-theme="champions-night"] .chip[aria-current="true"]:focus-visible{outline-color:#0d1f57}   /* рамка клавіатури на світлій кнопці */
+[data-tournament-theme="champions-night"] .chip[aria-current="true"] .new-dot{background:#2349b4}
+[data-tournament-theme="champions-night"] .deadline:not(.closed){background:linear-gradient(100deg,#1c47b6 0,#15307c 46%,#101f52 100%);border-color:#3f63c4}
+[data-tournament-theme="champions-night"] .deadline:not(.closed) :is(.cap,.when){color:#cbd8ff}
+[data-tournament-theme="champions-night"] .deadline .t{font-size:clamp(30px,4vw,40px);letter-spacing:-.03em;font-weight:800;color:#fff}
+[data-tournament-theme="champions-night"] .match:not(.boosted){background:linear-gradient(180deg,#142350 0,#0f1a3b 100%);border-color:#2a4180}
+[data-tournament-theme="champions-night"] .match-meta{font-size:14px}
+@media (min-width:761px){[data-tournament-theme="champions-night"] .match-meta{justify-content:center}}
+[data-tournament-theme="champions-night"] .sc:enabled{background:#0a1434;border-color:#3b57a6}
+[data-tournament-theme="champions-night"] .sc{font-weight:800;font-size:28px}
+/* між рахунками — зірка замість двокрапки (текст лишається для екранних читачів) */
+[data-tournament-theme="champions-night"] :is(.match-body,.dp-row) .sep{font-size:0;width:14px;height:14px;background:#7d9dff;
+  clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
 
 /* ── Видимий фокус клавіатури — завжди ── */
 [data-tournament-theme="champions-night"] :focus-visible{outline:2px solid var(--t-accent);outline-offset:2px}

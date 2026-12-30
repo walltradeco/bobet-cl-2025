@@ -1,0 +1,33 @@
+/* =====================================================================
+   Вигляд кабінету Squad (30.12.2026, вибір Богдана з макетів 28.12): лише тло й кольори — розташування не міняється.
+   html[data-squad-look="board"] «Тактична дошка» · "pitch" «Газон» · "market" «Біржа». Без атрибута сторінка — як була до 30.12.
+   Тло ОДНЕ на всю сторінку, шапка прозора: окремих картинок у шапці не робити (Богдан 30.12: «не так щоб вони виділялись»).
+   Малюнки *.svg робить bobet/scratchpad/cabinet_designs/build_art.py. Екран входу не чіпаємо (він спільний для всіх ліг).
+   ===================================================================== */
+html[data-squad-look]{background:#0a1a13;
+  --text-dim:#b2c4bb; --dim:#aabdb3;                 /* другорядний текст світліший: частина його лежить просто на тлі */
+  --halo:#0b2118;
+  --card-base:#0f1c16}                               /* непрозора основа під картками, що були напівпрозорі */
+html[data-squad-look="board"]{--art:url(board.svg) right top/cover,radial-gradient(1200px 700px at 60% 0,#1b5a40,#0c2a1e 70%,#081c14)}
+@media (max-width:760px){html[data-squad-look="board"]{--art:url(board.svg) center top/cover,radial-gradient(1200px 700px at 60% 0,#1b5a40,#0c2a1e 70%,#081c14)}}   /* телефон: комбінація з шапки не лежить за цифрами банку */
+html[data-squad-look="market"]{--art:url(market.svg) right top/cover,linear-gradient(180deg,#0a1f17,#07110d)}
+html[data-squad-look="pitch"]{--text-dim:#ccdbd3;--dim:#c8d8cf;--halo:#0c3022;--art:url(pitch.svg) center top/cover,linear-gradient(180deg,#04110c 0,#0b2a1d 240px)}
+html[data-squad-look] body:has(#screen-app:not(.hide)){background:none}
+html[data-squad-look] body:has(#screen-app:not(.hide))::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--art)}
+html[data-squad-look] header:not(.pm-head){background:none;backdrop-filter:none}
+html[data-squad-look] :is(.hbox,.hout){background:rgba(13,27,20,.88)!important}
+@media (min-width:1450px) and (max-width:1700px){html[data-squad-look] .hbox{background:rgba(13,27,20,.98)!important}}   /* ноутбуки ≈1536: картка Squad Price накриває малюнок шапки — щоб не просвічував за цифрами */
+html[data-squad-look] .tabrow{background:rgba(9,20,15,.94);box-shadow:0 0 0 100vmax rgba(9,20,15,.94);clip-path:inset(0 -100vmax)}   /* темний рядок — на всю ширину екрана, а не до 1800 */
+
+/* картки, що лежать просто на тлі й були напівпрозорі: той самий відтінок, але на щільній основі */
+html[data-squad-look] :is(.stbox,.finbar,.premkt){background-color:var(--card-base)}
+html[data-squad-look] .stbox.closed{background:color-mix(in srgb,#e2585f 12%,var(--card-base))}
+html[data-squad-look] :is(.npbanner,.dgbanner.dgb-warn,.injwarn,.stmsg.warn){background:color-mix(in srgb,#d4af37 10%,var(--card-base))}
+html[data-squad-look] :is(.dgbanner.dgb-bad,.stmsg.bad){background:color-mix(in srgb,#eb5757 11%,var(--card-base))}
+html[data-squad-look] .stmsg.ok{background:color-mix(in srgb,#18b47a 15%,var(--card-base))}
+html[data-squad-look] :is(.dchip.on,.colc-own.mine){background:color-mix(in srgb,#18b47a 20%,var(--card-base))}
+html[data-squad-look] .sub a{color:#8cc6dc!important}   /* посилання просто на тлі */
+html[data-squad-look="pitch"] .sub a{color:#bfe3f0!important}
+/* написи, що лежать просто на тлі: мʼяка темна підкладка, щоб лінії поля не заважали читати; на кнопках її нема */
+html[data-squad-look] :is(.head2,.sub,.subx,.mfilters,.colcard,.colnote,.nrow,.nday,.soon){text-shadow:0 0 2px var(--halo),0 0 4px var(--halo),0 0 7px var(--halo)}
+html[data-squad-look] :is(.head2,.sub,.mfilters,.colcard,.nrow,.nday) :is(button,.btn,select,input){text-shadow:none}
