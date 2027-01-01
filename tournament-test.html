@@ -8,6 +8,9 @@
 <!-- Кабінет Турніру ЛЧ. Правиться лише ця (STAGE) сторінка; бойову tournament.html збирає tools/promote.py, коли Богдан
      дозволить вихід на справжній сайт (UCL_LIVE). Старий кабінет і Squad не чіпає.
      Бізнес-логіка: bobet/docs/БІЗНЕС-ЛОГІКА-Кабінет-Турніру-ЛЧ.md -->
+<!-- 01.01.2027: звʼязок із базою стартує, поки сторінка ще читається -->
+<link rel="preconnect" href="https://wsdamzcezumjmgxmvakw.supabase.co" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -904,6 +907,17 @@ $('btn-board').onclick = (e) => {
 // =====================================================================
 //  ЗАПУСК
 // =====================================================================
+// ── КАБІНЕТ НАПЕРЕД (01.01.2027) ── Сторінка сайту вантажить це вікно схованим, поки людина дивиться борду (data-wait на iframe), і знімає позначку, коли
+// кабінет справді відкрили. Доти лише читаємо й малюємо: позначки «бачив», вікна адміна й преси чекають на whenShown.
+const hiddenYet = () => { try { return !!(window.frameElement && window.frameElement.dataset.wait); } catch (e) { return false; } };
+const whenShown = new Promise(r => {
+  if (!hiddenYet()) return r(false);
+  window.addEventListener('message', function f(e){ if (e.origin !== location.origin || e.data !== 'bobet:shown') return; window.removeEventListener('message', f); r(true); });
+});
+// Стояв схований довше хвилини → перечитуємо тихо, екран не блимає.
+whenShown.then(waited => { if (waited && S.readAt && Date.now() - S.readAt > 60000) { S.stale = true; go(S.tab); } });
+const seen = (args) => whenShown.then(() => sb.rpc('mark_seen', args)).then(() => {}, () => {});
+
 async function boot(){
   applyLook();
   const { data: { session }, error: noAuth } = await sb.auth.getSession();
@@ -911,14 +925,18 @@ async function boot(){
   if (!session) { $('screen-login').hidden = false; $('screen-app').hidden = true; return; }
 
   // Самолікування прив'язки за поштою (файл 43); помилку ковтаємо — гірше не стане.
-  try { const { error } = await sb.rpc('bind_me'); if (error) console.warn('bind_me:', error.message); } catch (e) { console.warn('bind_me:', e); }
+  // 01.01.2027: іде разом із читанням турнірів. Повертає, скільки місць привʼязано щойно: більше нуля (найперший вхід) — турніри перечитуємо.
+  const bound = Promise.resolve(sb.rpc('bind_me')).then(({ data, error }) => { if (error) console.warn('bind_me:', error.message); return data > 0; }, (e) => { console.warn('bind_me:', e); return false; });
 
   $('screen-login').hidden = true; $('screen-app').hidden = false;
-  try {
-    await loadRoots();
-    const { data, error } = await sb.rpc('admin_my_roots');
+  const readRoots = async () => {
+    const [{ data, error }] = await Promise.all([sb.rpc('admin_my_roots'), loadRoots()]);
     if (error && error.code !== 'PGRST202') throw error;       // PGRST202 — функції ще немає в базі: просто без Адмінки
     S.adminRoots = Array.isArray(data) ? data : [];
+  };
+  try {
+    const first = readRoots(); first.catch(() => {});
+    if (await bound) { await first.catch(() => {}); await readRoots(); } else await first;
   } catch (e) { return loadFail(e, boot); }
   if (!S.roots.length) {
     $('stages').innerHTML = ''; $('tabs').innerHTML = '';
@@ -931,6 +949,7 @@ async function boot(){
   const root = S.roots.find(r => r.key === q.get('root')) || S.roots[0];
   await pressReady;
   await setRoot(root.key, { stage: q.get('stage'), tab: q.get('tab') });
+  await whenShown;
   const askPress = () => { if (press && !S.stale) press.popup(); };
   if (S.stale || !await notesPopup(askPress)) askPress();       // спершу слово адміна, потім питання преси
 }
@@ -1027,15 +1046,14 @@ async function setStage(key, tab){
   $('view').innerHTML = '<div class="spin">завантаження…</div>';
   renderStages();
   try {
-    await loadMe(st);
-    await Promise.all([loadRefs(), press && press.load(S.root.key)]);
+    await Promise.all([loadRefs(loadMe(st)), press && press.load(S.root.key)]);
   } catch (e) {
     if (S.stage !== st) return;                         // людина вже пішла на інший етап
     $('tabs').innerHTML = '';                           // які розділи має етап, ще не знаємо
     return loadFail(e, () => setStage(key, tab));
   }
   if (S.stage !== st) return;
-  if (S.me && !S.myOut) sb.rpc('mark_seen', { p_tournament: st.id, p_gameweek: null, p_kind: 'cabinet' }).then(() => {}, () => {});   // 692: видно в Адмінці → Люди
+  if (S.me && !S.myOut) seen({ p_tournament: st.id, p_gameweek: null, p_kind: 'cabinet' });   // 692: видно в Адмінці → Люди
   await go(tabsFor(st).some(t => t.key === tab) ? tab : defaultTab());
 }
 
@@ -1047,9 +1065,17 @@ async function loadMe(stage){
   $('my-name').textContent = S.me ? S.me.display_name : (isAdminHere() ? 'адмін' : '—');
 }
 
-async function loadRefs(){
+// meP — loadMe() цього ж етапу, яке ще летить. 01.01.2027: запити йдуть одночасно; раніше кабінет робив їх сходинками (я → довідники → драфт → записи → матчі).
+async function loadRefs(meP){
   const sid = S.stage.id, gone = () => S.stage.id !== sid;       // gone — людина вже на іншому етапі: далі не пишемо
   S.stale = true;                // дочитано до кінця → false; інакше go() перечитає перед показом будь-якої вкладки
+  const me = Promise.resolve(meP);
+  // select('*'): прапори днів rivals_on/style_on зʼявились у 660 — без них сторінка має жити (усе увімкнено).
+  const gwsP = Promise.resolve(sb.from('gameweeks').select('*').eq('tournament_id', sid));
+  const msP = gwsP.then(r => { const ids = (r.data || []).map(g => g.id); return ids.length ? sb.from('matches').select('*').in('gameweek_id', ids) : { data: null }; });      // '*': pen_winner — з 690
+  const dsP = me.then(() => S.me && !gone() ? sb.from('draft_submissions').select('confirmed_at').eq('tournament_id', sid).eq('participant_id', S.me.participant_id).maybeSingle() : { data: null });
+  const recP = Promise.all([loadPeeks(), loadFixes(sid), loadNotes(sid)]);
+  for (const p of [me, gwsP, msP, dsP, recP]) p.catch(() => {});      // збій покаже await нижче; тут лише щоб не було «unhandled rejection»
   const [gw, gwd, bq, bt, bp, pay, gws, sd, mod, cfg, lgs, lft, lgo] = await needAll([
     sb.from('gameweek_status').select('*').eq('tournament_id', sid).order('number'),
     soft(sb.from('gameweek_dots').select('*').eq('tournament_id', sid)),
@@ -1058,8 +1084,7 @@ async function loadRefs(){
     sb.from('boost_prices').select('*').eq('tournament_id', sid),
     // Виплата Under 2.5 — на етап (boost_payouts, 231): рядок етапу перекриває дефолтний (tournament_id null).
     sb.from('boost_payouts').select('*').or(`tournament_id.eq.${sid},tournament_id.is.null`),
-    // select('*'): прапори днів rivals_on/style_on зʼявились у 660 — без них сторінка має жити (усе увімкнено).
-    sb.from('gameweeks').select('*').eq('tournament_id', sid),
+    gwsP,
     soft(sb.from('stage_dots').select('*').eq('tournament_id', sid).maybeSingle()),
     // select('*'): mvp_points зʼявилась у 664 — до заливки колонки нема, сторінка мусить жити (MVP тоді +3).
     sb.from('tournament_modules').select('*').eq('root_key', S.root.key).maybeSingle(),
@@ -1068,6 +1093,7 @@ async function loadRefs(){
     soft(sb.from('participants').select('id,left_at,left_mode').eq('tournament_id', sid).in('left_mode', ['out', 'keep'])),      // з 809: кого виведено в цьому етапі
     soft(sb.rpc('stage_league_open', { p_stage: sid })),      // з 814: ліги відкриваються окремо; «разом», без ліг або до заливки → null
   ]);
+  await me;
   if (gone()) return;
   await loadLeagues(lgs.data || [], gone);
   if (gone()) return;
@@ -1086,7 +1112,7 @@ async function loadRefs(){
   // Чи підтверджено мій драфт бустів цього етапу — потрібно гейту першого дня.
   S.draftConfirmed = false;
   if (S.me && S.prices.length) {
-    const { data: dsr } = need(await sb.from('draft_submissions').select('confirmed_at').eq('tournament_id', sid).eq('participant_id', S.me.participant_id).maybeSingle());
+    const { data: dsr } = need(await dsP);
     if (gone()) return;
     S.draftConfirmed = !!(dsr && dsr.confirmed_at);
   }
@@ -1101,7 +1127,7 @@ async function loadRefs(){
   S.styleCap = cfg.data ? cfg.data.weekend_cap : null;
   S.flags = {};
   for (const g of (gws.data || [])) S.flags[g.id] = { rivals_on: g.rivals_on !== false, style_on: g.style_on !== false };
-  await Promise.all([loadPeeks(), loadFixes(sid), loadNotes(sid)]);
+  await recP;
   if (gone()) return;
   // Матчі всього етапу — потрібні для Overtime (et_possible), фіналу (is_final) і гейта «використати всі бусти».
   S.mm = {};
@@ -1109,7 +1135,7 @@ async function loadRefs(){
   const ends = {};   // день → початок його останнього матчу (для nearestDay)
   const ids = (gws.data || []).map(g => g.id);
   if (ids.length) {
-    const { data: ms } = need(await sb.from('matches').select('*').in('gameweek_id', ids));   // '*': pen_winner — з 690
+    const { data: ms } = need(await msP);
     if (gone()) return;
     for (const id of ids) ends[id] = lastKick((ms || []).filter(m => m.gameweek_id === id));
     for (const m of (ms || [])) {
@@ -1129,7 +1155,7 @@ async function loadRefs(){
   const near = nearestDay(S.gameweeks.map(g => ({ id: g.gameweek_id, end: ends[g.gameweek_id] || g.deadline_at })));
   S.gw = (S.gw && S.gameweeks.find(g => g.gameweek_id === S.gw.gameweek_id))
       || (near && S.gameweeks.find(g => g.gameweek_id === near.id)) || S.gameweeks[S.gameweeks.length - 1] || null;
-  S.stale = false;
+  S.stale = false; S.readAt = Date.now();
 }
 
 // Хто в якій лізі. Ліга людини одна на всі етапи (697), тому читаємо весь склад Турніру; своя ліга стає першою скрізь.
@@ -1147,7 +1173,9 @@ async function loadLeagues(list, gone){
 
 // Чиї прогнози адмін уже відкривав (692). Потрібно лише Адмінці: у закритому дні «Виправити» зʼявляється після «Відкрити прогноз». Учасникам база віддає тільки показане (803).
 async function loadPeeks(){
-  try { const { data, error } = await sb.rpc('stage_peeks', { p_stage: S.stage.id }); S.peeks = !error && Array.isArray(data) ? data : []; } catch (e) { S.peeks = []; }
+  const sid = S.stage.id; let got = [];
+  try { const { data, error } = await sb.rpc('stage_peeks', { p_stage: sid }); if (!error && Array.isArray(data)) got = data; } catch (e) { /* без записів */ }
+  if (S.stage.id === sid) S.peeks = got;
 }
 // Додатковий час (695): кому дано і до котрої. Адмінові — усі, людині — її власний чинний.
 async function loadFixes(sid){
@@ -1264,7 +1292,7 @@ async function go(tab){
   renderTabs();
   if (!same) $('view').innerHTML = '<div class="spin">завантаження…</div>';
   try {
-    if (S.stale) { await loadMe(S.stage); await loadRefs(); renderTabs(); }      // після запису (S.stale = true) або коли минулого разу не дочиталось
+    if (S.stale) { await loadRefs(loadMe(S.stage)); renderTabs(); }      // після запису (S.stale = true) або коли минулого разу не дочиталось
     if (tab === 'matches') await viewMatches();
     else if (tab === 'bonus') await viewBonus();
     else if (tab === 'boosts') await viewBoosts();
@@ -1848,7 +1876,7 @@ async function viewMatches(){
   // Переглянув — гасимо крапку одразу, не чекаючи сервера (файл 147).
   const dots = S.gwDots[S.gw.gameweek_id];
   if (dots && dots.predictions_new) { dots.predictions_new = false; renderTabs(); }
-  if (!S.myOut) sb.rpc('mark_seen', { p_tournament: S.stage.id, p_gameweek: S.gw.gameweek_id, p_kind: 'predictions' }).then(() => {}, () => {});
+  if (!S.myOut) seen({ p_tournament: S.stage.id, p_gameweek: S.gw.gameweek_id, p_kind: 'predictions' });
 
   const open = S.gw.is_open;                                   // підтвердили всі — видно чужі прогнози
   const part = open ? null : lgPart(lgDay(S.gw));              // 814: ще не всі, але моя ліга вже готова — видно готові ліги

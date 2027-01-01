@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Squad Mode · борда (STAGE)</title>
+<!-- 01.01.2027: звʼязок із базою стартує, поки сторінка ще читається -->
+<link rel="preconnect" href="https://wsdamzcezumjmgxmvakw.supabase.co" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -2082,8 +2084,10 @@ async function pickTournament(){
   return ts.find(t=>t.key===SQUAD_KEY)||ts.find(t=>t.status==='active')||ts[0]||null;
 }
 async function loadDynamic(onCore){
-  const tr=await pickTournament(); S.tourRow=tr;
-  S.rounds=await sbGet('market_rounds?'+(tr?`tournament_id=eq.${tr.id}&`:'')+'select=id,tournament_id,number,title,deadline_at,results_entered_at,week_start,week_end,opened_at&order=number.asc');
+  // 01.01.2027: вікенди свого турніру (за ключем) їдуть разом із самим турніром; обрано інший турнір або збій → окремим запитом, як було
+  const RC='id,tournament_id,number,title,deadline_at,results_entered_at,week_start,week_end,opened_at';
+  const [tr,rk]=await Promise.all([pickTournament(), sbGet(`market_rounds?select=${RC},t:tournaments!inner(key)&t.key=eq.${SQUAD_KEY}&order=number.asc`).catch(()=>[])]); S.tourRow=tr;
+  S.rounds= tr && rk.length && rk[0].tournament_id===tr.id ? rk : await sbGet('market_rounds?'+(tr?`tournament_id=eq.${tr.id}&`:'')+`select=${RC}&order=number.asc`);
   if(!S.rounds.length) return false;
   S.tournament=tr?tr.id:S.rounds[0].tournament_id;
   S.final=null;   // знімок підсумків (719): лише для завершеного турніру; нема вьюхи/знімка → банер без переможця
@@ -2284,7 +2288,9 @@ async function boot(){
   }catch(e){
     document.getElementById('h2tour').textContent='помилка: '+e.message;
     const pt=document.querySelector('#secLB .lb-partial'); if(pt) pt.textContent='Не вдалось довантажити решту даних ('+e.message+'). Оновіть сторінку.';
-  }finally{ const et=document.getElementById('etabs'); if(et) et.classList.remove('etabs-wait'); }   // і при помилці/«турнір не заведено» вкладки не лишаються прихованими
+  }finally{ const et=document.getElementById('etabs'); if(et) et.classList.remove('etabs-wait');   // і при помилці/«турнір не заведено» вкладки не лишаються прихованими
+    if(window.parent!==window) window.parent.postMessage('bobet:board-ready', location.origin);   // 01.01.2027: сторінка сайту починає готувати кабінет лише тепер
+  }
 }
 let _refreshing=false;
 async function refreshLive(){

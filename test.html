@@ -5,6 +5,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>BoBet · Fantasy League</title>
+<!-- 01.01.2027: звʼязок із базою стартує, поки сторінка ще читається -->
+<link rel="preconnect" href="https://wsdamzcezumjmgxmvakw.supabase.co" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -1817,6 +1819,8 @@
     padding:16px;
   }
   #cabinet-overlay.open{display:flex; flex-direction:column;}
+  /* 01.01.2027: кабінет вантажиться наперед — вікно має справжній розмір, але його не видно й не натиснути */
+  #cabinet-overlay.pre{display:flex; flex-direction:column; visibility:hidden; pointer-events:none;}
   /* Squad-кабінет (23.10, відгук Богдана): вікно ширше за 1440 — місця на екрані вистачає, а Squad має праву панель новин і широкі таблиці.
      Клас `wide` вішається в open() лише для Squad (BoBet-кабінет лишається 1440). Друга стеля — `.wrap/.hbar/.tabrow` у squad-cabinet-stage.html (теж 1800).
      03.12.2026: з перемикачем турнірів `wide` — для ВСІХ вкладок (однакова ширина, рішення Богдана), без перемикача — як і раніше. */
@@ -3142,6 +3146,7 @@ async function uclPrepare(){
     }
     UCL.root = root; UCL.stages = stages; UCL.guest = root.pub;
     const ids = stages.map(s => s.id);
+    const goneP = uclGoneLoad(ids);      // 01.01.2027: разом із рештою, а не після неї
     const [gws, bets, mods, lgs] = await Promise.all([
       uclGet('gameweeks?select=id,tournament_id&tournament_id=in.' + uclIn(ids)),
       uclGet('special_bets?select=id,tournament_id,question&tournament_id=in.' + uclIn(ids)),
@@ -3149,8 +3154,7 @@ async function uclPrepare(){
       uclSoft('tournament_leagues?select=code,title,sort_order&root_key=eq.' + encodeURIComponent(root.key) + '&order=sort_order.asc'),   // до SQL 697 таблиці нема → ліг нема
     ]);
     if(stale()) return false;
-    await uclGoneLoad(ids);
-    if(stale()) return false;
+    await goneP;
     await uclLeagues(lgs, ids);
     if(stale()) return false;
     UCL.mods = mods[0] || {};
@@ -3268,7 +3272,7 @@ function uclRootsRow(){
 async function uclFetchTab(tab){
   const st = UCL.stages.find(s => s.key === tab.stageKey);
   if(!UCL.reuse) UCL.memo = {};
-  if(tab.source === 'ucl-lb')      return { rows: await uclLeaderboardRows(), uclMvp: await uclMvpBoard(), uclLg: UCL.lg.length > 0 };
+  if(tab.source === 'ucl-lb'){ const [rows, uclMvp] = await Promise.all([uclLeaderboardRows(), uclMvpBoard()]); return { rows, uclMvp, uclLg: UCL.lg.length > 0 }; }
   if(tab.source === 'ucl-stage')   return { rows: await uclStageRows(st) };
   if(tab.source === 'ucl-bonus'){ const r = await uclBetRows(st); return { rows: [r.groups, r.pairs, r.bonus].find(x => x.length) || [], ...r }; }
   if(tab.source === 'ucl-rules')   return { rows: await uclRulesRows() };
@@ -6924,6 +6928,7 @@ async function loadActiveTab(){
     syncStickyOffset();
     /*UCL-BOARD*/ if(activeTournament.key === 'ucl') uclMany(content);   // > 8 учасників: вузькі колонки, липка шапка, картки сіткою
     /*/UCL-BOARD*/
+    window.postMessage('bobet:board-ready', location.origin);   // 01.01.2027: можна готувати кабінет
   }catch(err){
     content.innerHTML = `<div class="status-line err">Не вдалося завантажити вкладку «${escapeHtml(tab.sheet)}»: ${escapeHtml(err.message)}</div>`;
   }
@@ -7045,6 +7050,7 @@ async function refreshAll(){
   const tabsBox  = bar.querySelector('.cab-tabs');
   const titleOld = bar.querySelector('.t');
   const FRAMES   = { squad: frame, euro: document.getElementById('cabinet-frame-euro') };
+  let whichTab = async () => activeTab;      // яку вкладку відкрити; з ЛЧ — вирішує блок нижче
   /*UCL-TAB*/
   FRAMES.ucl = document.getElementById('cabinet-frame-ucl');
   FRAMES.nl = document.getElementById('cabinet-frame-nl');      // Ліга націй: усе, що нижче сказано про ЛЧ, діє і для неї
@@ -7112,11 +7118,11 @@ async function refreshAll(){
   tabsBox.addEventListener('click', e => { const b = e.target.closest('.cab-tab'); if (b){ picked = b.dataset.tab; pickedOn = boardTab(); } });
   const boardTab = () => activeTournament.key === 'ucl' && uclIsNl(uclCur()) ? 'nl' : activeTournament.key;
   // З якої вкладки відкрити: обрана рукою на цій борді → вкладка самої борди (ЛЧ і Ліга націй завжди, Squad — коли сайт починається з ЛЧ) → обрана раніше → перша.
-  async function chooseTab(){
+  whichTab = async () => {
     await Promise.race([tabsReady, new Promise(r => setTimeout(r, 2000))]);      // база мовчить — відкриваємо з тим, що знали
     const b = boardTab(), own = b === 'ucl' || b === 'nl' || (b === 'squad' && mainTab !== 'squad') ? b : null;
-    activeTab = [pickedOn === b ? picked : null, own, picked, mainTab].find(tabOn);
-  }
+    return [pickedOn === b ? picked : null, own, picked, mainTab].find(tabOn);
+  };
   // Кнопка «Борда» в кабінеті ЛЧ і Ліги націй: борда того самого Турніру в цій самій сторінці
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || !e.data || e.data.bobet !== 'ucl-board') return;
@@ -7177,8 +7183,13 @@ async function refreshAll(){
     tabsBox.querySelectorAll('.cab-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
     for (const k in FRAMES) FRAMES[k].classList.toggle('cab-off', k !== t);
     overlay.classList.add('wide');
-    const f = FRAMES[t];
+    const f = FRAMES[t], ahead = overlay.classList.contains('pre');
+    if (f.dataset.wait && !ahead){                          // вікно стояло готове — кажемо йому, що людина справді відкрила кабінет
+      delete f.dataset.wait;
+      f.contentWindow.postMessage('bobet:shown', location.origin);
+    }
     if (f.getAttribute('src')) return;
+    if (ahead) f.dataset.wait = '1';
     /*UCL-TAB*/
     if (t === 'ucl' || t === 'nl'){ f.setAttribute('src', 'tournament-test.html?comp=' + (t === 'nl' ? 'nations_league' : 'ucl')); return; }
     /*/UCL-TAB*/
@@ -7189,13 +7200,11 @@ async function refreshAll(){
 
   async function open(){
     // Модалку показуємо одразу (і розгортаємо, якщо була згорнута)
-    overlay.classList.remove('min');
+    overlay.classList.remove('min', 'pre');
     overlay.classList.add('open');
     document.body.classList.add('cabinet-lock');
     minBtn.textContent = '▁ Згорнути';
-    /*UCL-TAB*/ if (TABS_ON) await chooseTab();
-    /*/UCL-TAB*/
-    if (TABS_ON){ await showTab(activeTab); return; }
+    if (TABS_ON){ await showTab(await whichTab()); return; }
     overlay.classList.toggle('wide', squadCabinetOn());   // Squad — ширше вікно (синхронно, щоб не «стрибало»)
     // src може залежати від активного турніру (коли SQUAD_IS_MAIN = false) —
     // перевіряємо щоразу, бо між відкриттями турнір міг змінитись.
@@ -7225,6 +7234,23 @@ async function refreshAll(){
     labelBtn();
   }
 
+  // ── КАБІНЕТ НАПЕРЕД (01.01.2027, Богдан: «довше все грузиться») ──
+  // Людина ввійшла й дивиться борду — кабінет, який відкрила б кнопка, вантажиться схованим, тож відкривається вже готовим.
+  // Лише ПІСЛЯ борди: разом вони заваляють базу запитами (36 + ≈40) і сповільнять одне одного.
+  // Кабінет знає, що схований (data-wait): питань і вікна преси, позначки «бачив» не робить, доки його не відкрили (showTab → bobet:shown).
+  // Не вантажимо: гостю, при ввімкненій економії трафіку, архів ЄвроСезону.
+  let aheadT = 0;
+  function aheadSoon(ms){ clearTimeout(aheadT); aheadT = setTimeout(ahead, ms); }
+  async function ahead(){
+    if (!TABS_ON || !signedIn() || overlay.classList.contains('open') || (navigator.connection && navigator.connection.saveData)) return;
+    if (document.hidden){ document.addEventListener('visibilitychange', () => aheadSoon(300), { once: true }); return; }
+    const t = await whichTab();
+    if (t === 'euro' || !t || FRAMES[t].getAttribute('src') || overlay.classList.contains('open')) return;
+    overlay.classList.add('pre');
+    showTab(t);
+  }
+  window.addEventListener('message', e => { if (e.origin === location.origin && e.data === 'bobet:board-ready') aheadSoon(200); });   // шлють борда Squad і loadActiveTab
+  aheadSoon(8000);                                          // борда не озвалась (збій, стара сторінка) — усе одно готуємо
   btn.addEventListener('click', open);
   minBtn.addEventListener('click', e => {
     e.stopPropagation();
