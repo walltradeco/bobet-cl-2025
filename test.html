@@ -125,12 +125,10 @@
   nav.tournaments button[data-key="honors"].active{
     background:var(--gold); border-color:var(--gold); color:#0E1410;
   }
-  /* LIVE — турнір іде просто зараз (є хоч один незіграний матч серед
-     aug/sep/oct2026). Червоний навмисно, не зелений: зелений уже
-     означає «активна вкладка», бейдж мусить читатись окремо в обох
-     станах кнопки (активній і ні). Зникає сам, щойно останній матч
-     останнього вікенду отримає рахунок — рахується з бази, руками
-     не гасити. */
+  /* LIVE — турнір іде просто зараз (checkLiveTours: у базі active і вже
+     стартував). Червоний навмисно, не зелений: зелений уже означає
+     «активна вкладка», бейдж мусить читатись окремо в обох станах
+     кнопки (активній і ні). Рахується з бази, руками не гасити. */
   nav.tournaments button{ position:relative; }
   /* Кнопка з LIVE-бейджем: даємо праворуч місце під бейдж, щоб на вузьких
      екранах (телефон, кнопка на всю ширину) текст «2026» не заходив під
@@ -145,6 +143,9 @@
     padding:1px 5px 1px 4px; border-radius:7px;
     pointer-events:none;
   }
+  /* UPCOMING — турнір відкрито, але перший дедлайн ще попереду */
+  nav.tournaments button.has-soon{ padding-right:74px; }
+  .live-badge.soon{ background:rgba(127,137,130,.28); color:inherit; }
   .live-badge .dot{
     width:4px; height:4px; border-radius:50%; background:#fff;
     animation:live-pulse 1.4s ease-in-out infinite;
@@ -3021,13 +3022,14 @@ const uclName = (c) => c === 'ucl' ? TOURNAMENTS.find(t => t.key === 'ucl').titl
 function uclChips(){
   const on = activeTournament.key === 'ucl', cur = uclComp(uclCur()), list = uclComps();
   return list.map(c => { const a = on && (c === cur || list.length < 2);
-    return `<button data-key="ucl" data-comp="${c}" class="${a ? 'active' : ''}" aria-current="${a}">${escapeHtml(uclName(c))}</button>`; }).join('');
+    const st = UCL.roots.filter(r => uclComp(r) === c).map(r => LIVE_TOURS.get(r.key)), live = st.includes('live') ? 'live' : st.find(Boolean);
+    return `<button data-key="ucl" data-comp="${c}" data-name="${escapeHtml(uclName(c))}" class="${a ? 'active' : ''}${live ? ' ' + liveCls(live) : ''}" aria-current="${a}">${escapeHtml(uclName(c))}${liveBadge(live)}</button>`; }).join('');
 }
 // Після читання бази чи перемикання: чипи змагань, заголовок сторінки й підпис вкладки в кабінеті
 function uclChipsMark(){
   const nav = document.getElementById('tournaments'), has = Array.from(nav.querySelectorAll('[data-comp]')), list = uclComps(), cur = uclComp(uclCur()), on = activeTournament.key === 'ucl';
   if(!has.length) return;                                    // чипа ще немає (Турнір не відкрито)
-  if(has.map(b => b.dataset.comp + b.textContent).join() !== list.map(c => c + uclName(c)).join()) renderTournaments();
+  if(has.map(b => b.dataset.comp + b.dataset.name).join() !== list.map(c => c + uclName(c)).join()) renderTournaments();
   else has.forEach(b => { const a = on && (b.dataset.comp === cur || list.length < 2); b.classList.toggle('active', a); b.setAttribute('aria-current', a); });
   if(on) document.getElementById('tournament-title').textContent = uclName(cur);
   const tab = document.querySelector('.cab-tab[data-tab="ucl"]');
@@ -6969,15 +6971,32 @@ async function checkEuroseasonLive(){
   }catch(e){ return false; }   // мережа підвела — краще без бейджа, ніж хибний LIVE
 }
 
+// Які турніри йдуть просто зараз (Богдан 01.01.2027: LIVE — у кожного поточного турніру, не лише в ЄвроСезону).
+// «Іде» = у базі active і вже стартував; між вікендами LIVE лишається, після завершення зникає сам.
+// Відкрито, але starts_at (перший дедлайн) ще попереду → UPCOMING; тоді ж сам стає LIVE.
+// squad_stage — тестовий, але теж active і публічний, тому виключений за ключем.
+let LIVE_TOURS = new Map();   // ключ чипа чи Турніру → 'live' | 'soon'
+async function checkLiveTours(){
+  try{
+    const rows = await sbGet('tournaments?select=key,root_key,mode,starts_at&status=eq.active&is_public=is.true&key=neq.squad_stage'), m = new Map();
+    for(const t of rows){
+      const k = t.mode === 'squad' ? 'squad' : t.root_key || t.key;
+      if(Date.parse(t.starts_at) <= Date.now()) m.set(k, 'live'); else if(!m.has(k)) m.set(k, 'soon');
+    }
+    return m;
+  }catch(e){ return new Map(); }   // мережа підвела — краще без бейджа, ніж хибний LIVE
+}
+const liveBadge = (v) => v === 'live' ? '<span class="live-badge"><span class="dot"></span>LIVE</span>' : v === 'soon' ? '<span class="live-badge soon">UPCOMING</span>' : '';
+const liveCls = (v) => v === 'live' ? 'has-live' : v === 'soon' ? 'has-soon' : '';
+
 function renderTournaments(){
   const nav = document.getElementById('tournaments');
   nav.innerHTML = TOURNAMENTS.filter(t => !t.hidden).map(t => {
     /*UCL-BOARD*/ if(t.key === 'ucl') return uclChips();   // Турніри Конструктора: чип на кожне змагання
     /*/UCL-BOARD*/
-    const live = t.key === 'euroseason2026' && EUROSEASON_LIVE
-      ? '<span class="live-badge"><span class="dot"></span>LIVE</span>' : '';
-    const cls = [t.key === activeTournament.key ? 'active' : '', live ? 'has-live' : ''].filter(Boolean).join(' ');
-    return `<button data-key="${t.key}" class="${cls}" aria-current="${t.key === activeTournament.key}">${escapeHtml(t.title)}${live}</button>`;
+    const live = t.key === 'euroseason2026' && EUROSEASON_LIVE ? 'live' : LIVE_TOURS.get(t.key);
+    const cls = [t.key === activeTournament.key ? 'active' : '', liveCls(live)].filter(Boolean).join(' ');
+    return `<button data-key="${t.key}" class="${cls}" aria-current="${t.key === activeTournament.key}">${escapeHtml(t.title)}${liveBadge(live)}</button>`;
   }).join('');
   nav.querySelectorAll('button').forEach(btn => {
     btn.addEventListener('click', () => setTournament(btn.dataset.key));
@@ -7446,6 +7465,7 @@ if(EMBED_BOARD){
     renderTournaments();
     setTournament(activeTournament.key);
     checkEuroseasonLive().then(v => { EUROSEASON_LIVE = v; renderTournaments(); });
+    checkLiveTours().then(v => { LIVE_TOURS = v; if(v.size) renderTournaments(); });
   };
   let begin = startSite;
   /*UCL-BOARD*/ begin = () => uclStart(startSite);   // з ЛЧ, якщо її відкрито; інакше як було
