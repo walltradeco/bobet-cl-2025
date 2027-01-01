@@ -7,6 +7,9 @@
 <title>Squad Mode · кабінет</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 01.01.2027: звʼязок із базою й бібліотека входу стартують, поки сторінка ще читається -->
+<link rel="preconnect" href="https://wsdamzcezumjmgxmvakw.supabase.co" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Barlow:ital,wght@0,400;0,500;0,600;1,400&display=swap">
 <!-- шрифти BoBet — ЛИШЕ для екрана входу (вхід спільний для всіх ліг) -->
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1340,17 +1343,23 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S && S
 
 // ── СТАРТ ──
 const SQUAD_KEY='squad2026';   // 24.11: STAGE читає ТЕСТОВИЙ турнір; на PROD promote.py підміняє на 'squad2026'
+// ── 01.01.2027: КАБІНЕТ НАПЕРЕД. Сторінка сайту вантажить це вікно схованим, поки людина дивиться борду (data-wait на iframe; знімає його, коли кабінет справді відкрили).
+// Доти лише читаємо й малюємо. Усе, що робиться «від імені людини» (питання преси в базі, вікно преси, фонові оновлення), чекає на whenShown.
+const hiddenYet=()=>{ try{ return !!(window.frameElement && window.frameElement.dataset.wait); }catch(e){ return false; } };
+const whenShown=new Promise(r=>{ if(!hiddenYet()) return r(false);
+  window.addEventListener('message',function f(e){ if(e.origin!==location.origin || e.data!=='bobet:shown') return; window.removeEventListener('message',f); r(true); }); });
+whenShown.then(waited=>{ if(waited) softRefresh(60000); });   // стояв схований довше хвилини → тихо перечитуємо, екран не блимає
 async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ $('screen-login').classList.remove('hide'); $('screen-app').classList.add('hide'); return; }
-  try{ await sb.rpc('bind_me'); }catch(e){ /* самолікування, ковтаємо */ }
+  const bindP=Promise.resolve(sb.rpc('bind_me')).catch(()=>{});   // самолікування, ковтаємо; 01.01.2027 — разом із пошуком турніру, а не перед ним
 
   // 24.11 (737/738): кабінет читає свій Squad-турнір ТІЛЬКИ ЗА КЛЮЧЕМ SQUAD_KEY — STAGE: тестовий 'squad_stage', PROD: справжній 'squad2026'
   // (promote.py підміняє константу). Запасного «будь-який активний» ТУТ НЕМАЄ свідомо: база спільна, і без тестового турніру STAGE-кабінет
   // тихо працював би на справжньому (купівля/склад/заміни = дії в реальному турнірі). Нема ключа → «турніру ще не відкрито».
   // Завершений турнір за ключем — архів, лише перегляд (719).
   S.tour = null; S.ro = false; S.final = null;
-  try{
+  const findTour=async()=>{ try{
     // 747: + cabinet_opens_at / market_opens_at. Колонки market_opens_at на проді може ще не бути (747 не залито) → запит без неї; не вдався і так → як було (без гейтів).
     const tq=cols=>sb.from('tournaments').select(cols).eq('mode','squad').eq('key',SQUAD_KEY).in('status',['active','finished']).limit(1);
     let kr=await tq('id,title,key,mode,status,cabinet_opens_at,market_opens_at');
@@ -1358,7 +1367,10 @@ async function boot(){
     if(kr.error) kr=await tq('id,title,key,mode,status');
     const kt=kr.data;
     if(kt&&kt[0]){ S.tour=kt[0]; S.ro=(kt[0].status==='finished'); }
-  }catch(e){ S.tour=null; }
+  }catch(e){ S.tour=null; } };
+  await findTour(); await bindP;
+  if(!S.tour) await findTour();   // найперший вхід: база показує турнір лише після привʼязки за поштою
+  if(S.tour && S.tab==='my') loadRR().catch(()=>{});   // 01.01.2027: найважчі запити «Мого складу» стартують зараз, а не після всіх довідників; viewSquad дочекається цих самих
   if(!S.tour){
     $('screen-login').classList.add('hide'); $('screen-app').classList.remove('hide');
     $('tabs').innerHTML=''; $('view').innerHTML=`<div class="card"><h2>Squad-турнір ще не відкрито</h2><p class="dim">Турніру «${esc(SQUAD_KEY)}» немає або він ще не відкритий.</p></div>`;
@@ -1452,7 +1464,9 @@ async function loadRefs(){
     (async()=>{ S.myAuc=[]; S.myAucReady=false;
       try{ S.myAuc = await sbSel(`market_my_auction_bids?tournament_id=eq.${T}&select=*`); S.myAucReady=true; }catch(e){ S.myAuc=[]; S.myAucReady=false; } })(),
     // імена учасників (для лідерів аукціонів) — з наскрізного заліку (публічний)
-    sbSel(`market_leaderboard?tournament_id=eq.${T}&select=participant_id,display_name`).then(lb=>{ S.names={}; lb.forEach(p=>S.names[p.participant_id]=p.display_name); }),
+    // 01.01.2027: лише імена → participants (≈0,1 с); залік market_leaderboard рахує весь турнір заново (≈0,5 с) і тримав увесь вхід. Не віддало — як було
+    sbSel(`participants?tournament_id=eq.${T}&select=participant_id:id,display_name&order=display_name.asc`).then(r=>{ if(!r.length) throw 0; return r; })
+      .catch(()=>sbSel(`market_leaderboard?tournament_id=eq.${T}&select=participant_id,display_name`)).then(lb=>{ S.names={}; lb.forEach(p=>S.names[p.participant_id]=p.display_name); }),
     // 20.10: «💼 Приріст за вікенди» у шапці = те саме число, що йде в 💼 «Менеджер турніру» (Σ Δ€ складу по ЗАКРИТИХ вікендах; публічна вьюха). Лише показ — формул не чіпає. Нема вьюхи → блок ховається.
     // 563: final_metric + roi_sum (гібрид «€ + ROI»); без них (563 не залито) → попередній запит
     (async()=>{ S.mgStand=null;
@@ -1593,8 +1607,8 @@ let bootBusy=null;
 function bootOnce(){ return bootBusy || (bootBusy=boot().finally(()=>{ bootBusy=null; })); }
 // повернення на вкладку браузера / оновлення токена: той самий користувач → НЕ перемальовуємо. Лише «тиха» перезвірка даних, коли вони застарілі (>10 хв) і ніщо не заважає
 let softBusy=false;
-async function softRefresh(){
-  if(softBusy || !S.me || !S.tour || Date.now()-(S.refsAt||0) < 10*60*1000) return;
+async function softRefresh(minAge=10*60*1000){
+  if(softBusy || !S.me || !S.tour || Date.now()-(S.refsAt||0) < minAge) return;
   const ae=document.activeElement, typing=!!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
   if(S.tab==='admin' || typing || draftDirty() || !$('mhost').classList.contains('hide')) return;   // адмінка/поле вводу/чернетка/відкрите вікно — нічого не чіпаємо
   softBusy=true;
@@ -1817,7 +1831,7 @@ async function naSync(force){
   naRender();
 }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('#naOpen'); if(b){ naStore.set('1'); naRender(); } });
-setInterval(()=>{ if(!document.hidden && S && S.tour && naWanted()) naSync(true); },60000);
+setInterval(()=>{ if(!document.hidden && !hiddenYet() && S && S.tour && naWanted()) naSync(true); },60000);
 async function go(tab, quiet, noSnap){
   if(S.me && !S.me.is_admin && preCabinet()) return;   // 25.11 (S0.5): до cabinet_opens_at не-адмін лишається на заслонці — інакше softRefresh/scheduleMarketOpen після повернення на вкладку (Крамниця/Профіль → назад) перемальовували кабінет поверх неї
   if(!noSnap) snapDraft();   // 16.11: йдемо з редактора складу (або перемальовуємо його) — чернетка запамʼятовується до повернення
@@ -1829,7 +1843,7 @@ async function go(tab, quiet, noSnap){
   const fn={my:viewSquad,market:viewMarket,collection:viewCollection,stats:viewStats,table:viewTable,news:viewNews,prizes:viewPrizes,admin:viewAdmin}[tab];
   if(!fn) return;
   naSync();   // права панель новин: показати/сховати за вкладкою й освіжити
-  if(!S.ro) pressBoot();   // 715: питання преси створює база, коли відкриваєш кабінет; тут — оновити лічильник і показати вікно (25.11: при кожному відкритті сторінки, поки є питання без відповіді). 719: у завершеному турнірі нових питань нема
+  if(!S.ro) whenShown.then(pressBoot);   // 715: питання преси створює база, коли відкриваєш кабінет; тут — оновити лічильник і показати вікно (25.11: при кожному відкритті сторінки, поки є питання без відповіді). 719: у завершеному турнірі нових питань нема
   const run=fn();
   if(quiet){ await run; window.scrollTo(0,y); }
   return run;
@@ -2137,6 +2151,10 @@ function lockedBoosts(){
 async function loadRR(force){
   const rr=S.rr||(S.rr={at:0});
   if(!force && rr.live && Date.now()-rr.at<30000) return;
+  if(!force && rr.p) return rr.p;   // ті самі запити вже летять (старт при вході)
+  const run=loadRRnow(rr); rr.p=run; try{ await run; } finally{ if(rr.p===run) rr.p=null; }
+}
+async function loadRRnow(rr){
   const t=S.tour.id, g=async(q,def)=>{ try{ return await sbSel(q); }catch(e){ return def; } };
   const [fix,live,rs,mg,boost,posb]=await Promise.all([
     g(`market_fixtures?tournament_id=eq.${t}&select=round_id,kickoff_at,status,home_club_id,away_club_id&limit=1000`,[]),
@@ -7085,13 +7103,14 @@ document.addEventListener('click', function(e){
       A.appendChild(badge); }
     badge.textContent=n; A.title=n+' запрошень/заявок чекають на відповідь';
   }
-  function poll(){ var t=tok(); if(!t) return;
+  function poll(){ try{ if(window.frameElement && window.frameElement.dataset.wait) return; }catch(e){}   // кабінет ще схований (вантажиться наперед) — не питаємо
+    var t=tok(); if(!t) return;
     fetch('https://'+REF+'.supabase.co/rest/v1/rpc/my_community_pending',{method:'POST',
       headers:{apikey:KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:'{}'})
       .then(function(r){ return r.ok?r.json():null; })
       .then(function(rows){ if(rows) upd(rows.length); }).catch(function(){});
   }
-  poll(); setInterval(poll, 20000);
+  poll(); setInterval(poll, 20000); window.addEventListener('message', function(e){ if(e.origin===location.origin && e.data==='bobet:shown') poll(); });
 })();
 </script>
 

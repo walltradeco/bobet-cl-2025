@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>BoBet · Fantasy League</title>
+<!-- 01.01.2027: звʼязок із базою стартує, поки сторінка ще читається -->
+<link rel="preconnect" href="https://wsdamzcezumjmgxmvakw.supabase.co" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -1806,6 +1808,8 @@
     padding:16px;
   }
   #cabinet-overlay.open{display:flex; flex-direction:column;}
+  /* 01.01.2027: кабінет вантажиться наперед — вікно має справжній розмір, але його не видно й не натиснути */
+  #cabinet-overlay.pre{display:flex; flex-direction:column; visibility:hidden; pointer-events:none;}
   /* Squad-кабінет (23.10, відгук Богдана): вікно ширше за 1440 — місця на екрані вистачає, а Squad має праву панель новин і широкі таблиці.
      Клас `wide` вішається в open() лише для Squad (BoBet-кабінет лишається 1440). Друга стеля — `.wrap/.hbar/.tabrow` у squad-cabinet.html (теж 1800).
      03.12.2026: з перемикачем турнірів `wide` — для ВСІХ вкладок (однакова ширина, рішення Богдана), без перемикача — як і раніше. */
@@ -5926,6 +5930,7 @@ async function loadActiveTab(){
     if(activeTournament.tabs[activeTabIndex] !== tab) return;
     content.innerHTML = renderTabContent(tab, data);
     syncStickyOffset();
+    window.postMessage('bobet:board-ready', location.origin);   // 01.01.2027: можна готувати кабінет
   }catch(err){
     content.innerHTML = `<div class="status-line err">Не вдалося завантажити вкладку «${escapeHtml(tab.sheet)}»: ${escapeHtml(err.message)}</div>`;
   }
@@ -6043,6 +6048,7 @@ async function refreshAll(){
   const tabsBox  = bar.querySelector('.cab-tabs');
   const titleOld = bar.querySelector('.t');
   const FRAMES   = { squad: frame, euro: document.getElementById('cabinet-frame-euro') };
+  let whichTab = async () => activeTab;      // яку вкладку відкрити; з ЛЧ — вирішує блок нижче
   let activeTab  = 'squad';
   if (TABS_ON){ tabsBox.hidden = false; titleOld.hidden = true; }
   else        { tabsBox.hidden = true;  titleOld.hidden = false; }
@@ -6094,8 +6100,13 @@ async function refreshAll(){
     tabsBox.querySelectorAll('.cab-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
     for (const k in FRAMES) FRAMES[k].classList.toggle('cab-off', k !== t);
     overlay.classList.add('wide');
-    const f = FRAMES[t];
+    const f = FRAMES[t], ahead = overlay.classList.contains('pre');
+    if (f.dataset.wait && !ahead){                          // вікно стояло готове — кажемо йому, що людина справді відкрила кабінет
+      delete f.dataset.wait;
+      f.contentWindow.postMessage('bobet:shown', location.origin);
+    }
     if (f.getAttribute('src')) return;
+    if (ahead) f.dataset.wait = '1';
     const stage = /(^|\/)test\.html$/.test(location.pathname);
     const want = t === 'squad' ? await desiredCabinetSrc() : await bobetCabinetSrc(stage);
     if (!f.getAttribute('src')) f.setAttribute('src', want);   // повторна перевірка: два швидкі кліки не вантажать двічі
@@ -6103,11 +6114,11 @@ async function refreshAll(){
 
   async function open(){
     // Модалку показуємо одразу (і розгортаємо, якщо була згорнута)
-    overlay.classList.remove('min');
+    overlay.classList.remove('min', 'pre');
     overlay.classList.add('open');
     document.body.classList.add('cabinet-lock');
     minBtn.textContent = '▁ Згорнути';
-    if (TABS_ON){ await showTab(activeTab); return; }
+    if (TABS_ON){ await showTab(await whichTab()); return; }
     overlay.classList.toggle('wide', squadCabinetOn());   // Squad — ширше вікно (синхронно, щоб не «стрибало»)
     // src може залежати від активного турніру (коли SQUAD_IS_MAIN = false) —
     // перевіряємо щоразу, бо між відкриттями турнір міг змінитись.
@@ -6137,6 +6148,23 @@ async function refreshAll(){
     labelBtn();
   }
 
+  // ── КАБІНЕТ НАПЕРЕД (01.01.2027, Богдан: «довше все грузиться») ──
+  // Людина ввійшла й дивиться борду — кабінет, який відкрила б кнопка, вантажиться схованим, тож відкривається вже готовим.
+  // Лише ПІСЛЯ борди: разом вони заваляють базу запитами (36 + ≈40) і сповільнять одне одного.
+  // Кабінет знає, що схований (data-wait): питань і вікна преси, позначки «бачив» не робить, доки його не відкрили (showTab → bobet:shown).
+  // Не вантажимо: гостю, при ввімкненій економії трафіку, архів ЄвроСезону.
+  let aheadT = 0;
+  function aheadSoon(ms){ clearTimeout(aheadT); aheadT = setTimeout(ahead, ms); }
+  async function ahead(){
+    if (!TABS_ON || !signedIn() || overlay.classList.contains('open') || (navigator.connection && navigator.connection.saveData)) return;
+    if (document.hidden){ document.addEventListener('visibilitychange', () => aheadSoon(300), { once: true }); return; }
+    const t = await whichTab();
+    if (t === 'euro' || !t || FRAMES[t].getAttribute('src') || overlay.classList.contains('open')) return;
+    overlay.classList.add('pre');
+    showTab(t);
+  }
+  window.addEventListener('message', e => { if (e.origin === location.origin && e.data === 'bobet:board-ready') aheadSoon(200); });   // шлють борда Squad і loadActiveTab
+  aheadSoon(8000);                                          // борда не озвалась (збій, стара сторінка) — усе одно готуємо
   btn.addEventListener('click', open);
   minBtn.addEventListener('click', e => {
     e.stopPropagation();
