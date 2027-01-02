@@ -99,6 +99,23 @@ header{border-bottom:1px solid var(--line);background:rgba(12,19,16,.86);backdro
 .tabrow{max-width:1800px;margin:0 auto;padding:0 16px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;border-bottom:1px solid var(--line)}   /* вкладки зліва, профіль/кнопки справа; на вузькому вікні кнопки переносяться під вкладки */
 nav.tabs{display:flex;gap:2px;overflow-x:auto;max-width:100%;min-width:0;flex:0 1 auto;margin:0;padding:0;scrollbar-width:none}
 nav.tabs::-webkit-scrollbar{display:none}
+/* 02.01.2027 (Богдан): телефон (стоячи й лежачи) — Профіль, Спільноти, Крамниця й Вийти під однією кнопкою праворуч від вкладок; раніше займали ще два ряди. На компʼютері все як було */
+.me-btn{display:flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:inherit;font:inherit;pointer-events:none}
+.me-items{display:contents} .me-ar{display:none}
+@media (max-width:600px),(max-width:1099px) and (max-height:500px){
+  .tabrow,html[data-squad-look] .tabrow{flex-wrap:nowrap;gap:4px;padding-right:8px;box-shadow:none!important;clip-path:none!important}   /* рядок тут і так на всю ширину; clip-path обрізав би меню */
+  nav.tabs{flex:1 1 0;flex-wrap:nowrap!important;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent)} nav.tabs::after{content:'';flex:0 0 16px}   /* край згасає — видно, що вкладки гортаються далі */
+  .me{position:relative;flex:none;margin:0;padding:0;border:0;background:none}
+  .me-btn{position:relative;pointer-events:auto;cursor:pointer;justify-content:center;gap:5px;min-width:52px;min-height:44px} .me-btn #my-name{display:none} .me-ar{display:block;width:16px;height:2px;margin:0 5px 0 4px;border-radius:2px;background:currentColor;box-shadow:0 -5px 0,0 5px 0}   /* три риски — меню */
+  .me-btn[data-n]::after{content:'';position:absolute;top:7px;left:25px;width:11px;height:11px;border-radius:50%;background:#F4C430;border:2px solid #0c1310}   /* є запрошення до спільноти */
+  .me-items{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:230px;flex-direction:column;padding:6px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+  .me.open .me-items{display:flex}
+  .me-items::before{content:attr(data-name);padding:8px 12px 6px;font:700 14px var(--mono);color:var(--text-dim)}
+  .me-items .btn{display:flex;align-items:center;justify-content:flex-start;gap:9px;width:100%;min-height:46px;padding:0 12px;border:0;border-radius:9px;background:none;font-size:15.5px;text-align:left}
+  .me-items .btn:active,.me-items .btn:focus-visible{background:var(--panel3,#24332b)}
+  header:has(.me.open){position:relative;z-index:49}
+}
+@media (max-width:1099px) and (max-height:500px){ .me.open .me-items{display:grid;grid-template-columns:1fr 1fr;width:340px} .me-items::before{grid-column:1/-1} }   /* лежачи меню нижче за екран — два стовпці */
 .tab{flex:0 0 auto;background:none;border:none;color:var(--text-dim);font-family:var(--mono);font-weight:600;
   font-size:14.5px;letter-spacing:.02em;padding:13px 12px 11px;cursor:pointer;border-bottom:2px solid transparent;
   white-space:nowrap;display:flex;gap:7px;align-items:center}
@@ -533,9 +550,9 @@ table.t{width:100%;border-collapse:collapse}
 .th-line.re{margin-left:16px;padding-left:10px;border-left:2px solid var(--line);font-size:14.5px}
 .th-rep{font:700 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--purple);background:rgba(169,143,219,.14);padding:2px 9px;border-radius:20px;white-space:nowrap;flex:0 0 auto}
 .th-body{flex:1 1 220px;font-weight:500}
-.prs-pophd{font:700 17px var(--mono);margin:0 26px 10px 0}
+.prs-pophd{font:700 17px var(--mono);position:sticky;top:0;z-index:4;margin:0 -22px 12px;padding:18px 64px 14px 22px;background:var(--panel);border-bottom:1px solid var(--line)}   /* 02.01.2027: заголовок і «✕» — одна смужка, що лишається вгорі; раніше «✕» лежав на картці питання */
 .prs-popft{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.modal.prspop .mx{position:sticky;top:0;float:right;margin:-14px -12px 0 8px;padding:3px 9px;border-radius:8px;background:var(--panel);z-index:5}   /* 26.11 (S4): у вікні преси з кількома питаннями «✕» лишається на екрані при прокрутці */
+.modal.prspop{padding-top:0} .modal.prspop .mx{position:sticky;top:7px;right:auto;float:right;margin:7px -12px -51px 0;min-width:44px;height:44px;padding:0;border-radius:8px;background:none;z-index:5}   /* 26.11 (S4): у вікні преси з кількома питаннями «✕» лишається на екрані при прокрутці */
 .mnote.warn{color:var(--down);font-weight:600}
 
 /* рядки трансферів */
@@ -750,7 +767,7 @@ body:has(#screen-login:not(.hide)){
 .bcard.on{background:var(--green-soft);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .bcard.on .bst{color:var(--up)}
 /* 🎯 челенджі (547) */
-.chl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}   /* 19.10: 2 челенджі в ряд; на вузьких екранах — один */
+.chl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(250px,50% - 4px)),1fr));gap:8px;margin-top:8px}   /* 19.10: 2 челенджі в ряд; на вузьких екранах — один */
 @media (max-width:820px){.chl{grid-template-columns:1fr}}
 @media (max-width:600px){ .modal .mx{min-width:40px;min-height:40px;top:6px;right:8px} button.mini{min-height:34px;padding:7px 11px} .nday{padding:8px 0;min-height:34px} }   /* 16.11 (QA): цілі для дотику ≥32px на телефоні (✕ у модалках, малі кнопки, заголовки днів News) */
 /* 25.11 (F7, QA S5): iOS Safari збільшує сторінку на фокусі поля зі шрифтом < 16px і потім не повертає масштаб — на телефоні всі поля/селекти/textarea 16px; фільтри Ринку/Статистики (.mf) були заввишки 15–16px — ціль для пальця ≥34px. Десктоп (>600px) без змін. */
@@ -827,7 +844,7 @@ body:has(#screen-login:not(.hide)){
 .lgx-m .t span:not(.crest){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lgx-m .t.dim span:not(.crest),.lgx-m .t.dim .crest{opacity:.5}
 .lgx-sc{font-family:var(--mono);font-weight:700;font-size:16px;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:3px 11px;min-width:72px;text-align:center}
 .lgx-sc.sched{color:var(--text-dim);font-size:12.5px;font-weight:600}.lgx-sc.go{background:rgba(204,60,60,.85);color:#fff;border-color:transparent;font-size:12.5px}.lgx-sc.off{color:var(--down);font-size:12px;font-weight:600}
-.chr .cp{font-family:var(--mono);font-weight:700;color:var(--gold);white-space:nowrap;margin-left:6px}
+.chr .cp{flex:none;font-family:var(--mono);font-weight:700;color:var(--gold);white-space:nowrap;margin-left:6px}
 .chr.ok{border-color:var(--gold)}.chr.ok .ci{color:var(--gold)}.chr.ok .cs{color:var(--gold)}
 .chr.done{border-color:var(--accent);background:var(--green-soft)}.chr.done .ci{color:var(--up)}.chr.done .cs{color:var(--up)}
 .bcard:disabled{opacity:.5;cursor:not-allowed}
@@ -1208,11 +1225,12 @@ details.dpp{background:var(--panel2);padding:8px 12px;margin:0 0 8px;border-radi
     </div>
     <div class="tabrow">
       <nav class="tabs" id="tabs"></nav>
-      <div class="me"><span class="av" id="h-av">—</span><span id="my-name" style="font-family:var(--mono);font-weight:600">—</span>
+      <div class="me" id="me-box"><button type="button" class="me-btn" id="me-btn" aria-expanded="false" aria-controls="me-items" aria-label="Меню: профіль, спільноти, крамниця, вихід"><span class="av" id="h-av">—</span><span id="my-name" style="font-family:var(--mono);font-weight:600">—</span><span class="me-ar" aria-hidden="true"></span></button>
+        <div class="me-items" id="me-items">
         <a href="profile.html" target="_blank" class="btn ghost sm win-open" data-title="👤 Профіль" style="margin-left:4px;text-decoration:none">👤 Профіль</a>
         <a id="btn-communities" href="community.html" target="_blank" class="btn ghost sm win-open" data-title="👥 Спільноти" style="margin-left:4px;text-decoration:none">👥 Спільноти</a>
         <a href="shop.html" target="_blank" class="btn ghost sm win-open" data-title="🏪 Крамниця" style="margin-left:4px;text-decoration:none">🏪 Крамниця</a>
-        <button id="btn-logout" class="btn ghost sm" style="margin-left:4px">Вийти</button></div>
+        <button id="btn-logout" class="btn ghost sm" style="margin-left:4px">Вийти</button></div></div>
     </div>
   </header>
   <div class="wrap hide" id="finalBar" style="padding-top:12px;padding-bottom:0"></div>
@@ -1310,6 +1328,13 @@ $('btn-verify').onclick = async () => {
 };
 $('btn-back').onclick=()=>{ $('step-code').classList.add('hide'); $('step-email').classList.remove('hide'); $('login-msg').innerHTML=''; };
 $('btn-logout').onclick=async()=>{ await sb.auth.signOut(); location.reload(); };
+// 02.01.2027: меню під однією кнопкою на телефоні (на компʼютері кнопка не натискається — пункти лежать поруч, як були)
+(()=>{ const box=$('me-box'), b=$('me-btn'), it=$('me-items'), mq=matchMedia('(max-width:600px),(max-width:1099px) and (max-height:500px)');
+  const set=on=>{ box.classList.toggle('open',on); b.setAttribute('aria-expanded',on); if(on) it.dataset.name=$('my-name').textContent; };
+  const fit=()=>{ b.tabIndex=mq.matches?0:-1; if(!mq.matches) set(false); }; fit(); if(mq.addEventListener) mq.addEventListener('change',fit);
+  b.onclick=()=>set(!box.classList.contains('open'));
+  document.addEventListener('click',e=>{ if(box.classList.contains('open') && !b.contains(e.target)) set(false); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && box.classList.contains('open')){ set(false); b.focus(); } }); })();
 
 // ── 747 (25.11.2026): ЧАС-ГЕЙТИ СПРАВЖНЬОГО ТУРНІРУ — «сб 09:00 відкривається турнір, нд 12:00 — ринок» (рішення Богдана) ──
 // tournaments.cabinet_opens_at: до цього часу НЕ-адмін бачить екран «Турнір відкриється…» (заслонка лише тут: дані пулу й так публічні).
@@ -7119,7 +7144,7 @@ document.addEventListener('click', function(e){
   var A=document.getElementById('btn-communities'); if(!A) return;
   var REF='wsdamzcezumjmgxmvakw', KEY='sb_publishable_bkXuSYswtmg4xCtecLb9cw_No0oCuSo', badge=null;
   function tok(){ try{ var r=localStorage.getItem('sb-'+REF+'-auth-token'); return r?(JSON.parse(r)||{}).access_token:null; }catch(e){ return null; } }
-  function upd(n){
+  function upd(n){ var M=document.getElementById('me-btn'); if(M){ if(n) M.dataset.n=n; else M.removeAttribute('data-n'); }   // на телефоні кнопка в меню — крапка видна й на закритому
     if(!n){ if(badge){ badge.remove(); badge=null; } return; }
     if(!badge){ badge=document.createElement('span');
       badge.style.cssText='display:inline-block;margin-left:5px;min-width:16px;height:16px;line-height:16px;text-align:center;font-size:12px;font-weight:700;background:#F4C430;color:#1a1206;border-radius:9px;padding:0 4px;vertical-align:middle';
