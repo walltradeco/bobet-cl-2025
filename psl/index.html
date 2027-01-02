@@ -293,6 +293,8 @@ td.name,th.name{text-align:left;}
 .standings col.c-name{width:22%;}
 .standings col.c-num{width:auto;}
 .standings thead th{font-size:11.5px; letter-spacing:.04em;}
+.th-s,.th-key{display:none;}
+thead th.pts{color:var(--muted); font-weight:700;}
 
 /* ── ім'я гравця ──────────────────────────────────────────────────── */
 .who{
@@ -301,6 +303,7 @@ td.name,th.name{text-align:left;}
   font-family:inherit; font-size:15.5px; font-weight:700; color:var(--grey);
   border-bottom:1px dashed rgba(143,169,196,.5); max-width:100%;
 }
+.standings .who{position:relative;} .standings .who::after{content:""; position:absolute; inset:-11px 0;}   /* під палець: імʼя ловить дотик на всю висоту рядка */
 .who:hover{color:#fff; border-bottom-color:var(--sky);}
 .who span{overflow:hidden; text-overflow:ellipsis;}
 
@@ -436,7 +439,23 @@ td.name,th.name{text-align:left;}
   .league-switch{padding:0 12px 14px;}
   .league-opt{font-size:12px; padding:7px 8px;}
   .masthead h1{font-size:25px;}
-  .standings col.c-name{width:38%;}
+  /* колонка — за вмістом; що не влізло, гортається вбік, а імʼя й очки лишаються на місці */
+  .standings{table-layout:auto;}
+  .standings col.c-pos,.standings col.c-name{width:auto;}
+  .wrap{padding-left:10px; padding-right:10px;}
+  .panel{padding:16px 12px;}
+  .standings th,.standings td{padding:12px 3px; font-size:13.5px;}
+  .standings thead th{font-size:12px; letter-spacing:0;}
+  .standings .pos{width:auto; padding-left:0;}
+  .standings td.name,.standings th.name{position:sticky; left:0; z-index:1; background:var(--panel); padding-right:4px;}
+  .standings .pts{position:sticky; right:0; z-index:1; background:var(--panel); padding-left:6px; box-shadow:-7px 0 6px -5px rgba(0,0,0,.5);}
+  .standings .who{font-size:13.5px; gap:5px;}
+  .standings .emb{width:18px; height:18px;}
+  .standings .emb.fl{width:18px; height:13px;}
+  .standings .ic{width:20px; height:20px;}
+  .th-l{display:none;}
+  .th-s{display:inline;}
+  .th-key{display:block;}
   .shelf{flex-direction:column; gap:10px; align-items:flex-start;}
   .shelf .nm{width:auto;}
 }
@@ -538,8 +557,12 @@ function standings(season){
   });
 }
 
-const COLS = [['m','Матчі'],['w','Перемоги'],['d','Нічиї'],['l','Поразки'],
-              ['gf','Забито'],['ga','Пропущено'],['gd','Різниця'],['pts','Очки']];
+const COLS = [['m','Матчі','М'],['w','Перемоги','В'],['d','Нічиї','Н'],['l','Поразки','П'],
+              ['gf','Забито','ЗМ'],['ga','Пропущено','ПМ'],['gd','Різниця','Р'],['pts','Очки','О']];
+/* Повна назва — на компʼютері, коротка — на телефоні (01.01.2027): у 375 px вісім
+   колонок по 16 px злипались, а слова наїжджали одне на одне. */
+const thCol = (full, short, cls = '') => `<th${cls ? ` class="${cls}"` : ''} title="${full}"><span class="th-l">${full}</span><span class="th-s">${short}</span></th>`;
+const COLS_KEY = `<p class="note th-key">${COLS.map(c => `${c[2]} — ${c[1].toLowerCase()}`).join(' · ')}</p>`;
 
 function renderLeague(season){
   const rows = standings(season);
@@ -552,7 +575,7 @@ function renderLeague(season){
   if (hasGoal) h += '<col class="c-num">';
   if (hasCup)  h += '<col class="c-num">';
   h += `</colgroup><thead><tr><th>#</th><th class="name">Гравець</th>`;
-  h += COLS.map(c => `<th>${c[1]}</th>`).join('');
+  h += COLS.map(c => thCol(c[1], c[2], c[0] === 'pts' ? 'pts' : '')).join('');
   h += `${hasGoal ? '<th>Ціль</th>' : ''}${hasCup ? '<th>Кубок</th>' : ''}</tr></thead><tbody>`;
 
   rows.forEach((r, i) => {
@@ -567,7 +590,7 @@ function renderLeague(season){
                           : ex['Ціль'] === '❌' ? icon('no') : '—'}</td>` : ''}`;
     h += `${hasCup ? `<td style="color:var(--muted);font-size:12px">${ex['Кубок'] || '—'}</td>` : ''}</tr>`;
   });
-  h += `</tbody></table></div>`;
+  h += `</tbody></table></div>` + COLS_KEY;
   if (hasGoal) h += `<p class="note">${icon('aim')} «Ціль» — окрема нагорода сезону, вона є і в Залі слави.</p>`;
   h += clickHint();
   return h + `</div>`;
@@ -853,8 +876,8 @@ function renderAllTable(){
   let h = `<div class="panel"><h2>Таблиця за три сезони <span>· тільки матчі ліги, 3 / 1 / 0</span></h2><div class="scroll">
     <table class="standings"><colgroup><col class="c-pos"><col class="c-name">`
     + '<col class="c-num">'.repeat(10) + `</colgroup>
-    <thead><tr><th>#</th><th class="name">Гравець</th><th>Сезонів</th>`
-    + COLS.map(c => `<th>${c[1]}</th>`).join('') + `<th>% перемог</th></tr></thead><tbody>`;
+    <thead><tr><th>#</th><th class="name">Гравець</th>${thCol('Сезонів', 'Сез.')}`
+    + COLS.map(c => thCol(c[1], c[2], c[0] === 'pts' ? 'pts' : '')).join('') + thCol('% перемог', '%') + `</tr></thead><tbody>`;
   rows.forEach((r, i) => {
     h += `<tr><td class="pos p${i + 1}">${i + 1}</td>
       <td class="name"><button class="who" data-hof="${esc(r.p)}"><span>${esc(r.p)}</span></button></td>
@@ -864,7 +887,7 @@ function renderAllTable(){
       : `<td class="${k === 'pts' ? 'pts' : ''}">${r[k]}</td>`).join('');
     h += `<td>${r.wr}%</td></tr>`;
   });
-  return h + `</tbody></table></div><p class="note">У кожного сезону різна кількість турів (16 / 18 / 22),
+  return h + `</tbody></table></div>${COLS_KEY}<p class="note">У кожного сезону різна кількість турів (16 / 18 / 22),
     тож очки складаються, але порівнювати людей із різним числом сезонів варто за відсотком перемог.</p></div>`;
 }
 

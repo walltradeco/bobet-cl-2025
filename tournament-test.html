@@ -78,6 +78,34 @@ button{cursor:pointer}
 .chip:hover{border-color:var(--t-border-strong);color:var(--t-text)}
 .chip[aria-current="true"]{background:color-mix(in srgb,var(--t-accent) 16%,var(--t-card));border-color:var(--t-accent);color:var(--t-text);box-shadow:var(--t-shadow-active)}
 .stage-chip{font-family:var(--t-font-mono);font-size:13.5px;letter-spacing:.02em}
+.stage-chip.soon-st{border-style:dashed;color:var(--t-text-2)}
+.cap-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.guide-btn{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--t-border-strong);border-radius:999px;background:none;color:var(--t-text);font:600 13.5px/1 var(--t-font-ui);letter-spacing:0;text-transform:none;cursor:pointer}
+.guide-btn b{margin-left:6px;color:var(--t-accent)}
+.guide-btn:hover{background:var(--t-surface-hover)}
+.guide{position:fixed;z-index:40;right:20px;bottom:20px;width:min(420px,calc(100vw - 20px));max-height:min(78vh,640px);overflow:auto;overscroll-behavior:contain;
+  background:var(--t-card);border:1px solid var(--t-border-strong);border-radius:var(--t-radius-lg);padding:16px 18px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.g-hd{position:sticky;top:-16px;z-index:1;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:-16px -18px 0;padding:16px 18px 6px;background:var(--t-card)}
+.g-hd h2{margin:0;font-size:20px}#g-t:focus-visible{outline:none}   /* фокус сюди ставить сторінка, щоб читач екрана почав із назви */
+.g-st{display:block;margin-top:2px;font-size:13.5px;font-weight:500;color:var(--t-text-2);letter-spacing:0;text-transform:none}
+.g-x{flex:none;width:44px;height:44px;margin:-10px -12px 0 0;border:0;border-radius:50%;background:none;color:var(--t-text-2);font-size:28px;line-height:1;cursor:pointer}
+.g-x:hover{background:var(--t-surface-hover);color:var(--t-text)}
+.g-lead,.g-note{margin:10px 0;font-size:14.5px;line-height:1.5;color:var(--t-text-2)}
+.g-lead b{color:var(--t-text)}
+.g-list{display:grid;gap:8px}
+.g-row{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 12px;border:1px solid var(--t-border);border-radius:var(--t-radius-md);background:var(--t-surface);color:var(--t-text);font:inherit;text-align:left;cursor:pointer}
+.g-row:hover{border-color:var(--t-border-strong)}
+.g-ck{flex:none;display:grid;place-items:center;width:24px;height:24px;border:2px solid var(--t-border-strong);border-radius:50%;font-size:14px;font-weight:700}
+.g-row.ok .g-ck{border-color:var(--t-accent);background:var(--t-accent);color:var(--t-on-accent,#04121c)}
+.g-row.ok .g-tx b{color:var(--t-text-2)}
+.g-tx{flex:1;min-width:0}.g-tx b{display:block;font-size:15.5px}.g-tx span{display:block;margin-top:1px;font-size:13.5px;line-height:1.35;color:var(--t-text-2)}
+.g-go{flex:none;font-size:20px;color:var(--t-text-2)}
+.g-tips{list-style:none;margin:12px 0 4px;padding:0;display:grid;gap:14px}
+.g-tips li{display:flex;gap:12px}.g-ic{flex:none;font-size:20px;line-height:1.3}
+.g-tips p{margin:3px 0 0;font-size:14.5px;line-height:1.5;color:var(--t-text-2)}.g-tips p b{color:var(--t-text)}
+.g-act{position:sticky;bottom:-16px;display:flex;gap:10px;margin:8px -18px -16px;padding:10px 18px 16px;background:var(--t-card)}.g-act .btn{flex:1 1 0;padding:0 10px}
+.riv-now{color:var(--t-accent)}
+@media(max-width:640px){.guide{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:auto}.guide-btn{min-height:44px}}
 .tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--t-border);margin-top:12px;scrollbar-width:thin}
 .tab{flex:0 0 auto;min-height:46px;padding:0 16px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;
   color:var(--t-text-2);font-weight:600;font-size:15px;white-space:nowrap;position:relative}
@@ -561,7 +589,7 @@ html:has(#mbg){overflow:hidden;scrollbar-gutter:stable}   /* під відкри
       <div class="nav-cap">Турнір</div>
       <nav class="nav-row" id="roots" aria-label="Турніри"></nav>
     </div>
-    <div class="nav-cap">Етап</div>
+    <div class="nav-cap cap-row"><span>Етап</span><button type="button" class="guide-btn" id="btn-guide" hidden></button></div>
     <nav class="nav-row" id="stages" aria-label="Етапи Турніру"></nav>
     <nav class="tabs" id="tabs" aria-label="Розділи етапу"></nav>
 
@@ -573,6 +601,7 @@ html:has(#mbg){overflow:hidden;scrollbar-gutter:stable}   /* під відкри
 </div>
 
 <div id="modal-host"></div>
+<section id="guide" class="guide" role="dialog" aria-modal="false" aria-labelledby="g-t" hidden></section>
 
 <script type="module">
 // =====================================================================
@@ -918,6 +947,17 @@ const whenShown = new Promise(r => {
 whenShown.then(waited => { if (waited && S.readAt && Date.now() - S.readAt > 60000) { S.stale = true; go(S.tab); } });
 const seen = (args) => whenShown.then(() => sb.rpc('mark_seen', args)).then(() => {}, () => {});
 
+// 01.01.2027 (784): профіль є, турніру нема → «Хочу грати»; заявку видно адміну в Конструкторі → «Люди».
+// Нема функції в базі (784 не залито) або людина вже десь грає → нічого не додаємо.
+async function wantBox(){
+  let a = null; try { const r = await sb.rpc('my_access'); a = r.error ? null : r.data; } catch (e) {}
+  const box = $('want-box'); if (!box || !a || !a.signed || a.player) return;
+  const done = '<p style="margin:0">Заявку надіслано. Адмін додасть тебе, коли збиратиме турнір.</p>';
+  if (a.wants_to_play) { box.innerHTML = done; return; }
+  box.innerHTML = '<button class="btn primary" id="btn-want">Хочу грати</button><p class="dim" id="want-err" style="margin:8px 0 0"></p>';
+  $('btn-want').onclick = async () => { $('btn-want').disabled = true; const { error } = await sb.rpc('request_to_play');
+    if (error) { $('btn-want').disabled = false; $('want-err').textContent = error.message; return; } box.innerHTML = done; };
+}
 async function boot(){
   applyLook();
   const { data: { session }, error: noAuth } = await sb.auth.getSession();
@@ -942,7 +982,8 @@ async function boot(){
     $('stages').innerHTML = ''; $('tabs').innerHTML = '';
     $('view').innerHTML = `<div class="card"><h2>Поки нічого немає</h2>
       <p class="dim" style="margin:0">Турнір для тебе ще не відкрито, або тебе немає в його складі.
-      Коли відкриють — він з'явиться тут.</p></div>`;
+      Коли відкриють — він з'явиться тут.</p><div id="want-box" style="margin-top:12px"></div></div>`;
+    wantBox();
     return;
   }
   const q = new URLSearchParams(location.search);
@@ -950,7 +991,7 @@ async function boot(){
   await pressReady;
   await setRoot(root.key, { stage: q.get('stage'), tab: q.get('tab') });
   await whenShown;
-  const askPress = () => { if (press && !S.stale) press.popup(); };
+  const askPress = () => { if (!guideAuto() && press && !S.stale) press.popup(); };      // кроки етапу важливіші за питання преси; разом не показуємо
   if (S.stale || !await notesPopup(askPress)) askPress();       // спершу слово адміна, потім питання преси
 }
 
@@ -1030,18 +1071,34 @@ function centerActive(row){
   row.scrollLeft = Math.max(0, el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2);
 }
 
+// Наступний етап відкривається за тиждень до свого дедлайну (Богдан 02.01.2027, як місяці ЄвроСезону): доти його Bonus і Boosts лише плутають.
+// Перший етап і General відкриті завжди; адмін бачить усе; свій поточний етап не закриваємо. Це лише вигляд: база нічого не забороняє.
+const STAGE_OPEN_DAYS = 7;
+function stageOpens(s){
+  const first = S.stages.find(x => !x.is_general), at = s.draft_deadline || s.starts_at;
+  if (s.is_general || s === first || s.status !== 'active' || !at) return null;
+  const day = dayKey(new Date(new Date(at).getTime() - STAGE_OPEN_DAYS * 864e5).toISOString());
+  return dayKey(new Date().toISOString()) < day ? day : null;
+}
+const stageLocked = (s) => s === S.stage || isAdminHere() ? null : stageOpens(s);
+const dayLong = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
 function renderStages(){
   const put = focusMark();
-  $('stages').innerHTML = S.stages.map(s =>
-    `<button class="chip stage-chip" data-stage="${esc(s.key)}" aria-current="${s === S.stage}">${esc(stageLabel(s))}</button>`).join('');
+  $('stages').innerHTML = S.stages.map(s => { const lk = stageLocked(s);
+    return `<button class="chip stage-chip${lk ? ' soon-st' : ''}" data-stage="${esc(s.key)}" aria-current="${s === S.stage}">${lk ? '<span aria-hidden="true">🔒 </span>' : ''}${esc(stageLabel(s))}${lk ? `<span class="tiny"> з ${esc(dayLong(lk))}</span>` : ''}</button>`; }).join('');
   $('stages').querySelectorAll('button').forEach(b => { b.onclick = () => { if (b.dataset.stage !== S.stage.key) setStage(b.dataset.stage); }; });
   centerActive($('stages'));
   put();
 }
 
 async function setStage(key, tab){
-  const st = S.stages.find(s => s.key === key);
+  const st = S.stages.find(s => s.key === key), lk = st && stageLocked(st);
   if (!st) return;
+  if (lk) {      // лишаємось на своєму етапі, поруч — коли відкриється цей
+    if (S.stage && S.stage.root_key === st.root_key) return flash('ok', `${stageLabel(st)} відкриється ${dayLong(lk)}. Тоді обереш Bonus і Boosts цього етапу.`);
+    return setStage((await defaultStage()).key, tab);
+  }
   S.stage = st; S.gw = null; S.myPred = {}; S.me = null;
   $('view').innerHTML = '<div class="spin">завантаження…</div>';
   renderStages();
@@ -1282,7 +1339,82 @@ function renderTabs(){
   $('tabs').querySelectorAll('button[data-tab]').forEach(b => { b.onclick = () => go(b.dataset.tab); });
   centerActive($('tabs'));
   put();
+  renderGuideBtn();
 }
+
+// =====================================================================
+//  ВІКОНЦЕ З КРОКАМИ (Богдан 02.01.2027): що заповнити на початку етапу і як грати. Не модалка: сторінка під ним працює.
+//  Саме відкривається раз на етап, поки до його першого дедлайну є що зробити; далі — кнопка біля «Етап». Порядку «спершу Bonus, потім Boosts»
+//  нема, тож це список із галочками, а не кроки по черзі. Галочки — ті самі умови, що й замок першого дня (firstDayGaps()).
+// =====================================================================
+const guideDay = () => S.gameweeks.length ? S.gameweeks.reduce((a, g) => g.number < a.number ? g : a) : null;
+const guideKey = () => 'guide:' + S.root.key + ':' + S.stage.key;
+function guideItems(){
+  const g = guideDay();
+  if (!g || !S.stage || S.stage.is_general || !S.me || S.myOut || S.stale || !countdown(g.deadline_at)) return [];
+  const qs = (key) => (S.allBonus || []).filter(q => q['етап'] === key), ok = (a) => a.every(q => q['зафіксовано']);
+  const gen = S.stages.find(s => s.is_general), first = S.stages.find(s => !s.is_general), name = stageLabel(S.stage), out = [];
+  const a = gen && first === S.stage ? qs(gen.key) : [], b = qs(S.stage.key), ms = gwMatches(g).filter(([, m]) => !m.off).length;
+  if (a.length) out.push({ t: 'Bonus General', d: `${plur(a.length, 'питання', 'питання', 'питань')} на весь турнір`, ok: ok(a), stage: gen.key, tab: 'bonus' });
+  if (b.length) out.push({ t: `Bonus · ${name}`, d: `${plur(b.length, 'питання', 'питання', 'питань')} лише про цей етап`, ok: ok(b), tab: 'bonus' });
+  if (S.prices.length) out.push({ t: 'Boosts', d: `набір на весь етап, бюджет ${S.stage.budget}`, ok: S.draftConfirmed, tab: 'boosts' });
+  if (ms) out.push({ t: g.title || 'Перший ігровий день', d: ['прогнози на ' + plur(ms, 'матч', 'матчі', 'матчів'), dayRivals(g) && 'суперник у Rivals', dayStyle(g) && 'тренерський стиль'].filter(Boolean).join(', '),
+    ok: !(S.gwDots[g.gameweek_id] || {}).predictions_todo, tab: 'matches', gw: g });
+  return out;
+}
+function guideTips(){
+  const last = S.gameweeks.find(g => g.number === lastBoostGw()), out = [], noFin = S.stage.boosts_on_final === false && S.gameweeks.some(g => /^\s*фінал/i.test(g.title || ''));
+  if (S.prices.length) out.push(['⚡', 'Boosts', `Розклади їх порівну на кожен ігровий день${S.hasMvp ? ' або збери на один і поборись за MVP цього дня' : ' або збери на один'}. Використати треба всі${last ? `, останній день для них — <b>${esc(last.title)}</b>` : ''}${noFin ? ', на фіналі бустів немає' : ''}.`]);
+  if (S.hasRivals && S.gameweeks.some(dayRivals)) out.push(['⚔️', 'Rivals', 'Суперника обираєш разом із прогнозами. Коли прогнози всіх відкрились, його <b>можна змінити ще один раз</b>, до 23:59. Подивись, у кого день складається слабше.']);
+  if (S.styleCfg && S.gameweeks.some(dayStyle)) out.push(['👔', 'Manager Style', 'Очки дають рахунки матчів, а не твої прогнози. Багато сильних команд грають удома — бери <b>Mourinho</b>: очко за кожну перемогу господарів. Чекаєш нічиїх — <b>Ancelotti</b>. Той самий стиль двічі за етап узяти не можна.']);
+  return out;
+}
+function renderGuideBtn(){
+  const b = $('btn-guide'), it = guideItems(), n = it.filter(x => x.ok).length, tips = S.me && !S.myOut && S.stage && !S.stage.is_general && guideTips().length;
+  b.hidden = !it.length && !tips;
+  b.innerHTML = it.length && n < it.length ? `Що заповнити <b>${n} з ${it.length}</b>` : 'Як грати';
+  b.onclick = () => $('guide').hidden ? guideOpen(it.length && n < it.length ? 0 : 1) : guideClose();
+  if (!$('guide').hidden) b.hidden ? guideClose() : guideOpen(+$('guide').dataset.p, true);      // галочки оновлюються, поки віконце відкрите
+}
+function guideClose(){
+  const had = $('guide').contains(document.activeElement);
+  $('guide').hidden = true; $('guide').innerHTML = '';
+  try { localStorage.setItem(guideKey(), '1'); } catch (e) { /* сховище недоступне: покаже ще раз */ }
+  if (had && !$('btn-guide').hidden) $('btn-guide').focus({ preventScroll: true });
+}
+// Чи відкрилось саме: є що заповнити, а на цьому пристрої віконця цього етапу ще не закривали
+function guideAuto(){
+  let seenIt = false;
+  try { seenIt = !!localStorage.getItem(guideKey()); } catch (e) { /* ні */ }
+  if (seenIt || $('modal-host').innerHTML || !guideItems().some(x => !x.ok)) return false;
+  guideOpen(0);
+  return true;
+}
+function guideOpen(page, quiet){
+  const it = guideItems(), tips = guideTips(), g = guideDay(), p = it.length ? (tips.length ? page : 0) : 1, box = $('guide'), put = quiet ? focusMark() : null;
+  const next = S.stages.find(s => s !== S.stage && !s.is_general && stageOpens(s));
+  box.dataset.p = p;
+  const head = p ? 'Як грати' : 'Що заповнити';
+  box.innerHTML = `<div class="g-hd"><h2 id="g-t" tabindex="-1">${head}<span class="g-st">${esc(stageLabel(S.stage))}</span></h2><button type="button" class="g-x" id="g-x" aria-label="Закрити">×</button></div>
+    ${p ? `<ul class="g-tips">${tips.map(([ic, t, d]) => `<li><span class="g-ic" aria-hidden="true">${ic}</span><div><b>${t}</b><p>${d}</p></div></li>`).join('')}</ul>`
+    : `<p class="g-lead">Усе це — до <b>${esc(fmtDeadline(g.deadline_at))}</b>, у будь-якому порядку. Спершу глянь <a href="${esc($('btn-board').href)}" target="_top">матчі на борді</a>.</p>
+      <div class="g-list">${it.map((x, i) => `<button type="button" class="g-row${x.ok ? ' ok' : ''}" data-i="${i}"><span class="g-ck" aria-hidden="true">${x.ok ? '✓' : ''}</span><span class="g-tx"><b>${esc(x.t)}</b><span>${esc(x.d)}</span></span><span class="sr">${x.ok ? ' — зроблено' : ' — ще ні'}</span><span class="g-go" aria-hidden="true">›</span></button>`).join('')}</div>
+      <p class="g-note">Без Bonus і Boosts перший ігровий день не підтвердити.${next ? ` ${esc(stageLabel(next))} відкриється ${esc(dayLong(stageOpens(next)))}: там свої Bonus і Boosts.` : ''}</p>`}
+    <div class="g-act">${it.length && tips.length ? `<button type="button" class="btn ghost" id="g-pg">${p ? '‹ Що заповнити' : 'Як грати ›'}</button>` : ''}<button type="button" class="btn primary" id="g-ok">${p || !it.some(x => !x.ok) ? 'Зрозуміло' : 'Почати'}</button></div>`;
+  box.hidden = false;
+  $('g-x').onclick = guideClose;
+  if ($('g-pg')) $('g-pg').onclick = () => guideOpen(p ? 0 : 1);
+  const to = async (x) => {
+    guideClose();
+    if (x.stage) return setStage(x.stage, x.tab);
+    if (x.gw) S.gw = x.gw;
+    await go(x.tab);
+  };
+  $('g-ok').onclick = () => { const x = p ? null : it.find(y => !y.ok); x ? to(x) : guideClose(); };
+  box.querySelectorAll('.g-row').forEach(b => { b.onclick = () => to(it[+b.dataset.i]); });
+  quiet ? put() : $('g-t').focus({ preventScroll: true });
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('guide').hidden && !$('modal-host').innerHTML) guideClose(); });
 
 let goN = 0, goDone = 0;         // який за ліком перехід почато останнім і який показано
 async function go(tab){
@@ -1651,6 +1783,47 @@ function boostLeftover(){
   return Math.min(n, slots.length);
 }
 
+// 02.01.2027 (Богдан: «якщо бустів більше, ніж лишилось матчів, попередній тур уже має про це сказати»): скільки бустів треба поставити саме
+// сьогодні, щоб решта вмістилась у наступні дні етапу. ⚠️ Дзеркало _cnstr_boost_must() (SQL 821): міняєш тут — міняй там.
+// День без пар ще не порожній: «1/4 …» = 4 матчі (число — з назви); назва без «1/N» → не вгадуємо, нічого не вимагаємо.
+// next — те саме для наступного ігрового дня, якщо сьогодні більше нічого не ставити: рання підказка 💡, як «запасу лише на 1 вікенд» у Squad.
+function boostMust(){
+  const no = { n: 0, cap: 0, next: null };
+  if (!S.prices.length || !S.gw || S.extra || !countdown(S.gw.deadline_at)) return no;
+  const last = lastBoostGw();
+  if (S.gw.number >= last) return no;
+  const { free } = boostPool(), used = boostUsedNow(), set = S.ap.picks.length === 2;
+  const k = (c) => Math.max(0, (free[c] || []).length - (used[c] || 0));
+  const any = Object.keys(free).reduce((a, c) => a + k(c), 0), ot = k('overtime');
+  const ap = S.stock.filter(u => u.boost_code === 'autopilot' && u.status === 'in_stock').length - (set && S.ap.unit && S.ap.unit.status === 'in_stock' ? 1 : 0);
+  if (any + ap <= 0) return no;
+  const mine = (id) => S.stock.some(u => u.match_id === id || (u.autopilot_candidates || []).includes(id));
+  const days = [];
+  for (const g of S.gameweeks) {
+    if (g.number <= S.gw.number || !boostDayPossible(g)) continue;
+    const ms = gwMatches(g);
+    let c, e;
+    if (ms.length) { const sl = ms.filter(([id]) => boostSlotOk(id) && !mine(id)); c = sl.length; e = sl.filter(([, m]) => m.et).length; }
+    else {
+      const x = /1\/(\d{1,3})/.exec(g.title || '');
+      if (!x) return no;
+      c = +x[1]; e = /матч\s*1(\D|$)/i.test(g.title) ? 0 : c;
+    }
+    days.push({ title: g.title || '', c, e, a: c >= 2 && !S.stock.some(u => (u.autopilot_candidates || []).some(id => mmOf(id).gw === g.gameweek_id)) });
+  }
+  const slots = S.matches.filter(m => boostSlotOk(m.match_id) && !(S.myPred[m.match_id] || {}).boost && !S.ap.picks.includes(m.match_id));
+  const et = slots.filter(m => mmOf(m.match_id).et).length;
+  const calc = (later, room, roomEt, canAp) => {      // room — вільних місць цього дня, later — наступні дні
+    const sum = (k) => later.reduce((a, x) => a + x[k], 0), cap = sum('c'), apDays = later.filter(x => x.a).length;
+    const apNow = ap > apDays && room >= 2 && canAp ? 1 : 0, apLater = Math.min(ap - apNow, apDays);
+    const rest = Math.min(Math.max(any + 2 * apLater - cap, Math.min(ot - sum('e'), roomEt), 0), any - ot + Math.min(ot, roomEt), room - 2 * apNow);
+    return { n: apNow + Math.max(rest, 0), cap };
+  };
+  const now = calc(days, slots.length, et, !set), [d1, ...after] = days;
+  const nx = !now.n && after.length && slots.length ? calc(after, d1.c, d1.e, d1.a) : null;      // наступний день — останній із бустами → про нього каже 📅 нижче
+  return { ...now, next: nx && nx.n ? { ...nx, title: d1.title } : null };
+}
+
 // 21.12 (правка Богдана, за зразком планувальника Squad): попередження ЗАЗДАЛЕГІДЬ, що всі бусти мають бути витрачені до останнього «бустового»
 // дня етапу. 📅 — лишилось ≤3 ігрових днів із бустами (рахуючи цей), а в запасі ще є; ⚠️ — місць на матчах уже НЕ вистачає на все (частина згорить);
 // 🏁 — це останній день, кабінет не підтвердить без бустів. Лише підказка: сам замок на останньому дні — boostLeftover()/todo().
@@ -1691,9 +1864,13 @@ function boostPlan(){
   const apLost = apLeft - ap.later - (ap.today ? 1 : 0);
   const items = Object.entries(left).map(([c, k]) => `${typeOf(c).title} ×${k}`).concat(apLeft ? ['Автопілот ×' + apLeft] : []).join(', ');
   if (S.gw.number === last) return boostLeftover() > 0 ? { kind: 'last', html: `🏁 <b>Останній день із бустами — використай усі.</b> Без цього кабінет не дасть підтвердити. У запасі: <b>${esc(items)}</b>.${apLost > 0 ? ' ' + apBurnText(apLost) : ''}` } : apLost > 0 ? { kind: 'burn', html: `⚠️ ${apBurnText(apLost)}` } : null;
+  const must = boostMust();
+  if (must.n) return { kind: 'burn', html: `⚠️ <b>Постав сьогодні ще ${plur(must.n, 'буст', 'бусти', 'бустів')}.</b> У запасі: <b>${esc(items)}</b>, а в наступних ігрових днях для них лише ${plur(must.cap, 'матч', 'матчі', 'матчів')}. Без цього день не підтвердити.` };
   if (apLost > 0) return { kind: 'burn', html: `⚠️ <b>${apLost > 1 ? `Автопілоти ×${apLost} згорять` : 'Один Автопілот згорить'}.</b> На один ігровий день працює лише один, у запасі їх ${apLeft}, а днів для них ${ap.later + (ap.today ? 1 : 0) ? `лишилось ${ap.later + (ap.today ? 1 : 0)}` : 'не лишилось'}.` };
   if (apLeft && ap.today && apLeft > ap.later) return { kind: 'burn', html: `⚠️ <b>Постав Автопілот сьогодні.</b> У запасі їх ${apLeft}, на один ігровий день працює лише один, а після цього дня для них ${ap.later ? `лишиться ${plur(ap.later, 'день', 'дні', 'днів')}` : 'днів не лишиться'}. Не поставиш зараз — один згорить.` };
   if (burn) return { kind: 'burn', html: `⚠️ <b>Усе не вмістиш.</b> У запасі: <b>${esc(items)}</b>, а місць на матчах до кінця етапу менше — частина згорить. Став якомога більше вже зараз; на останньому дні етапу без усіх бустів підтвердити не вийде.` };
+  const nx = must.next;
+  if (nx) return { kind: 'soon', html: `💡 <b>Краще поставити бусти вже сьогодні.</b> У запасі: <b>${esc(items)}</b>. Якщо сьогодні нічого не поставиш, то ${nx.title ? `«${esc(nx.title)}»` : 'наступний ігровий день'} без ${nx.n === 1 ? 'буста' : `${nx.n} бустів`} не підтвердити: далі для них лишиться ${plur(nx.cap, 'матч', 'матчі', 'матчів')}.` };
   if (daysLeft <= 3) return { kind: 'soon', html: `📅 <b>До кінця етапу ${plur(daysLeft, 'ігровий день', 'ігрові дні', 'ігрових днів')} із бустами (з цим).</b> У запасі ще: <b>${esc(items)}</b>. Усі бусти мають бути використані — на останньому дні кабінет не підтвердить без них, тож розкладай уже зараз.` };
   return null;
 }
@@ -1753,6 +1930,8 @@ function todo(){
   if (dayStyle(S.gw) && !S.styleOptions.some(o => o.is_current)) gaps.push('тренерський стиль');
   const left = boostLeftover();
   if (left) gaps.push(`використати всі бусти (${left} у запасі)`);
+  const must = boostMust().n;
+  if (must) gaps.push(`поставити сьогодні ще ${plur(must, 'буст', 'бусти', 'бустів')} (далі для них не вистачить матчів)`);
   return gaps;
 }
 
@@ -2264,6 +2443,8 @@ function rivalRule(R, N, used, pick){
   return { D, can, text, state };
 }
 
+// Після відкриття прогнозів суперника міняють ще дві години після дедлайну (база, 452/805): дедлайн 21:59 → до 23:59
+const rivalUntil = (g) => { const d = new Date(new Date(g.deadline_at).getTime() + 2 * 3600e3); return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: TZ }) + (dayKey(d.toISOString()) === dayKey(new Date().toISOString()) ? '' : ` ${dayMon(d.toISOString())}`); };
 function renderRivalBox(open){
   const box = $('rival-box');
   if (!box) return;
@@ -2308,8 +2489,8 @@ function renderRivalBox(open){
       <div class="opts" id="rival-pick" role="group" aria-label="Суперник">${chips}</div>
       ${open ? `<button type="button" class="btn primary block" id="rival-confirm-change" disabled style="margin-top:12px">Підтвердити зміну суперника</button>` : ''}
       <div class="mech-line">${myPick ? `Твій суперник: <b>${esc(myPick.rival_name)}</b>. ` : ''}${open
-        ? '<b>День відкрито.</b> Тепер видно чужі прогнози, і суперника можна переобрати <b>рівно один раз</b>: подивитись, у кого день складається краще. Після цього — зафіксовано.'
-        : 'Поки не підтвердив день, суперника можна міняти скільки завгодно. Підтвердив — вибір фіксується разом із прогнозами. Коли підтвердять ' + (S.lgOpen ? lgAll() : 'усі') + ', буде ще одна, остання зміна.'}</div>
+        ? `<b class="riv-now">Суперника ще можна змінити: один раз, до ${esc(rivalUntil(S.gw))}.</b> Прогнози всіх відкрито, тож видно, у кого день складається краще. Після зміни — зафіксовано.`
+        : 'Поки не підтвердив день, суперника можна міняти скільки завгодно. Підтвердив — вибір фіксується разом із прогнозами. Коли підтвердять ' + (S.lgOpen ? lgAll() : 'усі') + ', <b>суперника можна буде змінити ще один раз</b>, до 23:59 дня дедлайну.'}</div>
       <div id="rival-msg" role="alert"></div>`;
   }
 

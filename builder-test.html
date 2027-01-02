@@ -18,7 +18,7 @@
   .nav{display:flex;gap:8px;flex-wrap:wrap}
   .btn{border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:var(--radius-sm);padding:9px 14px;cursor:pointer;font-weight:600;font-size:15px}
   .btn:hover{border-color:var(--text-dim)}
-  .btn.primary{background:var(--green);border-color:var(--green)}
+  .btn.primary{background:#27754a;border-color:#27754a}
   .btn.danger{background:transparent;border-color:var(--red);color:var(--red)}
   .btn.ghost{background:transparent}
   .btn.sm{padding:5px 10px;font-size:13px}
@@ -48,6 +48,9 @@
   th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;white-space:nowrap;vertical-align:top}
   th{color:var(--text-dim);font-weight:600;font-size:12.5px}
   td.nw{white-space:normal;min-width:180px}
+  .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 16px;margin:8px 0}
+  @media (max-width:640px){ .ppl,.ppl tbody{display:block} .ppl tr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:9px 0;border-bottom:1px solid var(--line)} .ppl td{border:0;padding:2px 0;white-space:normal;min-width:0} .ppl tr.hd{display:none} }
+  .pick{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line)} .pick .adm{font-size:12.5px;color:var(--text-dim)}
   .msg{margin-top:8px;font-size:14px;white-space:pre-wrap;word-break:break-word}
   .msg.err{color:var(--down)} .msg.ok{color:var(--up)} .msg.warn{color:var(--gold)}
   details.card summary{cursor:pointer;font-weight:600} input:disabled{opacity:.6}
@@ -218,6 +221,15 @@ function parseRoster(text) {
     people.push({ name: parts[0], email: email, is_admin: adm });
   });
   return { people, errors };
+}
+// 784: людина зі списку ↔ рядок складу. Та сама людина = та сама пошта, а без пошти — те саме імʼя.
+const rosterHas = (people, p) => (people || []).find((x) => (p.email && x.email ? x.email.toLowerCase() === p.email.toLowerCase() : x.name.toLowerCase() === String(p.name || '').toLowerCase())) || null;
+function rosterToggle(text, p, what) {
+  const lines = String(text || '').split(/\r?\n/).filter((l) => l.trim());
+  const i = lines.findIndex((l) => { const q = parseRoster(l).people[0]; return q && rosterHas([q], p); });
+  if (i < 0) return lines.concat(rosterLines([{ name: p.name, email: p.email, is_admin: what === 'adm' }])).join('\n');
+  if (what === 'adm') { const q = parseRoster(lines[i]).people[0]; lines[i] = rosterLines([{ name: q.name, email: q.email, is_admin: !q.is_admin }]); } else lines.splice(i, 1);
+  return lines.join('\n');
 }
 // 811: склад чернетки → рядки поля «Свій список» (порожня пошта лишає своє місце, інакше «адмін» прочитався б як пошта)
 const rosterLines = (people) => (people || []).map((p) => p.name + (p.email || p.is_admin ? '; ' + (p.email || '') : '') + (p.is_admin ? '; адмін' : '')).join('\n');
@@ -675,7 +687,7 @@ function boostsLine(b) {
 function shell(inner) {
   $app.innerHTML =
     '<div class="wrap"><header class="top"><h1>🏗 Конструктор турнірів <span class="stage-badge">STAGE</span></h1>' +
-    '<div class="nav"><button class="btn sm ghost" data-act="home">Усі Турніри</button>' +
+    '<div class="nav"><button class="btn sm ghost" data-act="home">Усі Турніри</button><button class="btn sm ghost" data-act="people">👥 Люди</button>' +
     '<a class="btn sm ghost" href="app-test.html">← Кабінет</a>' +
     '<a class="btn sm ghost" href="psl/builder-stage.html">PSL-конструктор</a>' +
     '<button class="btn sm ghost" data-act="logout">Вийти</button></div></header>' +
@@ -708,6 +720,7 @@ window.addEventListener('hashchange', () => { if (S.me) route(); });
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'new') return openWizard();
+  if (parts[0] === 'people') return viewPeople();
   if (parts[0] === 'edit' && parts[1]) return openEdit(decodeURIComponent(parts[1]));
   if (parts[0] === 't' && parts[1]) return openTournament(decodeURIComponent(parts[1]), parts[2] || 'overview');
   return viewList();
@@ -740,6 +753,91 @@ async function viewList() {
 }
 
 // ---------------------------------------------------------------------
+//  Люди (784): профілі створює адмін сайту, «Хочу грати», склад Турніру береться звідси
+// ---------------------------------------------------------------------
+const PST = { active: '<span class="badge ok">заходить</span>', waiting: '<span class="badge warn">ще не заходив</span>', no_email: '<span class="badge">без пошти</span>' };
+async function loadPeople() {
+  try { S.people = await rpc('admin_people_list'); S.peopleErr = ''; }
+  catch (e) { S.people = null; S.peopleErr = errText(e); }
+  return S.people;
+}
+async function viewPeople(msg) {
+  if (!S.people) shell('<p class="dim">Завантажую людей…</p>');
+  if (!(await loadPeople())) { shell('<div class="card errbox"><h2>Список людей не завантажився</h2><p class="dim">Найімовірніше, у базу ще не залито файл «Люди».</p><div class="msg err">' + esc(S.peopleErr) + '</div></div>'); return; }
+  paintPeople(msg);
+}
+function paintPeople(msg) {
+  const L = S.people, want = L.filter((p) => p.wants_at), ed = S.pEdit || null;
+  const row = (p) => {
+    const key = p.person_id || p.profile_id || '', wait = p.state !== 'active', on = ed && ed.key === key && key;
+    if (on) return '<tr><td colspan="5"><div class="row"><input type="text" id="pe_name" value="' + esc(p.name || '') + '" placeholder="Імʼя" aria-label="Імʼя" style="max-width:200px">' +
+      (wait ? '<input type="email" id="pe_mail" value="' + esc(p.email || '') + '" placeholder="Пошта" aria-label="Пошта" style="max-width:260px">' : '') +
+      '<button class="btn sm primary" data-act="pSave" data-key="' + esc(key) + '">Зберегти</button><button class="btn sm ghost" data-act="pCancel">Не міняти</button></div>' +
+      (wait ? '' : '<p class="hint">Імʼя зміниться всюди: у турнірах, таблицях і рекордах.</p>') + msgBox('m_pe') + '</td></tr>';
+    return '<tr><td><b>' + esc(p.name || 'без імені') + '</b>' + (p.is_super ? ' <span class="badge">адмін сайту</span>' : '') + (p.is_hidden ? ' <span class="badge test">тест</span>' : '') + '</td>' +
+      '<td>' + esc(p.email || '—') + '</td><td>' + (PST[p.state] || '') + '</td>' +
+      '<td class="nw">' + (p.tournaments.length ? p.tournaments.map(esc).join(', ') : '<span class="dim">' + (p.is_player ? 'зараз ні в якому' : 'ще не грав') + '</span>') + '</td>' +
+      '<td>' + (key ? '<button class="btn sm ghost" data-act="pEdit" data-key="' + esc(key) + '">Змінити</button>' : '<span class="hint">додано через склад</span>') +
+      (p.person_id && wait && !p.tournaments.length ? ' <button class="btn sm ghost" data-act="pDel" data-key="' + esc(key) + '">' + (S.pDel === key ? 'Точно прибрати?' : 'Прибрати') + '</button>' : '') + '</td></tr>';
+  };
+  const tbl = (a) => '<div class="tbl-wrap"><table class="ppl"><tr class="hd"><th>Імʼя</th><th>Пошта</th><th>Стан</th><th>Турніри зараз</th><th></th></tr>' + a.map(row).join('') + '</table></div>';
+  const real = L.filter((p) => !p.is_hidden), test = L.filter((p) => p.is_hidden);
+  shell((want.length ? '<div class="card"><h2>Хочуть грати · ' + want.length + '</h2>' + want.map((p) => '<div class="spread" style="padding:6px 0"><div><b>' + esc(p.name || p.email) + '</b> <span class="dim">' + esc(fmtKyiv(p.wants_at)) + '</span></div>' +
+      '<button class="btn sm" data-act="pDone" data-key="' + esc(p.profile_id) + '">Опрацьовано</button></div>').join('') +
+      '<p class="hint">Щоб додати людину, познач її у складі, коли створюєш Турнір або міняєш чернетку.</p>' + msgBox('m_pw') + '</div>' : '') +
+    '<div class="card"><h2>Створити профіль</h2><div class="row"><input type="text" id="pn_name" placeholder="Імʼя або нікнейм" aria-label="Імʼя" maxlength="24" style="max-width:220px"">' +
+      '<input type="email" id="pn_mail" placeholder="Пошта" aria-label="Пошта" style="max-width:280px"">' +
+      '<button class="btn primary" data-act="pNew">Створити</button></div>' +
+      '<p class="hint">Людина зайде на сайт кодом, який прийде на цю пошту. Без пошти її можна додати в Турнір, але зайти вона не зможе, доки пошту не допишеш.</p>' + msgBox('m_pn') + '</div>' +
+    '<div class="card"><h2>Люди · ' + real.length + '</h2>' + tbl(real) + msgBox('m_pl') + '</div>' +
+    (test.length ? '<details class="card"><summary>Тестові (' + test.length + ')</summary>' + tbl(test) + '</details>' : ''));
+  if (msg) say(msg[0], msg[1], msg[2] || 'ok');
+}
+async function peopleAct(a, el) {
+  const key = el.dataset.key, p = key ? S.people.find((x) => (x.person_id || x.profile_id) === key) : null;
+  if (a === 'pEdit') { S.pEdit = { key }; S.pDel = null; paintPeople(); document.getElementById('pe_name').focus(); return; }
+  if (a === 'pCancel') { S.pEdit = null; return paintPeople(); }
+  if (a === 'pNew') {
+    const name = val('pn_name').trim(), mail = val('pn_mail').trim();
+    if (!mail && name && S.pNoMail !== name) { S.pNoMail = name; return say('m_pn', 'Без пошти «' + name + '» не зможе зайти на сайт. Допиши пошту або натисни «Створити» ще раз, щоб створити без неї.', 'warn'); }
+    el.disabled = true;
+    try { await rpc('admin_person_create', { p_name: name, p_email: mail || null }); S.pNoMail = null; await viewPeople(['m_pn', 'Профіль «' + name + '» створено.' + (mail ? ' Уже може заходити.' : '')]); }
+    catch (e) { el.disabled = false; say('m_pn', errText(e), 'err'); }
+    return;
+  }
+  if (a === 'pSave') {
+    el.disabled = true;
+    try {
+      const name = val('pe_name').trim();
+      if (p.state === 'active') await rpc('rename_profile', { p_new_name: name, p_target: p.profile_id });
+      else await rpc('admin_person_update', { p_person: p.person_id, p_name: name, p_email: val('pe_mail').trim() || null });
+      S.pEdit = null; await viewPeople(['m_pl', 'Збережено: «' + name + '».']);
+    } catch (e) { el.disabled = false; say('m_pe', errText(e), 'err'); }
+    return;
+  }
+  if (a === 'pDel' && S.pDel !== key) { S.pDel = key; return paintPeople(); }
+  const box = a === 'pDone' ? 'm_pw' : 'm_pl';
+  el.disabled = true;
+  try {
+    await rpc(a === 'pDone' ? 'admin_play_request_close' : 'admin_person_delete', a === 'pDone' ? { p_profile: key } : { p_person: key });
+    S.pDel = null; await viewPeople(['m_pl', a === 'pDone' ? 'Заявку закрито.' : 'Прибрано: «' + p.name + '».']);
+  } catch (e) { el.disabled = false; say(box, errText(e), 'err'); }
+}
+// склад Турніру: галочки пишуть рядки того самого поля, тож ліги, «Змінити» й копія працюють як раніше
+function pickBox(W) {
+  if (!S.people) return '';
+  const have = parseRoster(W.rosterText).people, one = (p) => {
+    const x = rosterHas(have, p), k = esc(p.person_id || p.profile_id || p.email);
+    return '<div class="pick"><label class="chk"><input type="checkbox" data-act="rPick" data-key="' + k + '"' + (x ? ' checked' : '') + '><span>' + esc(p.name || p.email) +
+      (p.wants_at ? ' <span class="badge ok">хоче грати</span>' : '') + (p.state === 'active' ? '' : ' <span class="hint">' + (p.state === 'no_email' ? 'без пошти' : 'ще не заходив') + '</span>') + '</span></label>' +
+      (x ? '<label class="chk adm"><input type="checkbox" data-act="rAdm" data-key="' + k + '"' + (x.is_admin ? ' checked' : '') + '>адмін</label>' : '') + '</div>'; };
+  const real = S.people.filter((p) => !p.is_hidden), test = S.people.filter((p) => p.is_hidden), n = have.length;
+  return '<div class="picks">' + real.map(one).join('') + '</div>' + (test.length ? '<details' + (S.pTest ? ' open' : '') + ' data-pt="1"><summary class="hint">Тестові</summary><div class="picks">' + test.map(one).join('') + '</div></details>' : '') +
+    '<p class="hint">Обрано: <b>' + n + '</b>. «Адмін» веде лише цей Турнір. Нової людини нема в списку? Створи її профіль у «Люди».</p>';
+}
+const pKey = (k) => (S.people || []).find((p) => (p.person_id || p.profile_id || p.email) === k);
+
+// ---------------------------------------------------------------------
 //  Майстер створення
 // ---------------------------------------------------------------------
 const newSeed = () => String(100000 + Math.floor(Math.random() * 900000));
@@ -754,7 +852,8 @@ async function openWizard() {
   shell('<p class="dim">Завантажую шаблони…</p>');
   try {
     S.tpls = await rpc('admin_template_list');
-    S.list = await rpc('admin_tournament_list');
+    [S.list] = await Promise.all([rpc('admin_tournament_list'), loadPeople()]);
+    if (S.people) S.W.rosterMode = 'list';
   } catch (e) { shell('<div class="card errbox"><div class="msg err">' + esc(errText(e)) + '</div></div>'); return; }
   renderWizard();
 }
@@ -820,7 +919,7 @@ async function openEdit(root) {
   const back = '<button class="btn" data-act="openT" data-root="' + esc(root) + '">← До Турніру</button>';
   shell('<p class="dim">Завантажую чернетку…</p>');
   try {
-    const [f, list] = await Promise.all([rpc('admin_tournament_edit_form', { p_root: root }), rpc('admin_tournament_list')]);
+    const [f, list] = await Promise.all([rpc('admin_tournament_edit_form', { p_root: root }), rpc('admin_tournament_list'), loadPeople()]);
     S.list = list;
     if (f.edit_block) { shell('<div class="card warnbox"><h2>Змінити не можна</h2><p>' + esc(f.edit_block) + '.</p>' + back + '</div>'); return; }
     const W = S.W = newW();
@@ -895,9 +994,9 @@ function wizStep2() {
       '<label class="chk"><input type="radio" name="rm" data-w="rosterMode" value="copy"' + (W.rosterMode === 'copy' ? ' checked' : '') + '>Скопіювати склад Турніру ' +
       '<select data-w="rosterFrom" style="max-width:260px;margin-left:6px">' + roots.map((r) =>
         '<option value="' + esc(r.root_key) + '"' + (W.rosterFrom === r.root_key ? ' selected' : '') + '>' + esc(r.title) + '</option>').join('') + '</select></label>' +
-      '<label class="chk"><input type="radio" name="rm" data-w="rosterMode" value="list"' + (W.rosterMode === 'list' ? ' checked' : '') + '>Свій список</label>' +
-      (W.rosterMode === 'list' ? '<textarea data-w="rosterText" placeholder="Імʼя; email; адмін&#10;Бо; bo@example.com; адмін&#10;Саня; sanya@example.com">' + esc(W.rosterText) + '</textarea>' +
-        '<p class="hint">По одному в рядку: «Імʼя; пошта; адмін».</p>' : '') + playsBox(W) + '</div>';
+      '<label class="chk"><input type="radio" name="rm" data-w="rosterMode" value="list"' + (W.rosterMode === 'list' ? ' checked' : '') + '>' + (S.people ? 'Обрати людей зі списку' : 'Свій список') + '</label>' +
+      (W.rosterMode === 'list' ? pickBox(W) + (S.people ? '<details' + (S.pHand ? ' open' : '') + ' data-ph="1"><summary class="hint">Вписати вручну</summary>' : '') + '<textarea data-w="rosterText" placeholder="Імʼя; email; адмін&#10;Бо; bo@example.com; адмін&#10;Саня; sanya@example.com">' + esc(W.rosterText) + '</textarea>' +
+        '<p class="hint">По одному в рядку: «Імʼя; пошта; адмін».</p>' + (S.people ? '</details>' : '') : '') + playsBox(W) + '</div>';
   } else h += '<div class="card"><h2>Склад</h2><p class="hint">Береться з Турніру, який копіюєш.</p>' + playsBox(W) + '</div>';
   h += '<div class="row">' + (E ? '<button class="btn ghost" data-act="openT" data-root="' + esc(W.root) + '">← Не міняти</button>' : '<button class="btn ghost" data-act="wizBack">← Шаблон</button>') + '<button class="btn primary" data-act="wizToLeagues">Далі: ліги →</button></div>' + msgBox('wmsg');
   return h;
@@ -1196,7 +1295,7 @@ function wizStep3() {
   h += '<div class="card"><h2>Склад (' + (p.people || []).length + ')</h2><div class="tbl-wrap"><table><tr><th>Імʼя</th>' + (lgs ? '<th>Ліга</th>' : '') + '<th>Пошта</th><th>Адмін</th></tr>' + (p.people || []).map((x) =>
     '<tr><td>' + esc(x.name) + '</td>' + (lgs ? '<td>' + esc((lgs.list.find((l) => l.code === x.league) || {}).title || '—') + '</td>' : '') + '<td>' + esc(x.email || '—') + '</td><td>' + (x.is_admin ? '✓' : '') + '</td></tr>').join('') + '</table></div>' +
     (W.plays ? '' : '<p>Тебе у складі немає: «Я граю в цьому Турнірі» вимкнено. Керувати Турніром ти зможеш.</p>') +
-    '<p class="hint">Не той склад? «← Параметри» → «Свій список» або «Я граю в цьому Турнірі».</p></div>';
+    '<p class="hint">Не той склад? «← Параметри» → «Обрати людей зі списку» або «Я граю в цьому Турнірі».</p></div>';
   h += '<div class="row"><button class="btn ghost" data-act="wizToParams">← Параметри</button><button class="btn ghost" data-act="wizBackLeagues">← Ліги</button>' +
     '<button class="btn primary" data-act="wizCreate"' + (errs.length || (W.edit && !ch.length) ? ' disabled' : '') + '>' + (W.edit ? 'Зберегти зміни' : 'Створити чернетку') + '</button></div>' + msgBox('wmsg');
   return h;
@@ -1597,6 +1696,13 @@ document.addEventListener('click', async (ev) => {
     if (a === 'home') return go('#/');
     if (a === 'logout') { await sb.auth.signOut(); S.me = null; S.T = null; return boot(); }
     if (a === 'newT') return go('#/new');
+    if (a === 'people') return go('#/people');
+    if (/^p[A-Z]/.test(a)) return await peopleAct(a, el);
+    if (a === 'rPick' || a === 'rAdm') {
+      const W = S.W, ph = document.querySelector('[data-ph]'), pt = document.querySelector('[data-pt]'); S.pHand = !!(ph && ph.open); S.pTest = !!(pt && pt.open);
+      W.rosterText = rosterToggle(W.rosterText, pKey(el.dataset.key), a === 'rAdm' ? 'adm' : ''); const k = el.dataset.key; renderWizard();
+      const n = Array.from(document.querySelectorAll('[data-act="' + a + '"]')).find((x) => x.dataset.key === k); if (n) n.focus(); return;
+    }
     if (a === 'openT') return go('#/t/' + encodeURIComponent(el.dataset.root));
     if (a === 'tab') return go('#/t/' + encodeURIComponent(T.root) + '/' + el.dataset.tab);
     if (a === 'pickTpl') return pickTemplate(el.dataset.code);

@@ -1349,6 +1349,25 @@ const hiddenYet=()=>{ try{ return !!(window.frameElement && window.frameElement.
 const whenShown=new Promise(r=>{ if(!hiddenYet()) return r(false);
   window.addEventListener('message',function f(e){ if(e.origin!==location.origin || e.data!=='bobet:shown') return; window.removeEventListener('message',f); r(true); }); });
 whenShown.then(waited=>{ if(waited) softRefresh(60000); });   // стояв схований довше хвилини → тихо перечитуємо, екран не блимає
+// 01.01.2027 (784): профіль є, а в турнір людину ще не додали → «Хочу грати»; заявку видно адміну в Конструкторі → «Люди».
+// onlyNew: показати лише тому, хто ще ніде не грає. Нема функції в базі (784 не залито) → false, лишається старий текст.
+async function wantCard(onlyNew){
+  let a=null; try{ const r=await sb.rpc('my_access'); a=r.error?null:r.data; }catch(e){}
+  if(!a || !a.signed || (onlyNew && a.player)) return false;
+  $('screen-app').classList.add('hide'); $('screen-login').classList.remove('hide');
+  $('step-email').classList.add('hide'); $('step-code').classList.add('hide');
+  const box=$('login-msg'); box.className='';
+  const done='<p>Заявку надіслано. Адмін додасть тебе, коли збиратиме турнір.</p>';
+  box.innerHTML=`<h2 style="margin:0 0 8px">${a.name?`Привіт, ${esc(a.name)}!`:'Привіт!'}</h2>
+    <p class="dim">Профіль у тебе є, але ${onlyNew?'в турнір тебе ще не додали':'у цьому турнірі тебе нема'}. Таблиці, новини й профілі можна дивитись і так.</p>
+    <div id="want-box">${a.wants_to_play?done:'<button class="primary" id="btn-want">Хочу грати</button>'}</div>
+    <button class="ghost" id="btn-want-out" style="margin-top:8px">Інша пошта</button>`;
+  const b=$('btn-want'); if(b) b.onclick=async()=>{ b.disabled=true; const { error }=await sb.rpc('request_to_play');
+    if(error){ b.disabled=false; $('want-box').insertAdjacentHTML('beforeend',`<p class="dim">${esc(error.message)}</p>`); return; }
+    $('want-box').innerHTML=done; };
+  $('btn-want-out').onclick=async()=>{ await sb.auth.signOut(); location.reload(); };
+  return true;
+}
 async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ $('screen-login').classList.remove('hide'); $('screen-app').classList.add('hide'); return; }
@@ -1372,6 +1391,7 @@ async function boot(){
   if(!S.tour) await findTour();   // найперший вхід: база показує турнір лише після привʼязки за поштою
   if(S.tour && S.tab==='my') loadRR().catch(()=>{});   // 01.01.2027: найважчі запити «Мого складу» стартують зараз, а не після всіх довідників; viewSquad дочекається цих самих
   if(!S.tour){
+    if(await wantCard(true)) return;
     $('screen-login').classList.add('hide'); $('screen-app').classList.remove('hide');
     $('tabs').innerHTML=''; $('view').innerHTML=`<div class="card"><h2>Squad-турнір ще не відкрито</h2><p class="dim">Турніру «${esc(SQUAD_KEY)}» немає або він ще не відкритий.</p></div>`;
     return;
@@ -1379,6 +1399,7 @@ async function boot(){
   // я в цьому турнірі?
   const { data:me } = await sb.rpc('me', { p_tournament:S.tour.id });
   if(!me || !me.length){
+    if(await wantCard(false)) return;
     $('screen-login').classList.remove('hide');
     return msg($('login-msg'),'Тебе немає серед учасників цього турніру');
   }
@@ -2550,6 +2571,8 @@ function rvRuleTxt(rl,repLeft){
                   : `Вікендів ${rl.R}, а суперників ${rl.N} — тому суперників можна повторювати: до ${rl.D} повторів за турнір, але одного — не більше ${rl.max} разів (${left}).`;
 }
 // фаза вибору: free (до підтвердження) · locked_conf (підтверджено, склади ще закриті) · switch (відкрито, одна зміна) · locked_open (відкрито, зміну витрачено/вікно закрито) · closed
+const rvUntil=(round)=>{ const d=new Date(new Date(round.deadline_at).getTime()+2*3600e3), K={timeZone:'Europe/Kyiv'}, day=x=>x.toLocaleDateString('uk-UA',{day:'2-digit',month:'2-digit',...K});
+  return d.toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',...K})+(day(d)===day(new Date())?'':' '+day(d)); };   // до якої години діє зміна суперника (дедлайн + 2 год)
 function rvPhase(round){
   if(round.results_entered_at) return 'closed';
   const open=!!(round.opened_at || new Date(round.deadline_at)<=new Date()), conf=!!(S.confOK && S.me && confOf(S.me.id, round.id)), my=rvMy(round);
@@ -2584,13 +2607,13 @@ function rivalBox(round){
   };
   if(ph==='free'){
     h+=`<p class="rv-hint">Обери одного суперника на цей вікенд — <b>без вибору склад підтвердити не можна</b>. ${esc(rvRuleTxt(rl,repLeft))}</p>${chipsHtml(true)}
-      <p class="rv-hint">${my?`Твій вибір: <b style="color:var(--gold)">${my.is_nobody?'без дуелі':esc(my.opponent_name)}</b>. `:'Вибір ще не зроблено. '}Поки не підтвердив склад — міняти можна скільки завгодно. Підтвердив — зафіксовано; коли склади відкриються — <b>одна</b> зміна.</p>`;
+      <p class="rv-hint">${my?`Твій вибір: <b style="color:var(--gold)">${my.is_nobody?'без дуелі':esc(my.opponent_name)}</b>. `:'Вибір ще не зроблено. '}Поки не підтвердив склад — міняти можна скільки завгодно. Підтвердив — зафіксовано. <b>Коли склади відкриються, суперника можна змінити ще один раз, до ${rvUntil(round)}.</b></p>`;
   }else if(ph==='switch'){
-    h+=`<p class="rv-hint"><b style="color:var(--gold)">Склади відкрито.</b> Тепер видно чужі склади, і суперника можна переобрати <b>рівно один раз</b> (до дедлайну + 2 год)${rl.D>0?` — у тому числі на того, проти кого ти вже грав в іншому вікенді, якщо повтор ще дозволено (${esc(rvRuleTxt(rl,repLeft))})`:''}. Після цієї зміни суперник зафіксований до кінця вікенду.</p>${chipsHtml(true)}
+    h+=`<p class="rv-hint"><b style="color:var(--gold)">Суперника ще можна змінити: один раз, до ${rvUntil(round)}.</b> Склади всіх відкрито.${rl.D>0?` Можна взяти й того, проти кого ти вже грав в іншому вікенді, якщо повтор ще дозволено. ${esc(rvRuleTxt(rl,repLeft))}`:''} Після цієї зміни суперник зафіксований до кінця вікенду.</p>${chipsHtml(true)}
       <button class="btn" id="rv-change" disabled style="margin-top:10px;width:100%">Підтвердити зміну суперника</button>`;
   }else{
     const why = ph==='closed' ? 'Результати вікенду внесені — дуель зіграна, суперник зафіксований.'
-      : ph==='locked_conf' ? 'Склад підтверджено — суперник зафіксований разом зі складом. Коли склади відкриються, його можна буде переобрати <b>один раз</b>.'
+      : ph==='locked_conf' ? 'Склад підтверджено — суперник зафіксований разом зі складом. <b>Коли склади відкриються, його можна буде змінити ще один раз, до '+rvUntil(round)+'.</b>'
       : (my && my.post_open_used ? 'Стратегічну зміну після відкриття вже використано — далі без змін до кінця вікенду.' : 'Вікно зміни суперника закрите — суперник зафіксований.');
     h+=(my ? `<div class="rv-chips"><button class="on" disabled>${my.is_nobody?'без дуелі':esc(my.opponent_name)} · вікенд ${round.number}</button></div>` : `<p class="rv-hint">Суперника на цей вікенд ти не обрав.</p>`)+`<p class="rv-hint">${why}</p>`;
   }
@@ -2647,7 +2670,7 @@ function bindRival(round){
 function rivalsModalHtml(round){
   if(!rvOn(round)) return '';
   const my=rvMy(round);
-  return `<div class="msec" style="margin-top:14px">⚔️ Rivals</div><p class="mnote">${my?`Суперник на цей вікенд: <b>${my.is_nobody?'без дуелі':esc(my.opponent_name)}</b>. Після підтвердження зафіксований; коли склади відкриються — одна зміна.`:'<b class="warnc">Суперника не обрано</b> — склад підтвердити не можна.'}</p>`;
+  return `<div class="msec" style="margin-top:14px">⚔️ Rivals</div><p class="mnote">${my?`Суперник на цей вікенд: <b>${my.is_nobody?'без дуелі':esc(my.opponent_name)}</b>. Після підтвердження зафіксований. <b>Коли склади відкриються, його можна змінити ще один раз, до ${rvUntil(round)}.</b>`:'<b class="warnc">Суперника не обрано</b> — склад підтвердити не можна.'}</p>`;
 }
 // ── 🐐 CLUB LEGEND (586/587; рішення Богдана 31.10): паралельна гра — 3 вибори «клуб + роль», очки з реальних матчів клубу, наприкінці місця → очки в General ──
 // Вибір вільний, доки не підтверджено склад Вікенду first_round (потім — заміни вибору: market_legend_settings.max_replaces, 732; дефолт 1); без 3 виборів склад підтвердити не можна (сервер теж відмовить).
